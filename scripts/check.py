@@ -69,6 +69,35 @@ def main() -> int:
         steps.append(_run("示例工程构建（" + _name + " · 严格 AOT）",
                           [python, "-m", "cratix", "build", "--config", "cratix.toml",
                            "--backend", "aot", "--strict-aot"], cwd=_ex))
+    # **仓库自检**：src 下的每个 .py 都必须**被 git 跟踪** ✅（#209 ✅）——
+    # 曾经 `.gitignore` 里的裸 `build/` 把 `src/cratix/build/` 这个**源码包**整个忽略了 ✅，
+    # 于是"克隆下来根本构建不了" ✅，而本地一切正常 ✅ -> 必须有自动化守住 ✅。
+    def _tracked_sources_ok() -> bool:
+        import subprocess as sp
+
+        try:
+            out = sp.run(["git", "ls-files"], cwd=str(ROOT), capture_output=True, text=True, timeout=120)
+        except (OSError, sp.SubprocessError):
+            return True  # 不是 git 仓库（比如源码包发布）就跳过
+        if out.returncode != 0:
+            return True
+        tracked = set(out.stdout.split())
+        missing = [
+            p.relative_to(ROOT).as_posix()
+            for p in (ROOT / "src").rglob("*.py")
+            if "__pycache__" not in p.parts and p.relative_to(ROOT).as_posix() not in tracked
+        ]
+        if missing:
+            print("  [自检] 有源码文件未被 git 跟踪：" + ", ".join(missing[:6]))
+            return False
+        return True
+
+    # 与 `_run` 的返回形状一致 ✅：`(ok, elapsed)` ✅
+    _selfcheck_ok = _tracked_sources_ok()
+    print("")
+    print("=== 仓库自检（src 下源码都已入库） ===")
+    print("  -> " + ("PASS" if _selfcheck_ok else "FAIL"))
+    steps.append((_selfcheck_ok, 0.0))
     example = ROOT / "examples" / "hello"
     steps.append(_run("示例工程构建（严格 AOT）",
                       [python, "-m", "cratix", "build", "--config", "cratix.toml",
