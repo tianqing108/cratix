@@ -104,6 +104,8 @@ def main() -> int:
         return True
 
     # 与 `_run` 的返回形状一致 ✅：`(ok, elapsed)` ✅
+    # **文档自检**：文档引用的仓库路径/相对链接必须真实存在（约 0.1 s）
+    steps.append(_run("文档自检（路径与链接有效）", [python, "scripts/check_docs.py"]))
     _selfcheck_ok = _tracked_sources_ok()
     print("")
     print("=== 仓库自检（src 下源码都已入库） ===")

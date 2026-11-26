@@ -731,6 +731,7 @@ AOT 函数 **35428 → 36139** ✅（**0.954** ✅）、崩溃 **0** ✅。
 | 真实第三方包是否编得对 | `python scripts/probe_package.py --limit 78 --batch 10 --strict` | `0 差异 / 0 加载失败` |
 | 覆盖率数字 | `python scripts/coverage_report.py --write` | `docs/aot-coverage.md` 的 AOT 比例 |
 | 性能 | `python tests/bench/bench_aot.py --repeat 5 --record` | GEO-MEAN + `--history` 趋势 |
+| 文档引用的路径/链接是否还有效 | `python scripts/check_docs.py`（门里也跑，0.1 s） | 路径与链接全部有效 |
 | 仓库是否自洽（能克隆即构建） | `python scripts/check_clone.py`（`--full` 门里也会跑） | 构建 PASS + 测试 PASS |
 | 产物是否零落盘/无控制台 | `cratix verify --zero-disk` / `--no-console` | 两个 PASS |
 
