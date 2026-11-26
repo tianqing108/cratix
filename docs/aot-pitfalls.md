@@ -282,6 +282,20 @@ C 侧只做 `PyObject_CallOneArg(工厂, 被装饰函数对象)` ✅ —— **�
 
 **实测** ✅：三个最小用例全部 OK ✅、`pygments.lexer` **LOAD OK** ✅、116 项测试全绿（355s）✅。
 
+## 追加：#196 **带下标的基类（`Generic[T]`）—— `__mro_entries__` + `__orig_bases__`** ✅
+
+**背景** ✅：回退排行榜里"带下标的基类"有 **69** 处 ✅；以前编译期直接拒绝 ✅。
+
+**修法（两半 ✅ 缺一不可）**：
+1. 建类前**展开非类型基类** ✅：对每个基类 ✅，是类型就留着 ✅，不是就调它的
+   `__mro_entries__(bases)` 并把返回的元组**展开**进基类列表 ✅（CPython 的 `__build_class__` 也这么做 ✅）；
+2. **用了 `__mro_entries__` 就必须设 `__orig_bases__`** ✅ —— 否则
+   `Generic.__init_subclass__` 报 **`Cannot inherit from plain Generic`** ✅（实测 ✅）。
+   注意判断条件要**记"有没有用过"** ✅，不能用"列表长度变了没有" ✅
+   （`Generic[T]` 展开后长度**不变** ✅ —— 这个坑实测踩到了 ✅）。
+
+**实测** ✅：`class Box(Generic[T])` -> `Box(3).get() == 3` ✅、`Box(x).get() == 7` ✅；18 项相关测试全绿 ✅。
+
 ## 追加：#195 **枚举类支持 —— 关键是 `PyObject_SetItem` 而不是 `PyDict_SetItemString`** ✅
 
 **背景** ✅：回退排行榜里"枚举基类"有 **169** 处 ✅（#194 ✅）。

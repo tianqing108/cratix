@@ -1220,8 +1220,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         for _base in stmt.bases:
             for _sub in ast.walk(_base):
                 if isinstance(_sub, ast.Subscript):
-                    class_broken = "带下标的基类（需要 __mro_entries__ ✅ 交给源码 exec ✅）"
-                    break
+                    # **现在支持了** ✅（#196 ✅）—— 代码生成里会调 `__mro_entries__` 展开 ✅
+                    # （`Generic[T]` ✅ `Protocol[T]` ✅ `list[int]` ✅ 都能建类 ✅）
+                    pass
             if class_broken:
                 break
         # **枚举 / 自定义元类的基类** ✅ —— 它们的元类会调 `__prepare__` 往命名空间里塞东西 ✅
