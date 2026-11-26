@@ -152,6 +152,11 @@ def main() -> int:
         else:
             steps.append(probe)
     if args.full:
+        # **第二个真实包**：pytest 的 _pytest（元编程/插件钩子密集，和 pip 的风格很不一样）
+        steps.append(_run("第三方包探针（_pytest）",
+                          [python, "scripts/probe_package.py", "--package", "_pytest",
+                           "--limit", "10", "--batch", "5", "--strict"]))
+    if args.full:
         # **克隆自检**：干净克隆 + 用克隆自己的 src 构建示例 + 跑一组测试（约 40 s）
         # 它抓的是"本地正常、克隆才炸"的一类问题（#209）；夜间任务里跑一次就够。
         steps.append(_run("克隆自检（干净克隆可构建）", [python, "scripts/check_clone.py"]))
