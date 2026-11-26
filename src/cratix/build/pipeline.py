@@ -92,7 +92,7 @@ def _entry_file(cfg: Config) -> Path:
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    raise SystemExit(f"[cratix] 找不到入口模块源码：{cfg.entry_module}")
+    raise SystemExit(f"[cratix] 找不到入口模块源码：{cfg.entry_module}（检查 cratix.toml 的 entry 是否拼错；模块必须在项目根下，或先跑 cratix deps 看依赖清单）")
 
 
 def _lock_build_dir(build_dir: Path):

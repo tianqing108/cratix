@@ -92,7 +92,7 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001 - 配置错误统一转成 ConfigError
-        raise ConfigError(f"配置解析失败：{path}：{exc}") from exc
+        raise ConfigError(f"配置解析失败：{path}：{exc}（TOML 语法错误；对照 README 配置一节，或 cratix init 生成模板照抄）") from exc
 
     project = data.get("project") or {}
     build = data.get("build") or {}

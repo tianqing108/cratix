@@ -88,7 +88,7 @@ def _cmd_deps(args) -> int:
             entry_file = candidate
             break
     if entry_file is None:
-        print(f"[cratix] 找不到入口模块源码：{cfg.entry_module}", file=sys.stderr)
+        print(f"[cratix] 找不到入口模块源码：{cfg.entry_module}（检查 cratix.toml 的 entry 是否拼错；模块必须在项目根下，或先跑 cratix deps 看依赖清单）", file=sys.stderr)
         return EXIT_USAGE
     closure = deps.collect(cfg.project_root, entry_file)
     if getattr(args, "json", False):
@@ -150,7 +150,7 @@ def _cmd_explain(args) -> int:
             entry_file = candidate
             break
     if entry_file is None:
-        say(f"[cratix] 找不到入口模块源码：{cfg.entry_module}", file=sys.stderr)
+        say(f"[cratix] 找不到入口模块源码：{cfg.entry_module}（检查 cratix.toml 的 entry 是否拼错；模块必须在项目根下，或先跑 cratix deps 看依赖清单）", file=sys.stderr)
         return EXIT_USAGE
     closure = deps.collect(cfg.project_root, entry_file)
     import json as _json
