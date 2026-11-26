@@ -16,8 +16,12 @@
   装饰器跳板、模块级注解、`from __future__ import annotations`。
 - **命令行**：`cratix build / deps / explain / verify / init / info`；
   `--strict-aot`（任何回退即失败）与 `--strict-aot-allow`（按原因子串放行已知可接受的回退）。
-- **自检体系**：`scripts/check.py`（快速/`--full` 两档质量门）、`scripts/probe_package.py`（真实包命名空间差分）、
+- **示例**：`examples/hello`（最小）、`examples/notes`（类/异常/JSON/子命令，AOT 16/16）、
+  `examples/stats`（枚举/try-finally/argparse，AOT 12/12）—— 三个都进质量门做**严格 AOT 构建**。
+- **自检体系**：`scripts/check.py`（**快速**约 580 s / **`--full`** 约 870 s 两档质量门）、
+  `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
+- **测试**：142 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
