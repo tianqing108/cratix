@@ -233,7 +233,13 @@ def _cmd_verify(args) -> int:
         )
         ok = ok and result["ok"]
     if not args.zero_disk and not args.no_console:
-        env = plat.sanitized_env({"CRATIX_ENTRY": "cratix_smoke:run"})
+        # **默认只验"冒烟入口"**（运行时/载荷能起来）；
+        # `--entry` 则跑**应用真实入口** —— 此时退出码非 0 即失败（能抓到业务级启动错误）。
+        if getattr(args, "entry", False):
+            env = plat.sanitized_env({})
+            print("[cratix] 运行模式：应用真实入口（--entry）")
+        else:
+            env = plat.sanitized_env({"CRATIX_ENTRY": "cratix_smoke:run"})
         proc = subprocess.Popen(
             [str(exe)],
             env=env,
@@ -343,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
     p_verify = sub.add_parser("verify", help="运行产物做冒烟验证")
     p_verify.add_argument("--config", default="")
     p_verify.add_argument("--exe", default="", help="产物路径（默认取 build/public 最新）")
+    p_verify.add_argument("--entry", action="store_true",
+                          help="跑应用真实入口（默认跑内置冒烟入口）")
     p_verify.add_argument("--zero-disk", action="store_true", help="零落盘复检（独立 TEMP 目录 before/after）")
     p_verify.add_argument("--no-console", action="store_true", help="无标准句柄启动复检（= Explorer 双击）")
     p_verify.set_defaults(func=_cmd_verify)

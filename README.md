@@ -65,7 +65,7 @@
 | 相对路径找不到文件 | 产物**默认保留调用者的工作目录**；需要「锚定到 exe 旁边」时设 `CRATIX_CHDIR_EXE_DIR=1`（exe 目录也能从 `CRATIX_EXE_DIR` 读） |
 | 报错只有一行、没有调用栈 | 入口是 **AOT 编译的 C 代码**，没有 Python 帧；用 `raise X from Y` 或把上下文拼进消息（见 ROADMAP #205） |
 | 想确认产物没在盘上写东西 | `cratix verify --config cratix.toml --zero-disk` |
-| `verify` 通过但应用本身还是坏的 | `verify` 跑的是**冒烟入口**（`cratix_smoke:run`），只验证运行时/载荷能起来，**不跑你应用的真实入口**；要验证业务请直接运行产物，或用 `CRATIX_ENTRY=模块:函数` 指定入口 |
+| 想验证应用**真实入口**能不能起来 | `cratix verify --entry` —— 不覆盖入口，直接跑你配置的 `entry`；退出码非 0 即 FAIL（默认跑的是内置冒烟入口） |
 | 想确认无控制台启动正常 | `cratix verify --config cratix.toml --no-console` |
 
 **退出码**见上一节；`1` 构建失败 · `2` 用法/配置错误 · `3` 入口导入失败 · `4` 入口执行抛异常。
