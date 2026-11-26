@@ -284,6 +284,23 @@ def _cmd_init(args) -> int:
     return EXIT_OK
 
 
+def _print_toolchain() -> None:
+    """打印工具链（报问题时贴这几行）。没装 VC 工具链也不该抛异常。"""
+    import platform as _plat
+    import sys as _sys
+
+    print("")
+    print("工具链  ：")
+    print("  Python  ：" + _sys.version.split()[0] + "（" + _sys.executable + "）")
+    print("  平台    ：" + _plat.platform())
+    try:
+        from .packaging.stubbuild import find_vcvars
+
+        print("  MSVC    ：" + str(find_vcvars()))
+    except Exception as exc:  # 没装 VC 工具链时也要能把其余信息打出来
+        print("  MSVC    ：未找到（" + type(exc).__name__ + "）—— 构建 .pyd 需要 VS 生成工具")
+
+
 def _cmd_info(args) -> int:
     """显示**生效的**配置 ✅（合并后的 ✅ + 裁剪表 ✅）。"""
     from .packaging import defaults
@@ -293,6 +310,8 @@ def _cmd_info(args) -> int:
         # **面向用户的文案不带内部记号** —— `✅` 是我们写文档/注释的标记，
         # 出现在 CLI 提示里像"没写完"。
         print("[cratix] 当前目录及上级都没有 cratix.toml；用 --config <路径> 指定，或先 cratix init")
+        # **没有配置也要能把环境报出来**（报问题时未必在项目目录里）
+        _print_toolchain()
         return EXIT_USAGE
     cfg = load_config(config_path)
     print("配置文件：" + str(cfg.path))
@@ -307,21 +326,7 @@ def _cmd_info(args) -> int:
     print("裁剪包  ：" + (", ".join(policy["exclude_packages"]) or "（无）"))
     print("进包原生：" + ", ".join(policy["native_in_package"]))
     print("项目顶层：" + (", ".join(policy["project_tops"]) or "（未声明）"))
-    # **工具链**：报问题的时候先贴这几行，能省掉很多来回
-    import platform as _plat
-    import sys as _sys
-
-    print("")
-    print("工具链  ：")
-    print("  Python  ：" + _sys.version.split()[0] + "（" + _sys.executable + "）")
-    print("  平台    ：" + _plat.platform())
-    try:
-        from .packaging.stubbuild import find_vcvars
-
-        vcvars = find_vcvars()
-        print("  MSVC    ：" + str(vcvars))
-    except Exception as exc:  # 没装 VC 工具链时也要能把其余信息打出来
-        print("  MSVC    ：未找到（" + type(exc).__name__ + "）—— 构建 .pyd 需要 VS 生成工具")
+    _print_toolchain()
     return EXIT_OK
 
 
