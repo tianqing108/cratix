@@ -108,6 +108,9 @@ def main() -> int:
     if exe.is_file():
         steps.append(_run("产物冒烟运行", [python, "-m", "cratix", "verify",
                                       "--config", "cratix.toml", "--zero-disk"], cwd=example))
+        # **真实入口也要能起来**（冒烟入口只验运行时/载荷）——约 1 秒，放门里很划算
+        steps.append(_run("产物真实入口运行", [python, "-m", "cratix", "verify",
+                                        "--config", "cratix.toml", "--entry"], cwd=example))
     # **真实第三方包探针** ✅（可选 ✅ —— 没装 pip 就自动跳过 ✅）——
     # 覆盖率只回答"编了多少" ✅，这一步回答"**编出来的对不对**" ✅
     # （#168~#172 的六个真 bug 全是它抓出来的 ✅）。
