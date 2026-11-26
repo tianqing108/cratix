@@ -247,11 +247,19 @@ def _cmd_verify(args) -> int:
             return EXIT_RUNTIME_FAIL
         stdout = out.decode("utf-8", "replace").strip()
         stderr = err.decode("utf-8", "replace").strip()
-        if stdout:
-            print("  stdout: " + stdout)
-        if stderr:
-            print("  stderr: " + stderr)
         ok = proc.returncode == 0
+        if ok:
+            # 成功只回显**首行**：冒烟输出可能很长，不需要全量刷屏
+            if stdout:
+                print("  stdout: " + stdout.splitlines()[0][:200])
+        else:
+            # 失败时给出**尾部**（最多 30 行）+ 排查提示：这才是用户真正需要的
+            print("  --- 产物输出（末尾 30 行）---")
+            for line in (stdout or "").splitlines()[-30:]:
+                print("  | " + line)
+            for line in (stderr or "").splitlines()[-30:]:
+                print("  ! " + line)
+            print("  排查：设 CRATIX_DEBUG=1 重跑可看完整日志；GUI 形态失败还会在产物目录写错误日志")
         print("[cratix] 产物运行：" + ("PASS" if ok else "FAIL") + "（退出码 " + str(proc.returncode) + "）")
     return EXIT_OK if ok else EXIT_RUNTIME_FAIL
 
