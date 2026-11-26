@@ -338,10 +338,15 @@ def _cmd_init(args) -> int:
     from .scaffold import scaffold
 
     target = Path(args.directory).resolve()
-    created = scaffold(target, args.name, args.package)
+    created, skipped = scaffold(target, args.name, args.package, force=getattr(args, "force", False))
     print("[cratix] 已生成：" + str(target))
     for path in created:
         print("  " + str(path.relative_to(target)))
+    if skipped:
+        # 默认不覆盖已存在的文件：静默重写会冲掉用户改过的配置（实测踩过）
+        print("[cratix] 已存在，未覆盖（要覆盖请加 --force）：")
+        for path in skipped:
+            print("  " + str(path.relative_to(target)))
     print("下一步：cd " + str(target) + "  然后 python -m cratix build")
     return EXIT_OK
 
@@ -501,6 +506,8 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("directory", help="目标目录")
     p_init.add_argument("--name", default="", help="产品名（默认取目录名）")
     p_init.add_argument("--package", default="", help="包名（默认 app）")
+    p_init.add_argument("--force", action="store_true",
+                        help="覆盖已存在的文件（默认跳过，避免冲掉你的改动）")
     p_init.set_defaults(func=_cmd_init)
 
     p_explain = sub.add_parser("explain", help="解释 AOT 覆盖率（哪个函数为什么回退）")

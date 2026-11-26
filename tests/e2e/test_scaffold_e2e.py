@@ -29,10 +29,11 @@ class ScaffoldEndToEndTest(unittest.TestCase):
             import shutil
 
             shutil.rmtree(target, ignore_errors=True)
-        files = scaffold(target, "demo", "demoapp")
+        created, skipped = scaffold(target, "demo", "demoapp")
         self.assertTrue((target / "cratix.toml").is_file())
         self.assertTrue((target / "demoapp" / "app.py").is_file())
-        self.assertEqual(len(files), 4)
+        self.assertEqual(len(created), 4)
+        self.assertEqual(skipped, [])
 
     @unittest.skipUnless(_have_msvc(), "需要 MSVC 工具链")
     def test_02_scaffolded_project_builds_and_runs(self):

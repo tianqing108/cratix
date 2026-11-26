@@ -101,7 +101,7 @@ cratix build   [--config cratix.toml] [--target onefile|onedir] [--entry mod:att
 cratix deps    [--config cratix.toml] [--entry mod:attr] [--json]  # 项目内模块 -> 文件
 cratix explain [--config cratix.toml] [--module 子串] [--only fallback] [--json] [--limit N]   # 为什么没 AOT
 cratix verify  [--config cratix.toml] [--exe path] [--zero-disk] [--no-console] [--entry]
-cratix init    <目录> [--name 名称] [--package 包名]      # 生成项目脚手架
+cratix init    <目录> [--name 名称] [--package 包名] [--force]   # 脚手架（默认不覆盖已有文件）
 cratix info    [--config cratix.toml]                    # 生效配置 + 工具链（Python/MSVC/平台）
 cratix doctor                                            # 环境体检：逐条判定能不能构建
 ```

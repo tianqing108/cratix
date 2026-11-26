@@ -41,34 +41,36 @@ exclude_packages = []
 
 # **注意** ✅：模板里含 docstring ✅ —— 外层用单引号 ✅（避免三引号嵌套 ✅ ✅）。
 
-def scaffold(target: Path, name: str | None = None, package: str | None = None) -> list:
-    """生成项目骨架 ✅ —— 返回创建的文件列表 ✅。"""
+def scaffold(target: Path, name: str | None = None, package: str | None = None,
+             force: bool = False) -> tuple[list, list]:
+    """生成项目骨架。返回 (创建的文件, 跳过的文件)。
+
+    **已存在的文件默认不覆盖**（实测踩过：静默重写把用户改过的 cratix.toml 冲掉）。
+    要强制覆盖传 force=True。
+    """
     target = Path(target)
     name = name or target.name or "demo"
     package = package or "app"
     pkg_dir = target / package
     pkg_dir.mkdir(parents=True, exist_ok=True)
 
-    files = []
-    toml_path = target / "cratix.toml"
-    toml_path.write_text(
-        TOML_TEMPLATE.format(name=name, pkg=package), encoding="utf-8"
-    )
-    files.append(toml_path)
+    created = []
+    skipped = []
 
-    init_path = pkg_dir / "__init__.py"
-    init_path.write_text(INIT_PY.format(pkg=package), encoding="utf-8")
-    files.append(init_path)
+    def _write(path: Path, text: str) -> None:
+        if path.exists() and not force:
+            skipped.append(path)
+            return
+        path.write_text(text, encoding="utf-8")
+        created.append(path)
 
-    app_path = pkg_dir / "app.py"
-    app_path.write_text(APP_PY.format(pkg=package), encoding="utf-8")
-    files.append(app_path)
+    _write(target / "cratix.toml", TOML_TEMPLATE.format(name=name, pkg=package))
+    _write(pkg_dir / "__init__.py", INIT_PY.format(pkg=package))
+    _write(pkg_dir / "app.py", APP_PY.format(pkg=package))
+    _write(target / "README.md", README.format(name=name))
 
-    readme_path = target / "README.md"
-    readme_path.write_text(README.format(name=name), encoding="utf-8")
-    files.append(readme_path)
+    return created, skipped
 
-    return files
 INIT_PY = '"""' + "{pkg} 示例包。" + '"""' + "\n"
 
 APP_PY = '"""' + "{pkg} 的入口 ✅ —— 被打包成 exe ✅。" + '"""' + """
