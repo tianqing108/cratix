@@ -75,7 +75,7 @@ def main() -> int:
     steps.append(_run("单元测试", [python, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"]))
     # **两个示例都过门** ✅：`hello` 最小 ✅ `stats` 更接近真实 CLI ✅
     # （枚举 ✅ 类 ✅ `try/finally` ✅ `argparse` ✅ `json` ✅ 都覆盖到了 ✅）
-    for _name in ("stats",):
+    for _name in ("stats", "notes"):
         _ex = ROOT / "examples" / _name
         steps.append(_run("示例工程构建（" + _name + " · 严格 AOT）",
                           [python, "-m", "cratix", "build", "--config", "cratix.toml",
