@@ -144,7 +144,39 @@ def _cmd_explain(args) -> int:
         print("== 回退原因 top 10 ==")
         for reason, count in sorted(reasons.items(), key=lambda item: -item[1])[:10]:
             print(f"{count:5d}  {reason}")
+        hints = _fallback_hints(reasons)
+        if hints:
+            print()
+            print("== 怎么处理 ==")
+            for hint in hints:
+                print("  · " + hint)
     return EXIT_OK
+
+
+# **回退原因 -> 可操作建议**：只说"为什么"不够，要告诉用户下一步做什么。
+_FALLBACK_HINTS = (
+    ("生成器", "生成器/async 目前走源码回退：语义完全正确，只是没有 AOT 加速；要加速请改写成返回列表的函数或普通循环"),
+    # 不要再写一条 "yield"：生成器（yield）会同时命中两条，建议就重复了。
+    ("yield from", "yield from 也属于生成器回退：语义正确、无加速"),
+    ("async", "async/await 走源码回退：语义正确、无加速"),
+    ("函数体过大", "单个函数生成的 C 太大（>120 KB）会自动回退：把大函数拆成几个小函数"),
+    ("重名方法", "同一个类里出现了同名方法（常见于 @property + @x.setter）：整个类会回退；改成不同名字即可"),
+    ("同名函数", "模块里有同名顶级函数（if/else 各定义一个）：按源码顺序回退；改成不同名字即可 AOT"),
+    ("元类定义", "class M(type) 这类元类定义走源码回退（我们的 __new__ 与 tp_new 语义有差异）"),
+    ("类定义带关键字", "class X(metaclass=...) 这类带关键字的类走源码回退"),
+    ("嵌套定义", "嵌套 def 没有登记到编译表：把它提到模块级，或改用 lambda"),
+    ("模块级", "一个模块级不支持语句会拖垮整个模块：看具体语句，能提进函数就提"),
+)
+
+
+def _fallback_hints(reasons) -> list:
+    """按实际出现的原因给出**去重后的建议**。"""
+    out = []
+    joined = " ".join(reasons)
+    for keyword, hint in _FALLBACK_HINTS:
+        if keyword in joined:
+            out.append(hint)
+    return out
 
 
 def _pick_exe(cfg, explicit: str):
