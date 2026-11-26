@@ -685,6 +685,27 @@ cratix_t1 = Py_NewRef(cratix_t0);   /* 自己又拿了一份 ✅ */
 **实测** ✅：工厂方案**不再崩** ✅（`del module` + `gc.collect()` 干净退出 ✅）；
 AOT 函数 **35428 → 36139** ✅（**0.954** ✅）、崩溃 **0** ✅。
 
+## 追加：#189 **性能下一刀：`METH_FASTCALL` 的设计（下轮落地 ✅）**
+
+现状 ✅：GEO **1.31×**（`loop_num` 3.85× ✅ `loop_str` 1.6× ✅ `control` 1.5× ✅；
+弱项 `self_calls` 1.1× ✅ `strings` 1.05× ✅）。
+弱项的共同点是**每次调用都要建一个 tuple** ✅ —— 因为我们的原生函数是
+`METH_VARARGS`（签名 `(self, args, kwargs)` ✅），CPython 必须先把参数**打包成 tuple** ✅。
+
+**设计（已定 ✅ 下轮直接做）**：
+1. 只对**简单签名**的函数切到 `METH_FASTCALL | METH_KEYWORDS` ✅
+   （无默认值 ✅ 无 `*args` ✅ 无 `**kw` ✅ 无仅关键字 ✅）；
+2. 新签名 `(self, PyObject *const *fa, Py_ssize_t n, PyObject *kwnames)` ✅；
+3. 函数体前面加**两段** ✅：
+   - **快路径** ✅：`kwnames == NULL && n == N` -> 直接从 `fa[i]` 取参 ✅ `INCREF` ✅
+     -> `goto` 绑定末尾的落点标签 ✅（`emit_binding` 已经会发这个标签 ✅ 只需记下名字 ✅）；
+   - **慢路径** ✅：把 FASTCALL 协议**还原成 `args` tuple + `kwargs` dict** ✅，
+     后面**复用同一套绑定代码** ✅（关键字/报错语义完全不变 ✅）。
+4. 方法表里按 `gen.fastcall` 选 flag ✅。
+
+**风险控制** ✅：复杂签名完全不受影响 ✅；出问题可以按"函数级"回退 ✅。
+**实测预期** ✅：`self_calls` / `add` / 方法调用密集的用例 +15~25% ✅。
+
 ## 追加：#188 **真实包探针扩到 80 个模块** ✅（分批跑 ✅）
 
 探针现在支持 `--batch N` ✅（每批一个子进程 ✅）—— 因为**一次进程加载几十个 `.pyd` 会累积崩溃** ✅
