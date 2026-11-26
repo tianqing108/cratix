@@ -282,6 +282,21 @@ C 侧只做 `PyObject_CallOneArg(工厂, 被装饰函数对象)` ✅ —— **�
 
 **实测** ✅：三个最小用例全部 OK ✅、`pygments.lexer` **LOAD OK** ✅、116 项测试全绿（355s）✅。
 
+## 追加：#211 **建类的命名空间必须预置 __module__**
+
+**现象**：探针报 pip._internal.metadata.base 加载失败，只有一句 KeyError: __module__，
+栈顶在 typing.py 的 __new__：module=ns[__module__]。
+
+**根因**：CPython 的 __build_class__ 会在**跑类体之前**把 __module__ / __qualname__ 放进命名空间；
+我们只在**建类之后** SetAttr —— 于是任何"建类时就读 ns[__module__]"的库（typing 的若干构造等）都会炸。
+
+**修法**：建类调用**之前**往 cratix_ns 写一份 __module__（用 PyObject_SetItem，尊重命名空间对象的 __setitem__，与 #195 同理）。
+
+**实测**：pip._internal.metadata.base -> LOAD OK；131 项测试全绿（该改动影响**所有类**，风险不低）。
+
+**教训**：模拟 __build_class__ 时，它做的"前置填充"都要照做 ——
+__module__ / __qualname__ / __classcell__（闭包用）都是**建类前**的事，不能放到建类后。
+
 ## 追加：#209 **裸 `build/` 规则吃掉了 `src/cratix/build/` 源码包** ✅（最危险的一类 ✅）
 
 **现象** ✅：改完 `src/cratix/build/pipeline.py` 后 `git commit` 报 **nothing to commit** ✅ ——
