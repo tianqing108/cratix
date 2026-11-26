@@ -52,6 +52,11 @@ def _cmd_build(args) -> int:
     print(f"[cratix] 项目：{cfg.name} {cfg.version}  入口：{cfg.entry}")
     print("[cratix] 目标：" + ", ".join(cfg.targets) + "  后端：" + cfg.backend)
     outcome = build(cfg)
+    if not outcome.ok:
+        # 失败时给一条可执行的下一步：工具链类问题先跑 doctor，别让人对着输出找原因
+        _lower = str(getattr(outcome, 'error', '') or '').lower()
+        if any(word in _lower for word in ('cl.exe', 'vcvars', 'msvc', 'c1xx', 'link.exe')):
+            print('[cratix] 提示：像是工具链问题，先跑 cratix doctor 逐条检查（Python 头文件 / MSVC / 临时目录）')
     return EXIT_OK if outcome.ok else EXIT_BUILD_FAIL
 
 
