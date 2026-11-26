@@ -752,9 +752,32 @@ static void cy_log_init(void) {
     }
 }
 
-void cy_log(const char *fmt, ...) { /* 非 static ✅（vfs.c 的调试日志要引用 ✅） */
+/* **产品默认静默**：cy_log 只在 CRATIX_DEBUG=1 时输出。
+ * 以前每次运行都刷 [+Nms] [stub] ...，普通用户看到的是一屏噪音（实测）。
+ * 需要让用户看见的失败信息走 cy_warn，不受开关影响。 */
+static int cratix_verbose(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        const char *v = getenv("CRATIX_DEBUG");
+        cached = (v && v[0] && !(v[0] == '0' && v[1] == 0)) ? 1 : 0;
+    }
+    return cached;
+}
+
+void cy_warn(const char *fmt, ...) {
     va_list ap;
     FILE *out = g_log_file ? g_log_file : stdout;
+    if (!out) return;
+    va_start(ap, fmt);
+    vfprintf(out, fmt, ap);
+    va_end(ap);
+    fflush(out);
+}
+
+void cy_log(const char *fmt, ...) { /* 非 static（vfs.c 的调试日志要引用） */
+    va_list ap;
+    FILE *out = g_log_file ? g_log_file : stdout;
+    if (!cratix_verbose()) return;
     /* 每行前缀「自进程起 +N ms」✅ —— 启动耗时定位用 ✅（R8 ✅） */
     static ULONGLONG t0 = 0;
     ULONGLONG now = GetTickCount64();
@@ -804,7 +827,7 @@ static void cratix_error_log_write(const char *utf8_text) {
 
 static void cratix_fail_dialog(const char *utf8_msg) {
     WCHAR wtitle[64], wmsg[1800], wbody[2600];
-    if (utf8_msg && utf8_msg[0]) cy_log("[stub] FAIL: %s\n", utf8_msg);
+    if (utf8_msg && utf8_msg[0]) cy_warn("[cratix] 启动失败：%s\n", utf8_msg);
     cratix_error_log_write(utf8_msg);
     if (!cratix_errorbox_enabled()) return;
     MultiByteToWideChar(CP_UTF8, 0, "应用程序启动失败", -1, wtitle, 64);
@@ -843,7 +866,7 @@ static void cratix_read_log_tail(char *out, size_t cap) {
 static void cratix_py_fail_dialog(const char *context) {
     char snip[1500];
     char text[4600];
-    cy_log("[stub] FAIL(py): %s\n", context);
+    cy_warn("[cratix] 启动失败：%s\n", context);
     cratix_error_log_write(context);
     if (p_PyErr_Print) p_PyErr_Print(); /* 清异常 + 打到 stdout（CRATIX_LOG 文件/控制台 ✅） */
     if (p_PyRun_SimpleString) {
