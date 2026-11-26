@@ -46,6 +46,7 @@ def _cmd_build(args) -> int:
         "backend": args.backend,
         "probe": args.probe,
         "strict_aot": True if getattr(args, "strict_aot", False) else None,
+        "strict_aot_allow": list(getattr(args, "strict_aot_allow", None) or []),
     }
     cfg = load_config(config_path, overrides)
     print(f"[cratix] 项目：{cfg.name} {cfg.version}  入口：{cfg.entry}")
@@ -318,6 +319,15 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--icon", default="", help="exe 图标（.ico）")
     p_build.add_argument("--backend", choices=["pyc", "aot"], help="编译后端")
     p_build.add_argument("--probe", choices=["on", "off", "strict"], help="差分探针模式")
+    # **白名单**：与 --strict-aot 成对放在同一个 parser 上（p_build）——
+    # 上一轮就是因为把 --strict-aot 挪到了顶层 parser 才一直报 expected one argument。
+    p_build.add_argument(
+        "--strict-aot-allow",
+        action="append",
+        default=[],
+        metavar="关键字",
+        help="严格模式白名单：回退原因含该关键字时不算失败（可重复）",
+    )
     p_build.add_argument(
         "--strict-aot",
         action="store_true",

@@ -353,6 +353,8 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
                 "functions_fallback": len(info.get("fallback_functions") or []),
                 # **回退函数名 + 原因**：strict 失败时要能直接看到是哪个函数、为什么（#208）
                 "fallback_reasons": list(info.get("fallback_functions") or []),
+                # 名字 + 原因：严格模式白名单按"原因"匹配
+                "fallback_details": list(info.get("fallback_details") or []),
             }
 
         # --- 双进程差分探针 ✅ ---
@@ -560,6 +562,20 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     }
     # **严格模式** ✅：AOT 覆盖率不是 100% 就**构建失败** ✅（CI 里守住"没有静默回退" ✅）
     if cfg.strict_aot:
+        # **白名单**：回退原因含这些关键字时不算失败（允许"已知可接受"的回退）
+        _allow = list(getattr(cfg, "strict_aot_allow", None) or [])
+        _allowed_hits = []
+        if _allow:
+            for _mname, _minfo in sorted(module_coverage.items()):
+                for _item in (_minfo.get("fallback_details") or []):
+                    _reason = str(_item.get("reason") or "")
+                    if any(word and word in _reason for word in _allow):
+                        _allowed_hits.append((_mname, _item.get("name"), _reason))
+            if _allowed_hits:
+                log("[cratix] 严格 AOT 白名单：放行 " + str(len(_allowed_hits)) + " 处回退")
+                for _mname, _fname, _reason in _allowed_hits[:8]:
+                    log("  · " + _mname + "." + str(_fname) + "： " + _reason[:80])
+        _blocked_fallback = max(0, aot_function_counts["fallback"] - len(_allowed_hits))
         problems = []
         # **"没有可 AOT 化的函数"不算失败** ✅（空模块 ✅ / 只有类的模块 ✅ 本来就没函数 ✅）
         real_failures = {
@@ -567,8 +583,8 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
             for name, reason in aot_failures.items()
             if "没有可 AOT 化的函数" not in str(reason)
         }
-        if aot_function_counts["fallback"]:
-            problems.append(str(aot_function_counts["fallback"]) + " 个函数回退")
+        if _blocked_fallback:
+            problems.append(str(_blocked_fallback) + " 个函数回退")
         if real_failures:
             problems.append(str(len(real_failures)) + " 个模块回退")
         if problems:

@@ -36,6 +36,8 @@ class Config:
     probe: str = "on"
     # **AOT 严格模式** ✅：任何函数回退 / 模块回退都算构建失败 ✅（CI 用 ✅）
     strict_aot: bool = False
+    # 严格模式白名单：允许"已知可接受"的回退（按原因子串匹配）
+    strict_aot_allow: list = field(default_factory=list)
     scope: str = "project"
     packages: list[str] = field(default_factory=list)
     skip: list[str] = field(default_factory=list)
@@ -157,8 +159,13 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         cfg.entry_module, cfg.entry_attr = _split_entry(cfg.entry)
     if cfg.backend == "aot":
         cfg.strict_aot = bool(compiler.get("strict_aot", False))
+        cfg.strict_aot_allow = [str(item) for item in (compiler.get("strict_aot_allow") or [])]
     if overrides.get("strict_aot") is not None:
         cfg.strict_aot = bool(overrides["strict_aot"])
+        if overrides.get("strict_aot_allow"):
+            cfg.strict_aot_allow = list(cfg.strict_aot_allow) + [
+                str(item) for item in overrides["strict_aot_allow"]
+            ]
     if overrides.get("console") is not None:
         cfg.console = bool(overrides["console"])
     if overrides.get("icon"):

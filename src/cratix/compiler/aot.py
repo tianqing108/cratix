@@ -77,6 +77,11 @@ def compile_modules(modules, out_dir: Path, python_prefix: Path | None = None,
                 "aot": {
                     "functions": sorted(mc.supported_names),
                     "fallback_functions": sorted(mc.fallback_names),
+                    # 名字 + 原因：严格模式白名单要按"原因"匹配
+                    "fallback_details": [
+                        {"name": plan.name, "reason": plan.reason}
+                        for plan in mc.plans if not plan.supported
+                    ],
                 },
             }
         )
