@@ -1,0 +1,17 @@
+[project]
+name = "stats"
+version = "0.1.0"
+entry = "stats.app:main"
+
+[build]
+targets = ["onefile", "onedir"]
+console = true
+
+[compiler]
+backend = "aot"
+probe = "strict"
+
+[payload]
+exclude_modules = []
+exclude_stdlib = []
+exclude_packages = []

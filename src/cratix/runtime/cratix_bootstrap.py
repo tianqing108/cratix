@@ -183,11 +183,16 @@ def cratix_boot():
     if _TABLE and not os.environ.get("CRATIX_NO_FINDER"):
         _install_aot_finder(_TABLE)
 
-    # 冻结形态：工作目录锚定到 exe 目录（相对路径的数据文件因此落在 exe 旁边）
-    try:
-        os.chdir(_VIRTUAL_ROOT)
-    except OSError:
-        pass
+    # **工作目录默认不动**（#206）：以前这里无条件 `chdir(exe 目录)`，
+    # 结果**命令行工具拿到相对路径就找不到文件**（实测：`stats.exe samples/a.json` 报
+    # `No such file or directory: 'samples\\a.json'`）—— 这与任何正常 exe 的行为都不一样。
+    # 需要"锚定到 exe 旁边"的应用（典型是 GUI 读自身资源）显式设
+    # `CRATIX_CHDIR_EXE_DIR=1` 即可；exe 目录也一直能从 `CRATIX_EXE_DIR` 拿到。
+    if os.environ.get("CRATIX_CHDIR_EXE_DIR"):
+        try:
+            os.chdir(_VIRTUAL_ROOT)
+        except OSError:
+            pass
 
     if not sys.argv or sys.argv[0] != sys.executable:
         sys.argv = [sys.executable] + list(sys.argv[1:])
