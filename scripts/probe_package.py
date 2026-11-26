@@ -62,6 +62,10 @@ def _batched(limit: int, batch: int) -> int:
         # **子进程崩溃也要报** ✅（不让它拖垮整批 ✅）
         if proc.returncode != 0:
             print("  ⚠️ 批次 skip=" + str(skip) + " 退出码 " + str(proc.returncode))
+            # **把子进程最后几行打出来** —— 逐模块打点就在里面，能直接看到崩在哪个模块
+            tail = [ln for ln in (proc.stdout or "").splitlines() if ln.strip()][-4:]
+            for ln in tail:
+                print("     " + ln.strip()[:120])
         skip += size
     print("合计（分批 " + str(batch) + " 个/批）✅：检查 " + str(total_checked)
           + " / 一致 " + str(total_same) + " / 差异 " + str(total_diff)
@@ -80,6 +84,10 @@ def main() -> int:
     args = parser.parse_args()
     global _PACKAGE_NAME
     _PACKAGE_NAME = args.package
+    # 默认分批：一次进程加载太多 .pyd 会偶发访问违例（#182/#188）。
+    # 实测同一区间 --batch 10 会崩、--batch 5 连跑两次都稳，所以大批量默认按 5 分批。
+    if args.batch <= 0 and args.limit > 5:
+        args.batch = 5
     if args.batch and args.batch > 0:
         return _batched(args.limit, args.batch)
 
