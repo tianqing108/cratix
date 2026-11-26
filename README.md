@@ -104,6 +104,20 @@ python tests/bench/bench_aot.py --repeat 5
 
 ---
 
+## 示例
+
+三个示例覆盖不同的复杂度，**都进质量门做严格 AOT 构建**：
+
+| 示例 | 演示什么 | AOT 覆盖 |
+| --- | --- | --- |
+| [`examples/hello`](examples/hello/README.md) | 最小可用（一次 `print`） | — |
+| [`examples/notes`](examples/notes/README.md) | 类 / 继承异常 / JSON / 子命令 | **16/16** |
+| [`examples/stats`](examples/stats/README.md) | 枚举 / `try-finally` / `argparse` / 相对路径语义 | **12/12** |
+
+每个示例的 README 里都有「怎么构建、怎么自检、已知限制」。
+
+---
+
 ## 命令
 
 ```
