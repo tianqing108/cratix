@@ -282,6 +282,24 @@ C 侧只做 `PyObject_CallOneArg(工厂, 被装饰函数对象)` ✅ —— **�
 
 **实测** ✅：三个最小用例全部 OK ✅、`pygments.lexer` **LOAD OK** ✅、116 项测试全绿（355s）✅。
 
+## 追加：#195 **枚举类支持 —— 关键是 `PyObject_SetItem` 而不是 `PyDict_SetItemString`** ✅
+
+**背景** ✅：回退排行榜里"枚举基类"有 **169** 处 ✅（#194 ✅）。
+
+**根因（两层 ✅）**：
+1. Enum 靠**命名空间里的赋值**认成员 ✅；我们是"建类后再 `SetAttr`" ✅ -> 它当然看不见 ✅；
+2. 改成"建类前塞进 `cratix_ns`"后**仍然** `has no members` ✅ —— 因为
+   **`PyDict_SetItemString` 会绕过命名空间对象的 Python 层 `__setitem__`** ✅，
+   而 `enum.EnumDict` 正是在那里记 `_member_names` ✅ -> 绕过去就等于"没赋值" ✅。
+
+**修法** ✅：
+- 枚举类（基类名在 Enum 系列里 ✅）的类体赋值**不进 `attrs`** ✅，改放 `ns_attrs` ✅；
+- 生成代码时在**建类调用之前**用 `PyObject_SetItem(cratix_ns, key, value)` 写进去 ✅
+  （**尊重 Python 层重写** ✅，这是通用规则：命名空间可能不是普通 dict ✅）。
+
+**实测** ✅：`class Color(enum.Enum): RED=1 GREEN=2` -> `__members__ == ['RED','GREEN']` ✅、
+`Color(2).label() == 'green'` ✅；18 项相关测试全绿 ✅。
+
 ## 追加：#193 **方法 FASTCALL 第三次尝试（成对改造）也是负收益 —— 到此为止** ✅
 
 **这次做全了** ✅：方法表 flags ✅ + 函数签名 ✅ + 直调点传**参数数组** ✅（不再建元组 ✅）。

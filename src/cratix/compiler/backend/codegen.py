@@ -1109,6 +1109,24 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("        } else {")
             out.append("            PyErr_Clear();")
             out.append("        }")
+            # **枚举成员必须建类前就在命名空间里** ✅（#195 ✅）——
+            # Enum 靠命名空间里的赋值**认成员** ✅；建类后再 SetAttr 它就不认了 ✅（实测 ✅）。
+            for _na_name, _na_ir in cls.get("ns_attrs") or ():
+                out.append("        {")
+                out.append("            PyObject *nav = " + const_expr(_na_ir.get("value")) + ";")
+                out.append("            if (nav == NULL) { Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
+                # **必须走 `PyObject_SetItem`** ✅ —— `PyDict_SetItemString` 会**绕过**
+                # 命名空间对象的 Python 层 `__setitem__` ✅；EnumDict 正是在那里记 `_member_names` ✅
+                # -> 绕过去就"没有成员" ✅（实测 ✅ `<enum 'Color'> has no members` ✅）。
+                out.append("            {")
+                out.append("                PyObject *nak = PyUnicode_FromString(" + c_string(_na_name) + ");")
+                out.append("                if (nak == NULL) { Py_DECREF(nav); Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
+                out.append("                int narc = PyObject_SetItem(cratix_ns, nak, nav);")
+                out.append("                Py_DECREF(nak); Py_DECREF(nav);")
+                out.append("                if (narc < 0) { Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
+                out.append("            }")
+                out.append("            Py_DECREF(nav);")
+                out.append("        }")
             out.append("        PyObject *cls = PyObject_CallFunctionObjArgs(cratix_mt, cratix_cname, cratix_bases, cratix_ns, NULL);")
             out.append("        Py_DECREF(cratix_ns);")
             out.append("        Py_DECREF(cratix_cname);")

@@ -1182,6 +1182,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     key_names.append(sub.id)
         class_info = {
             "name": stmt.name,
+            "ns_attrs": [],
             "inherited": inherited,
             "bases": [builder.build_expr(base) for base in stmt.bases],
             "doc": _doc_of(stmt),
@@ -1205,6 +1206,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         }
         # **类体里遇到不支持的东西** ✅ -> 只把这个类降级成源码 exec ✅（不能拖垮整个模块 ✅）
         class_broken = ""
+        _enum_like = False
         # **类里的重名方法** ✅（`@property` + `@x.setter` 就是两次 `def x` ✅）——
         # 我们按方法名生成 C 函数名 ✅ -> 两个同名方法会**重复定义** ✅（实测：
         # `pip._vendor.rich.console` 的 `Console.width` ✅ -> `C2084 函数已有主体` ✅）。
@@ -1245,10 +1247,10 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         }
         for _base in stmt.bases:
             if isinstance(_base, ast.Name) and _base.id in _meta_base_names:
-                class_broken = "枚举基类（元类需要 __prepare__ ✅ 交给源码 exec ✅）"
+                _enum_like = True
                 break
             if isinstance(_base, ast.Attribute) and _base.attr in _meta_base_names:
-                class_broken = "枚举基类（元类需要 __prepare__ ✅ 交给源码 exec ✅）"
+                _enum_like = True
                 break
         seen_method_names: set = set()
         for item in stmt.body:
@@ -1423,6 +1425,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             result.module_ok = False
             result.module_reason = class_broken
             return result
+        if _enum_like:
+            class_info["ns_attrs"] = list(class_info.get("attrs") or [])
+            class_info["attrs"] = []
         result.classes.append(class_info)
 
     # --- 模块级 body ✅ ---
