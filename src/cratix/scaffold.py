@@ -22,10 +22,18 @@ targets = ["onefile", "onedir"]
 console = true
 
 [compiler]
+# pyc = 只打包字节码；aot = 用自研编译器把项目模块编成原生扩展（更快）
 backend = "pyc"
+# on = 差分探针（源码版 vs AOT 版命名空间比对）；off = 关掉；strict = 不一致就失败
 probe = "on"
+# 严格模式：任何函数/模块回退都让构建失败（CI 里建议开）
+# strict_aot = true
+# 严格模式白名单：回退原因含这些关键字时**不算失败**（按子串匹配）
+# 例：项目里有生成器/async 时可以放行它们，其余回退仍然拦截
+# strict_aot_allow = ["生成器", "async"]
 
 [payload]
+# 想进一步瘦身可以裁掉用不到的模块/标准库/第三方包
 exclude_modules = []
 exclude_stdlib = []
 exclude_packages = []
