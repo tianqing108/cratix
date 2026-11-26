@@ -231,7 +231,9 @@ def _cmd_info(args) -> int:
 
     config_path = Path(args.config).resolve() if args.config else find_config()
     if config_path is None:
-        print("[cratix] 附近没有 cratix.toml（用 --config 指定 ✅）")
+        # **面向用户的文案不带内部记号** —— `✅` 是我们写文档/注释的标记，
+        # 出现在 CLI 提示里像"没写完"。
+        print("[cratix] 当前目录及上级都没有 cratix.toml；用 --config <路径> 指定，或先 cratix init")
         return EXIT_USAGE
     cfg = load_config(config_path)
     print("配置文件：" + str(cfg.path))
@@ -245,7 +247,7 @@ def _cmd_info(args) -> int:
     print("裁剪模块：" + (", ".join(policy["exclude_modules"]) or "（无）"))
     print("裁剪包  ：" + (", ".join(policy["exclude_packages"]) or "（无）"))
     print("进包原生：" + ", ".join(policy["native_in_package"]))
-    print("项目顶层：" + (", ".join(policy["project_tops"]) or "（未声明 ✅）"))
+    print("项目顶层：" + (", ".join(policy["project_tops"]) or "（未声明）"))
     return EXIT_OK
 
 
