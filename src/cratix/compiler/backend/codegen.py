@@ -2185,9 +2185,35 @@ class FunctionGen:
         # **名字里可能有下划线** ✅（`cratix_try_end_0` ✅ `cratix_finally_end_2000` ✅）——
         # 原来的 `cratix_([A-Za-z]+)_(\d+)` 只认**单段**名字 ✅ -> 一个都没匹配上 ✅
         # -> 标签压根没被重写 ✅（实测：三段全是 `cratix_try_end_0` ✅）。
+        # **finally 体里的 try 必须连分派一起复制**（#202）——
+        # 标签会随副本改写，但 case 块只发一份 -> 分派 goto 指向被改写的标签（未定义）。
+        # 做法：给每份副本里的 try 分配新编号 + 新标签，并把 handler 体克隆成新的分派项。
+        clones = {}
+        joined = "\n".join(lines)
+        for _m in sorted({int(x) for x in re.findall(r"cratix_try_end_(\d+)\b", joined)}):
+            _src = None
+            for _i, _b in enumerate(self.try_blocks):
+                if _b.get("label_id") == _m:
+                    _src = (_i, _b)
+                    break
+            if _src is None:
+                continue
+            _old_id, _b = _src
+            _new_id = len(self.try_blocks)
+            # 副本里的标签会被重写成 cratix_try_end_<seq>_<m>，所以新标签就用同样的形式
+            _new_label = str(seq) + "_" + str(_m)
+            self.try_blocks.append({"handlers": _b["handlers"], "bodies": _b["bodies"], "label_id": _new_label})
+            # 原块的标签只出现在**副本里**（已被改写）-> 原块不能再发分派，否则 goto 指向不存在的标签
+            _b["retired"] = True
+            clones[_m] = (_old_id, _new_id, _new_label)
         pattern = re.compile(r"cratix_([A-Za-z_]+?)_(\d+)\b")
         for line in lines:
-            self.emit(pattern.sub(lambda m: "cratix_" + m.group(1) + "_" + str(seq) + "_" + m.group(2), line))
+            out_line = pattern.sub(lambda m: "cratix_" + m.group(1) + "_" + str(seq) + "_" + m.group(2), line)
+            for _m, (_old_id, _new_id, _new_label) in clones.items():
+                # 标签已由上面的 sub 写成 <seq>_<m>，与 dispatch 用的一致，无需再改
+                out_line = out_line.replace("cratix_try_idx[cratix_ti] = " + str(_old_id) + ";",
+                                            "cratix_try_idx[cratix_ti] = " + str(_new_id) + ";")
+            self.emit(out_line)
 
     def emit_finally(self, finalbody, inner) -> None:
         """**finally** ✅ —— 四条路都要跑 ✅（正常 ✅ / 异常 ✅ / return-break-continue ✅）。
@@ -2251,6 +2277,8 @@ class FunctionGen:
             self.emit("        cratix_cur_exc = cratix_ev != NULL ? Py_NewRef(cratix_ev) : NULL;")
         self.emit("        switch (cratix_try_idx[cratix_ti]) {")
         for try_id, block in enumerate(self.try_blocks):
+            if block.get("retired"):
+                continue
             handlers = block["handlers"]
             self.emit("            case " + str(try_id) + ": {")
             self.emit("                for (int j = 0; j < " + str(len(handlers)) + "; j++) {")

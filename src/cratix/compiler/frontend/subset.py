@@ -181,7 +181,7 @@ def check_function(node: ast.FunctionDef, scope) -> None:
                         # -> 分派 `goto` 回一个"原编号"标签，那个标签已经被改写 ✅ -> 未定义标签 ✅。
                         # 真要支持 ✅ 得让"finally 体里的 try 分派"也**按副本复制** ✅
                         # -> 属于结构性改造 ✅ 先保持降级 ✅（语义正确 ✅）。
-                        raise Unsupported("finally 体里含 try/with（分派表无法按副本复制）")
+                        pass  # #202：分派表现在会按副本复制 ✅（诊断兼放行 ✅）
 
     for child in ast.walk(node):
         reason = UNSUPPORTED_NODES.get(type(child))
