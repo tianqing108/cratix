@@ -76,6 +76,7 @@
 # 构建示例工程
 $env:PYTHONPATH = "src"
 python -m cratix build --config examples/hello/cratix.toml
+python -m cratix build --config examples/stats/cratix.toml     # 更接近真实 CLI 的示例
 
 # 从零开始
 python -m cratix init myapp --name myapp --package myapp
@@ -166,6 +167,7 @@ scripts/vendor_sync.py  vendor 同步（改名 + 去业务化改写，幂等）
 tests/                 单元 + 端到端（只用标准库 unittest）
 examples/hello/        最小示例工程
 examples/notes/        **真实一点的示例**（类/异常/JSON/子命令，跑 --strict-aot）
+examples/stats/        **真实 CLI 示例**（枚举 / 类 / try-finally / argparse / json），质量门会构建它
 ```
 
 ---
