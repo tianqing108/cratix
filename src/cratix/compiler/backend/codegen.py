@@ -2182,7 +2182,10 @@ class FunctionGen:
         而标签是生成时固定的文本 -> 复制几份就有几个同名标签 -> C2045。
         每份换成 ..._<seq>_<n> 就互不冲突。
         """
-        pattern = re.compile(r"cratix_([A-Za-z]+)_(\d+)\b")
+        # **名字里可能有下划线** ✅（`cratix_try_end_0` ✅ `cratix_finally_end_2000` ✅）——
+        # 原来的 `cratix_([A-Za-z]+)_(\d+)` 只认**单段**名字 ✅ -> 一个都没匹配上 ✅
+        # -> 标签压根没被重写 ✅（实测：三段全是 `cratix_try_end_0` ✅）。
+        pattern = re.compile(r"cratix_([A-Za-z_]+?)_(\d+)\b")
         for line in lines:
             self.emit(pattern.sub(lambda m: "cratix_" + m.group(1) + "_" + str(seq) + "_" + m.group(2), line))
 

@@ -176,7 +176,12 @@ def check_function(node: ast.FunctionDef, scope) -> None:
                         # **还有一处没解决** ✅（#197 ✅）：`for i in range(...)` 的快路径会把循环体
                         # **复制两份** ✅（快路径 + 通用迭代器路径 ✅）-> 体里的 try 标签又重名 ✅。
                         # 等"循环体复制"也走同一套标签重写之后 ✅ 再放开 ✅。
-                        raise Unsupported("finally 体里含 try/with（标签会被复制多份）")
+                        # **根因已查清（#201）** ✅：`finally` 体里的 `try` **不能只复制标签** ✅ ——
+                        # 它的**分派表（case）只发一份** ✅，而标签随 finally 体复制多份 ✅
+                        # -> 分派 `goto` 回一个"原编号"标签，那个标签已经被改写 ✅ -> 未定义标签 ✅。
+                        # 真要支持 ✅ 得让"finally 体里的 try 分派"也**按副本复制** ✅
+                        # -> 属于结构性改造 ✅ 先保持降级 ✅（语义正确 ✅）。
+                        raise Unsupported("finally 体里含 try/with（分派表无法按副本复制）")
 
     for child in ast.walk(node):
         reason = UNSUPPORTED_NODES.get(type(child))
