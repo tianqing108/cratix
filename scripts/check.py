@@ -152,10 +152,12 @@ def main() -> int:
         else:
             steps.append(probe)
     if args.full:
-        # **第二个真实包**：pytest 的 _pytest（元编程/插件钩子密集，和 pip 的风格很不一样）
-        steps.append(_run("第三方包探针（_pytest）",
-                          [python, "scripts/probe_package.py", "--package", "_pytest",
-                           "--limit", "10", "--batch", "5", "--strict"]))
+        # **多包体检**：四个风格迥异的真实包（pip / pytest / openpyxl / pluggy），
+        # 每个只取一小批（够发现"编出来的对不对"，又不至于让门太长）。
+        for _pkg, _limit in (("_pytest", 10), ("openpyxl", 8), ("pluggy", 8)):
+            steps.append(_run("第三方包探针（" + _pkg + "）",
+                              [python, "scripts/probe_package.py", "--package", _pkg,
+                               "--limit", str(_limit), "--batch", "5", "--strict"]))
     if args.full:
         # **克隆自检**：干净克隆 + 用克隆自己的 src 构建示例 + 跑一组测试（约 40 s）
         # 它抓的是"本地正常、克隆才炸"的一类问题（#209）；夜间任务里跑一次就够。
