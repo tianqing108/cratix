@@ -2698,7 +2698,7 @@ int main(void) {
         free(env_entry);
         colon = strchr(spec, ':');
         if (!colon) {
-            cy_log("[stub] entry.txt 格式应为 module:attr\n");
+            cy_warn("[cratix] 启动失败：entry 配置应为 module:attr，实际是 %s\n", spec);
             return 2;
         }
         *colon = 0;
@@ -2724,7 +2724,13 @@ int main(void) {
         args = p_PyTuple_New(0);
         result = p_PyObject_CallObject(fn, args);
         if (!result) {
-            cratix_py_fail_dialog("入口执行抛异常");
+            {
+                char msg[600];
+                _snprintf(msg, sizeof(msg) - 1, "入口执行抛异常（%s:%s）—— 设 CRATIX_DEBUG=1 可看完整日志",
+                          mod_name, attr);
+                msg[sizeof(msg) - 1] = 0;
+                cratix_py_fail_dialog(msg);
+            }
             return 4;
         }
         cy_log("[stub] entry ok\n");
