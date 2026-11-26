@@ -95,7 +95,7 @@ Windows 先实现；Linux/macOS 留占位（M6）。
 
 **统一改名**：`cypack_loader`→`cratix_loader`、cookie `CYPK1`→`CRTX1`、环境变量 `CYPACK_*`→`CRATIX_*`、构建目录 `build/cypack`→`build/cratix`。
 
-**必须保留的 cypack 不变量**（写入 `docs/architecture.md` 并在代码注释标注来源）
+**必须保留的 cypack 不变量**（写入 `docs/aot-pitfalls.md` 并在代码注释标注来源 —— 架构说明并入该文件与 README，不再单独维护 `architecture.md`）
 1. 仓库源码零改动（改写只发生在暂存副本）；2. 每个包的 `__init__.pyc` 必须进 zip；3. **回退清单在探针前算好**，探针失败也进回退；4. zstd 缓存复用前提是 `/Brepro`；5. `zipfile` 只认 STORED/DEFLATE → `.pyc` 用 DEFLATE、二进制走预压缩 zstd 直通；6. 构建结束必须输出总耗时 + 各阶段耗时 + 逐模块分类。
 
 ---
