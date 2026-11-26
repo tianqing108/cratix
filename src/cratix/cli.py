@@ -72,8 +72,20 @@ def _cmd_deps(args) -> int:
     print(f"模块 {len(closure.modules)} 个 / 文件 {len(closure.files)} 个")
     if closure.unresolved:
         print("未解析的本地导入：" + ", ".join(sorted(closure.unresolved)[:20]))
+    # 这一层只统计**项目内**模块（标准库/第三方由打包阶段自动闭包，不在这个列表里）
+    print("（仅统计项目内模块；标准库与第三方依赖由打包阶段收集）")
     for name in sorted(closure.modules):
-        print("  " + name)
+        rel = name.replace(".", "/")
+        src_path = cfg.project_root / (rel + ".py")
+        if not src_path.is_file():
+            src_path = cfg.project_root / rel / "__init__.py"
+        suffix = ""
+        if src_path.is_file():
+            try:
+                suffix = "  <- " + str(src_path.relative_to(cfg.project_root)).replace("\\", "/")
+            except ValueError:
+                suffix = "  <- " + str(src_path)
+        print("  " + name + suffix)
     return EXIT_OK
 
 
