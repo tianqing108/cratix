@@ -56,7 +56,7 @@ def main() -> int:
             pass
     parser = argparse.ArgumentParser()
     parser.add_argument("--full", action="store_true",
-                        help="完整模式：额外跑第三方包探针 + 性能基准（默认只跑快速步骤）")
+                        help="完整模式：额外跑第三方包探针 + 性能基准 + 克隆自检（默认只跑快速步骤）")
     parser.add_argument("--skip-bench", action="store_true", help="跳过基准 ✅")
     parser.add_argument("--record", action="store_true", help="把基准写入历史 ✅")
     args = parser.parse_args()
@@ -144,6 +144,10 @@ def main() -> int:
         print("")
         print("=== 性能基准（默认跳过 · 加 --full 才跑）===")
         steps.append((True, 0.0))
+    if args.full:
+        # **克隆自检**：干净克隆 + 用克隆自己的 src 构建示例 + 跑一组测试（约 40 s）
+        # 它抓的是"本地正常、克隆才炸"的一类问题（#209）；夜间任务里跑一次就够。
+        steps.append(_run("克隆自检（干净克隆可构建）", [python, "scripts/check_clone.py"]))
     if args.full and not args.skip_bench:
         bench_cmd = [python, "tests/bench/bench_aot.py", "--repeat", "5", "--history", "3"]
         if args.record:
