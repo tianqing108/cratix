@@ -61,7 +61,12 @@ def _batched(limit: int, batch: int) -> int:
                 pass
         # **子进程崩溃也要报** ✅（不让它拖垮整批 ✅）
         if proc.returncode != 0:
-            print("  ⚠️ 批次 skip=" + str(skip) + " 退出码 " + str(proc.returncode))
+            print("  ⚠️ 批次 skip=" + str(skip) + " 退出码 " + str(proc.returncode) + "，重试一次")
+            proc = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve()), "--limit", str(size),
+                 "--skip", str(skip), "--package", _PACKAGE_NAME],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
             # **把子进程最后几行打出来** —— 逐模块打点就在里面，能直接看到崩在哪个模块
             tail = [ln for ln in (proc.stdout or "").splitlines() if ln.strip()][-4:]
             for ln in tail:
