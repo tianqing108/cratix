@@ -307,6 +307,21 @@ def _cmd_info(args) -> int:
     print("裁剪包  ：" + (", ".join(policy["exclude_packages"]) or "（无）"))
     print("进包原生：" + ", ".join(policy["native_in_package"]))
     print("项目顶层：" + (", ".join(policy["project_tops"]) or "（未声明）"))
+    # **工具链**：报问题的时候先贴这几行，能省掉很多来回
+    import platform as _plat
+    import sys as _sys
+
+    print("")
+    print("工具链  ：")
+    print("  Python  ：" + _sys.version.split()[0] + "（" + _sys.executable + "）")
+    print("  平台    ：" + _plat.platform())
+    try:
+        from .packaging.stubbuild import find_vcvars
+
+        vcvars = find_vcvars()
+        print("  MSVC    ：" + str(vcvars))
+    except Exception as exc:  # 没装 VC 工具链时也要能把其余信息打出来
+        print("  MSVC    ：未找到（" + type(exc).__name__ + "）—— 构建 .pyd 需要 VS 生成工具")
     return EXIT_OK
 
 
