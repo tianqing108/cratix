@@ -130,34 +130,21 @@ def main() -> int:
     # 门要**天天跑得快** ✅，全量 80 个模块的扫描留给手动/夜间任务 ✅（见 ROADMAP #188 ✅）。
     # **默认不跑探针**：它要 ~230 秒，而门的主要价值是"改了代码立刻知道有没有坏"。
     # 探针属于"夜间/发版前"的检查，用 --full 打开（README 有说明）。
-    probe_cmd = [python, "scripts/probe_package.py", "--limit", "10", "--batch", "5", "--strict"]
-    if not args.full:
-        print("")
-        print("=== 第三方包探针（默认跳过 · 加 --full 才跑）===")
-        probe = (True, 0.0)
-    else:
-        probe = _run("第三方包探针", probe_cmd)
-    if not args.full:
-        steps.append((True, 0.0))
-    elif probe[0]:
-        steps.append(probe)
-    else:
-        # **没有可测的包时跳过** ✅ —— 不该因为"机器上没装 pip"把门判红 ✅
-        import subprocess as _sp
-
-        _check = _sp.run([python, "-c", "import pip"], capture_output=True)
-        if _check.returncode != 0:
-            print("=== 第三方包探针 ===")
-            print("  -> SKIP（没装 pip ✅）")
-        else:
-            steps.append(probe)
     if args.full:
-        # **多包体检**：四个风格迥异的真实包（pip / pytest / openpyxl / pluggy），
-        # 每个只取一小批（够发现"编出来的对不对"，又不至于让门太长）。
-        for _pkg, _limit in (("_pytest", 10), ("openpyxl", 8), ("pluggy", 8)):
-            steps.append(_run("第三方包探针（" + _pkg + "）",
-                              [python, "scripts/probe_package.py", "--package", _pkg,
-                               "--limit", str(_limit), "--batch", "5", "--strict"]))
+        # **四个包的探针并行跑**：它们彼此独立，串行要 540 s，并行只要最长那个（约 210 s）。
+        # 每个包只取一小批（够发现"编出来的对不对"，又不至于让门太长）。
+        import concurrent.futures as _cf
+
+        _probe_jobs = []
+        for _pkg, _limit in (("pip", 10), ("_pytest", 10), ("openpyxl", 8), ("pluggy", 8)):
+            _probe_jobs.append(("第三方包探针（" + _pkg + "）",
+                               [python, "scripts/probe_package.py", "--package", _pkg,
+                                "--limit", str(_limit), "--batch", "5", "--strict"]))
+        if _probe_jobs:
+            with _cf.ThreadPoolExecutor(max_workers=len(_probe_jobs)) as _ex:
+                _futs = [_ex.submit(_run, t, c) for t, c in _probe_jobs]
+                for _fut in _futs:
+                    steps.append(_fut.result())
     if args.full:
         # **克隆自检**：干净克隆 + 用克隆自己的 src 构建示例 + 跑一组测试（约 40 s）
         # 它抓的是"本地正常、克隆才炸"的一类问题（#209）；夜间任务里跑一次就够。
