@@ -637,21 +637,6 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
     fallback_classes: list = []
     class_names = {stmt.name for stmt in tree.body if isinstance(stmt, ast.ClassDef)}
     # **顺序风险** ✅：类在模块体之后创建 ✅ -> 若模块体里就用到类的名字 ✅ 顺序就错了 ✅
-    def _unused_module_scope_names(node) -> set:  # noqa: D401 - 保留历史实现，不再使用
-        """只算**模块级真的会执行**的名字 ✅ —— 不进 def/lambda/class 体 ✅（那里不立刻执行 ✅）。"""
-        found: set = set()
-
-        def walk(item) -> None:
-            for child in ast.iter_child_nodes(item):
-                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
-                    continue
-                if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
-                    found.add(child.id)
-                walk(child)
-
-        walk(node)
-        return found
-
     # **不再需要"模块体引用类"的拦截** ✅ —— 类现在**按源码位置**创建 ✅
 
     # **模块级装饰器** ✅（名字 -> 装饰器表达式 ✅）
