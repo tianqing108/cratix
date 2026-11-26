@@ -685,6 +685,22 @@ cratix_t1 = Py_NewRef(cratix_t0);   /* 自己又拿了一份 ✅ */
 **实测** ✅：工厂方案**不再崩** ✅（`del module` + `gc.collect()` 干净退出 ✅）；
 AOT 函数 **35428 → 36139** ✅（**0.954** ✅）、崩溃 **0** ✅。
 
+## 追加：#210 **自检手册（跑什么、看什么 ✅）**
+
+| 想知道 | 跑什么 | 看什么 |
+| --- | --- | --- |
+| 项目整体是否健康 | `python scripts/check.py` | 每步 PASS + 末尾「质量门：PASS」（当前约 670 s） |
+| 我的代码有多少 AOT | `cratix explain` | 每模块 `AOT/回退` + 回退原因 + **怎么处理** |
+| 某函数为什么回退 | `cratix explain --only fallback` | 逐条`函数: 原因` |
+| 真实第三方包是否编得对 | `python scripts/probe_package.py --limit 78 --batch 10 --strict` | `0 差异 / 0 加载失败` |
+| 覆盖率数字 | `python scripts/coverage_report.py --write` | `docs/aot-coverage.md` 的 AOT 比例 |
+| 性能 | `python tests/bench/bench_aot.py --repeat 5 --record` | GEO-MEAN + `--history` 趋势 |
+| 仓库是否自洽（能克隆即构建） | `python scripts/check_clone.py` | 构建 PASS + 测试 PASS |
+| 产物是否零落盘/无控制台 | `cratix verify --zero-disk` / `--no-console` | 两个 PASS |
+
+**注意两点** ✅：
+1. 探针**必须分批**（`--batch 10`）✅ —— 一次进程加载几十个 `.pyd` 会累积崩（#188）✅；
+2. 改常量后**行为没变先清 `__pycache__`** ✅（#200 实测被陈旧 pyc 骗过一轮）✅。
 ## 追加：#207 **第 150 轮体检（快照）**
 
 | 维度 | 数值 |
