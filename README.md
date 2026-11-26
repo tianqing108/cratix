@@ -55,6 +55,7 @@
 | 某个函数没有 AOT（但程序能跑） | `cratix explain --only fallback` 看它为什么回退；回退走**源码 exec**，语义正确、只是没有加速 |
 | 回退原因写「函数体过大」 | 单个函数生成的 C 超过上限（120 KB）会自动回退；**把大函数拆小**即可重新 AOT |
 | 想强制每个函数都 AOT | `cratix build --strict-aot` —— 只要还有回退就构建失败（CI 用） |
+| 严格模式下有"已知可接受"的回退 | 用白名单：`--strict-aot-allow 生成器`（按**原因子串**匹配，可重复）；也可写进 `cratix.toml` 的 `[compiler] strict_aot_allow = ["生成器"]`。被放行的会打印「严格 AOT 白名单：放行 N 处回退」，其余照旧失败 |
 
 ### 运行期（打包产物）
 
