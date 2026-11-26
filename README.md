@@ -144,6 +144,9 @@ native_in_package = []   # 覆盖默认的（python3xx.dll / python3.dll / zlib1
 
 ## 常见错误与排查
 
+> **求助/报问题前先跑 `cratix info`** —— 它会打印生效配置 + 工具链（Python 版本与路径、平台、MSVC 路径），
+> 这几行贴出来能省掉最常问的第一轮："你是什么环境"。
+
 ### 构建期
 
 | 现象 | 处理 |
