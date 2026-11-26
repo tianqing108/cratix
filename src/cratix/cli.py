@@ -107,9 +107,16 @@ def _cmd_explain(args) -> int:
             entry_file = candidate
             break
     if entry_file is None:
-        print(f"[cratix] 找不到入口模块源码：{cfg.entry_module}", file=sys.stderr)
+        say(f"[cratix] 找不到入口模块源码：{cfg.entry_module}", file=sys.stderr)
         return EXIT_USAGE
     closure = deps.collect(cfg.project_root, entry_file)
+    import json as _json
+
+    # **--json**：给 CI/工具用的结构化输出（人类可读的输出走 say，JSON 模式下静默）
+    as_json = bool(getattr(args, "json", False))
+    say = (lambda *a, **k: None) if as_json else print
+    rows = []
+    fallbacks = []
 
     totals = {"ok": 0, "fallback": 0}
     reasons: dict = {}
@@ -130,39 +137,51 @@ def _cmd_explain(args) -> int:
             continue
         mc = driver.compile_module(Path(source), module_name)
         if not mc.module_ok:
-            print(f"{module_name}  ✗ 模块级回退：{mc.module_reason}")
+            say(f"{module_name}  ✗ 模块级回退：{mc.module_reason}")
             totals["fallback"] += 1
             reasons[mc.module_reason] = reasons.get(mc.module_reason, 0) + 1
             continue
         bad = [plan for plan in mc.plans if not plan.supported]
+        rows.append({"module": module_name, "aot": len(mc.supported_names), "fallback": len(bad)})
         if not bad:
-            print(f"{module_name}  ✅ {len(mc.supported_names)} 个函数全部 AOT")
+            say(f"{module_name}  ✅ {len(mc.supported_names)} 个函数全部 AOT")
             totals["ok"] += len(mc.supported_names)
             continue
-        print(f"{module_name}  ✅ {len(mc.supported_names)} AOT / ⬜ {len(bad)} 回退")
+        say(f"{module_name}  ✅ {len(mc.supported_names)} AOT / ⬜ {len(bad)} 回退")
         totals["ok"] += len(mc.supported_names)
         totals["fallback"] += len(bad)
         for plan in bad:
             reasons[plan.reason] = reasons.get(plan.reason, 0) + 1
+            fallbacks.append({"module": module_name, "function": plan.name, "reason": plan.reason})
             if args.only != "fallback" or shown < args.limit:
                 if shown < args.limit:
-                    print(f"    ⬜ {plan.name}: {plan.reason}")
+                    say(f"    ⬜ {plan.name}: {plan.reason}")
                     shown += 1
-    print()
+    say()
     total = totals["ok"] + totals["fallback"]
     ratio = (totals["ok"] / total) if total else 0.0
-    print(f"合计：AOT {totals['ok']} / 回退 {totals['fallback']} = {ratio:.3f}")
+    say(f"合计：AOT {totals['ok']} / 回退 {totals['fallback']} = {ratio:.3f}")
     if reasons and args.only != "fallback":
-        print()
-        print("== 回退原因 top 10 ==")
+        say()
+        say("== 回退原因 top 10 ==")
         for reason, count in sorted(reasons.items(), key=lambda item: -item[1])[:10]:
-            print(f"{count:5d}  {reason}")
+            say(f"{count:5d}  {reason}")
         hints = _fallback_hints(reasons)
         if hints:
-            print()
-            print("== 怎么处理 ==")
+            say()
+            say("== 怎么处理 ==")
             for hint in hints:
-                print("  · " + hint)
+                say("  · " + hint)
+    if as_json:
+        total_n = totals["ok"] + totals["fallback"]
+        print(_json.dumps({
+            "modules": rows,
+            "fallbacks": fallbacks,
+            "aot": totals["ok"],
+            "fallback": totals["fallback"],
+            "ratio": (totals["ok"] / total_n) if total_n else 0.0,
+            "reasons": [{"reason": r, "count": c} for r, c in sorted(reasons.items(), key=lambda kv: -kv[1])],
+        }, ensure_ascii=False, indent=2))
     return EXIT_OK
 
 
@@ -385,6 +404,8 @@ def main(argv: list[str] | None = None) -> int:
     p_explain.add_argument("--config", default="")
     p_explain.add_argument("--entry", default="")
     p_explain.add_argument("--module", default="", help="只看名字里含这个子串的模块")
+    p_explain.add_argument("--json", action="store_true",
+                           help="输出结构化 JSON（给 CI/工具用）")
     p_explain.add_argument("--only", choices=["fallback"], help="只列回退函数")
     p_explain.add_argument("--limit", type=int, default=200, help="最多列多少个函数")
     p_explain.set_defaults(func=_cmd_explain)
