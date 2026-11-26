@@ -15,6 +15,8 @@
   `try/except/else/finally`（含 `finally` 里套 `try`）、`with`、推导式与生成器表达式、`match`（常用形态）、
   装饰器跳板、模块级注解、`from __future__ import annotations`。
 - **命令行**：`cratix build / deps / explain / verify / init / info`；
+  - `explain --json`、`deps --json`：结构化输出，给 CI 做**覆盖率门禁**与依赖清单；
+  - `info` 会打印**工具链**（Python 版本与路径、平台、MSVC 路径），没有配置文件时也会打印；
   `--strict-aot`（任何回退即失败）与 `--strict-aot-allow`（按原因子串放行已知可接受的回退）。
 - **示例**：`examples/hello`（最小）、`examples/notes`（类/异常/JSON/子命令，AOT 16/16）、
   `examples/stats`（枚举/try-finally/argparse，AOT 12/12）—— 三个都进质量门做**严格 AOT 构建**。

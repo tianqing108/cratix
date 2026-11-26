@@ -98,11 +98,11 @@ python tests/bench/bench_aot.py --repeat 5
 cratix build   [--config cratix.toml] [--target onefile|onedir] [--entry mod:attr]
                 [--console|--no-console] [--icon path] [--backend pyc|aot] [--probe on|off|strict]
                 [--strict-aot]
-cratix deps    [--config cratix.toml] [--entry mod:attr]
-cratix explain [--config cratix.toml] [--module 子串] [--only fallback]   # 哪个函数为什么没 AOT
+cratix deps    [--config cratix.toml] [--entry mod:attr] [--json]  # 项目内模块 -> 文件
+cratix explain [--config cratix.toml] [--module 子串] [--only fallback] [--json]   # 哪个函数为什么没 AOT
 cratix verify  [--config cratix.toml] [--exe path] [--zero-disk] [--no-console]
 cratix init    <目录> [--name 名称] [--package 包名]      # 生成项目脚手架
-cratix info    [--config cratix.toml]                    # 显示生效配置
+cratix info    [--config cratix.toml]                    # 生效配置 + 工具链（Python/MSVC/平台）
 ```
 
 退出码：
