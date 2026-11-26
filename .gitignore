@@ -1,5 +1,7 @@
-# 构建产物
-build/
+# 构建产物（只忽略仓库根与示例目录下的 build ✅ —— 不能写成裸 build/ ✅
+# 否则会连 src/cratix/build/ 这个**源码包**一起忽略 ✅ —— 实测：整个构建流水线从未进过仓库 ✅）
+/build/
+/examples/*/build/
 dist/
 *.egg-info/
 

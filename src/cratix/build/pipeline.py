@@ -1,0 +1,595 @@
+"""构建编排：把 vendor 的打包零件串成一条流水线。
+
+阶段（与 cypack cmd_build 同构，但**没有编译/探针子系统** —— 那部分由 cratix 自研）：
+    0. 前置校验（解释器 / 配置 / 目录 / 锁）
+    1. 依赖闭包
+    2. 收集（标准库 / 项目 / 第三方，3 线程并行）
+    3. 原生二进制 + PE 导入闭包校验
+    4. 编译（backend=pyc 时为空；backend=aot 由自研编译器接管）
+    5. 清单（meta.json）+ 冒烟模块
+    6. 载荷写出 + stub 编译（并行）
+    7. 拼装（onefile / onedir）
+
+**必须保持的不变量**（来自 cypack，改动时勿破坏）：
+    - 仓库源码零改动（所有改写只发生在暂存副本）；
+    - 每个包的 __init__.pyc 必须进 zip；
+    - zip 条目名 <300 字节且为 POSIX 相对路径；
+    - 缺非系统 DLL 依赖即构建失败（不是警告）；
+    - meta.json 由载荷写出层唯一写入；entry_count 在合并后重算。
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import json
+import os
+import shutil
+import sys
+import sysconfig
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from ..config import Config
+from ..packaging import assemble as assemble_mod
+from .. import platforms
+from ..packaging import defaults, deps, payload
+from ..paths import RUNTIME_DIR
+from .report import sha256_file, write_report
+
+SMOKE_MODULE = "cratix_smoke"
+
+
+@dataclass
+class BuildOutcome:
+    ok: bool = False
+    targets: list[Path] = field(default_factory=list)
+    report: dict = field(default_factory=dict)
+    error: str = ""
+
+
+class _Timer:
+    """阶段计时器（构建结束必须输出总耗时 + 各阶段耗时）。"""
+
+    def __init__(self):
+        self.steps: list[tuple[str, float]] = []
+        self._last = time.perf_counter()
+        self._start = self._last
+
+    def mark(self, name: str) -> None:
+        now = time.perf_counter()
+        self.steps.append((name, round(now - self._last, 2)))
+        self._last = now
+
+    @property
+    def total(self) -> float:
+        return round(time.perf_counter() - self._start, 2)
+
+    def as_dict(self) -> dict:
+        return {name: seconds for name, seconds in self.steps}
+
+
+def _python_prefix() -> Path:
+    """目标解释器前缀（标准库与 DLL 来自这里）。"""
+    env = os.environ.get("CRATIX_PYTHON_HOME")
+    if env:
+        return Path(env).resolve()
+    return Path(sys.base_prefix).resolve()
+
+
+def _site_packages() -> Path:
+    """第三方依赖来源（构建解释器的 site-packages）。"""
+    env = os.environ.get("CRATIX_SITE_PACKAGES")
+    if env:
+        return Path(env).resolve()
+    return Path(sysconfig.get_path("purelib")).resolve()
+
+
+def _entry_file(cfg: Config) -> Path:
+    """入口模块对应的源码文件。"""
+    rel = cfg.entry_module.replace(".", "/")
+    candidates = (cfg.project_root / (rel + ".py"), cfg.project_root / rel / "__init__.py")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SystemExit(f"[cratix] 找不到入口模块源码：{cfg.entry_module}")
+
+
+def _lock_build_dir(build_dir: Path):
+    """构建目录锁（msvcrt 字节锁；失败即退出 —— 不排队，避免并发构建互踩缓存）。"""
+    import msvcrt
+
+    build_dir.mkdir(parents=True, exist_ok=True)
+    path = build_dir / ".build.lock"
+    handle = None
+    try:
+        handle = open(path, "a+b")
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError as exc:
+        if handle is not None:
+            handle.close()
+        raise SystemExit(f"[cratix] 另一个构建正在使用 {build_dir}（锁失败：{exc}）")
+    return handle
+
+
+def _check_plain_dirs(paths) -> None:
+    """构建目录不能是符号链接/目录连接（否则写入会越界）。"""
+    for path, label in paths:
+        if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+            raise SystemExit(f"[cratix] 拒绝：{label} 是符号链接/目录连接：{path}")
+
+
+def _compile_runtime_bootstrap(stage: Path) -> str:
+    """把引导模块源码编译成 .pyc，放在 zip 根 —— import cratix_bootstrap 走 zipimport ✅。
+
+    M2 起由自研 AOT 编译器产出 .pyd（原生路径），此处是 .pyc 兜底路径。
+    """
+    source = RUNTIME_DIR / "cratix_bootstrap.py"
+    if not source.is_file():
+        raise SystemExit(f"[cratix] 缺少引导模块源码：{source}")
+    dest = stage / "pyc" / "cratix_bootstrap.pyc"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not payload.compile_pyc(source, dest, dfile="cratix/cratix_bootstrap.py"):
+        raise SystemExit("[cratix] 引导模块编译失败")
+    return "cratix_bootstrap.pyc"
+
+
+def _smoke_module_bytes(stage: Path) -> bytes:
+    """生成冒烟模块（verify 用）。"""
+    source = stage / "cratix_smoke.py"
+    source.write_text(
+        "import sys" + chr(10)
+        + "def run():" + chr(10)
+        + "    sys.stdout.write('cratix smoke ok')" + chr(10)
+        + "    return 0" + chr(10),
+        encoding="utf-8",
+    )
+    dest = stage / "pyc" / "cratix_smoke.pyc"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not payload.compile_pyc(source, dest, dfile="cratix/cratix_smoke.py"):
+        raise SystemExit("[cratix] 冒烟模块编译失败")
+    return dest.read_bytes()
+
+
+def _native_closure_check(entries, native_deps, log) -> list[str]:
+    """缺非系统 DLL 依赖即构建失败（否则运行期 LoadLibrary 失败）。"""
+    # **平台接口** ✅（M6 ✅）
+    plat = platforms.current()
+    missing: list[str] = []
+    present = {name.lower() for name in entries}
+    present.update(Path(name).name.lower() for name in entries)
+    for entry, dlls in sorted(native_deps.items()):
+        for dll in dlls:
+            low = dll.lower()
+            if low.startswith(("api-ms-", "ext-ms-")):
+                continue
+            # **只认平台接口** ✅（M6 ✅ —— 不直接依赖 Windows 的 sysdll ✅）
+            if plat.is_system_library(dll):
+                continue
+            if plat.resolve_library_alias(dll).lower() != low:
+                continue
+            if low not in present:
+                missing.append(entry + " -> " + dll)
+    return sorted(set(missing))
+
+def _fill_extension_dlls(entries, prefix, site_packages, log):
+    """补齐标准库扩展（extstd/*.pyd）的 DLL 依赖 —— 从解释器前缀取 ✅。
+
+    不补的后果：运行期 LoadLibrary 失败（缺 libcrypto-3.dll 等）✅ → 构建期就补齐 ✅。
+    """
+    from ..packaging import pe
+
+    added: list[str] = []
+    present = {Path(n).name.lower() for n in entries}
+    for name in [n for n in sorted(entries) if n.startswith("extstd/")]:
+        try:
+            info = pe.parse_bytes(entries[name], Path(name))
+        except Exception:  # noqa: BLE001 - 解析失败按"无依赖"处理 ✅
+            continue
+        for dll in sorted(info.imports.keys()):
+            low = dll.lower()
+            if low.startswith(("api-ms-", "ext-ms-")) or low in present:
+                continue
+            for cand in (prefix / "DLLs" / dll, prefix / dll, site_packages / dll):
+                if not cand.is_file() or cand.stat().st_size == 0:
+                    continue
+                blob = cand.read_bytes()
+                if not blob.startswith(b"MZ"):
+                    continue
+                entries["native/" + dll] = blob
+                present.add(low)
+                added.append(dll)
+                break
+    if added:
+        log(f"[cratix] 补齐标准库扩展 DLL 依赖：{len(added)} 个")
+    return added
+
+
+def _retry_on_lock(fn, attempts: int = 12, label: str = "产物写入"):
+    """产物可能被杀毒软件/索引服务短暂占用 ✅ → 有界重试 ✅（Windows 常态 ✅）。
+
+    失败不是"重试就行"——超过重试上限仍然抛出 ✅（权限真有问题时要暴露 ✅）。
+    """
+    last: Exception | None = None
+    for attempt in range(attempts):
+        try:
+            return fn()
+        except PermissionError as exc:
+            last = exc
+            time.sleep(min(0.2 * (attempt + 1), 2.0))
+    raise SystemExit(f"[cratix] {label} 失败（文件被占用 ✅）：{last}")
+
+
+def _print_summary(report, log):
+    """控制台摘要：分类 + 各阶段耗时 + 总耗时（构建结束必须输出 ✅）。"""
+    cls = report.get("compiler_class", {})
+    log("")
+    log("构建完成 ✅")
+    log("  模块分类：" + " / ".join(f"{k} {v}" for k, v in sorted(cls.items())))
+    log("  载荷条目：" + str(report.get("entry_count", 0)))
+    for path in report.get("targets", []):
+        log("  产物：" + path)
+    log("  产物大小：" + str(report.get("exe_bytes", 0)) + " 字节")
+    log("  sha256：" + str(report.get("exe_sha256", ""))[:16])
+    log("  阶段耗时：")
+    for name, seconds in report.get("timings", {}).items():
+        log("    " + name.ljust(24) + str(seconds) + " s")
+    log("  总耗时：" + str(report.get("total_seconds", 0)) + " s")
+
+
+def _ensure_utf8_streams() -> None:
+    """**库里也要安全** ✅ —— 构建过程里的日志含 ✅ 等非 ASCII ✅，
+    GBK 控制台/管道下 `print` 会 UnicodeEncodeError **直接打断构建** ✅。
+    CLI 早就重配过 ✅；直接被库调用（测试/CI）时也要重配 ✅（幂等 ✅）。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+        except Exception:  # noqa: BLE001 - 非 tty 时没有 reconfigure ✅
+            pass
+
+
+def build(cfg: Config, log=print) -> BuildOutcome:
+    """执行一次完整构建。返回 BuildOutcome（失败时 error 非空）。"""
+    _ensure_utf8_streams()
+    timer = _Timer()
+    build_dir = cfg.build_dir
+    stage = build_dir / "stage"
+    out = cfg.out_dir
+
+    prefix = _python_prefix()
+    site_packages = _site_packages()
+    if not prefix.is_dir():
+        raise SystemExit(f"[cratix] 解释器前缀不存在：{prefix}")
+    if not site_packages.is_dir():
+        raise SystemExit(f"[cratix] site-packages 不存在：{site_packages}")
+    _check_plain_dirs([(build_dir, "build/cratix"), (out, "build/public"), (stage, "stage")])
+    build_dir.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
+    lock = _lock_build_dir(build_dir)
+    try:
+        return _build_locked(cfg, timer, prefix, site_packages, stage, out, log)
+    finally:
+        try:
+            lock.close()
+        except OSError:
+            pass
+
+
+def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOutcome:
+    from .. import __version__ as cratix_version
+
+    # --- 1. 依赖闭包 ---
+    build_dir = cfg.build_dir
+    entry_file = _entry_file(cfg)
+    closure = deps.collect(cfg.project_root, entry_file)
+    log(f"[cratix] 依赖闭包：{len(closure.modules)} 个模块 / {len(closure.files)} 个文件")
+    timer.mark("依赖闭包")
+
+    # --- 2. 收集（3 线程并行：标准库 / 项目 / 第三方）---
+    entries: dict[str, bytes] = {}
+    extensions: list[dict] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        f_std = pool.submit(payload.collect_stdlib, prefix, stage)
+        f_proj = pool.submit(payload.collect_project, closure, cfg.project_root, stage)
+        f_third = pool.submit(payload.collect_third_party, closure, site_packages, stage)
+        stdlib_entries = f_std.result()
+        project_entries = f_proj.result()
+        third = f_third.result()
+    entries.update(stdlib_entries)
+    entries.update(project_entries)
+    entries.update(third["entries"])
+    extensions.extend(third["extensions"])
+    third_tops = sorted(third["tops"])
+    timer.mark("标准库 + 项目 + 第三方")
+
+    # --- 3. 原生二进制 + PE 导入闭包校验 ---
+    entries.update(payload.collect_native(site_packages, prefix, list(defaults.NATIVE_IN_PACKAGE)))
+    stdlib_ext = payload.collect_stdlib_extensions(prefix)
+    entries.update(stdlib_ext["entries"])
+    extensions.extend(stdlib_ext["extensions"])
+    _fill_extension_dlls(entries, prefix, site_packages, log)
+    native_deps = payload.native_dependencies(
+        {k: v for k, v in entries.items() if k.lower().endswith((".dll", ".pyd"))},
+        site_packages,
+    )
+    missing = _native_closure_check(entries, native_deps, log)
+    if missing:
+        raise SystemExit(
+            "[cratix] 以下 DLL 依赖未进包（非系统 DLL，构建失败）：" + chr(10) + "  " + chr(10).join(missing[:30])
+        )
+    timer.mark("原生二进制 + PE 依赖闭包")
+
+    # --- 4. 编译（backend=pyc 时无 AOT 产物；backend=aot 走自研编译器）---
+    compiled_modules: list[str] = []
+    aot_failures: dict[str, str] = {}
+    aot_function_counts = {"aot": 0, "fallback": 0}
+    # **覆盖率** ✅：每个模块 AOT 化/回退的函数数 ✅（M5 的"覆盖率提升"要有基线 ✅）
+    module_coverage: dict = {}
+    if cfg.backend == "aot":
+        from ..compiler import aot as aot_mod
+
+        targets = []
+        for name in sorted(closure.modules):
+            rel = name.replace(".", "/")
+            for candidate in (cfg.project_root / (rel + ".py"), cfg.project_root / rel / "__init__.py"):
+                if candidate.is_file():
+                    targets.append((name, candidate))
+                    break
+        aot_entries, aot_records, aot_failures, compiled_modules = aot_mod.compile_modules(
+            targets,
+            build_dir / "aot",
+            prefix,
+            options=cfg.entry + "|" + str(cfg.probe),
+        )
+        entries.update(aot_entries)
+        extensions.extend(aot_records)
+        for rec in aot_records:
+            info = rec.get("aot") or {}
+            aot_function_counts["aot"] += len(info.get("functions") or [])
+            aot_function_counts["fallback"] += len(info.get("fallback_functions") or [])
+            module_coverage[rec.get("module", "")] = {
+                "functions_aot": len(info.get("functions") or []),
+                "functions_fallback": len(info.get("fallback_functions") or []),
+                # **回退函数名 + 原因**：strict 失败时要能直接看到是哪个函数、为什么（#208）
+                "fallback_reasons": list(info.get("fallback_functions") or []),
+            }
+
+        # --- 双进程差分探针 ✅ ---
+        # 源码版 vs AOT 版 ✅ 两个**独立子进程** ✅（同进程会污染 sys.modules ✅）。
+        # 不一致 → 该模块**回退 .pyc** ✅（构建仍成功 ✅）；strict 模式 → 构建失败 ✅。
+        if cfg.probe != "off" and aot_records:
+            from ..compiler import probe as probe_mod
+
+            source_by_name = dict(targets)
+            rejected: set = set()
+            probe_diffs: dict[str, list[str]] = {}
+            for rec in list(aot_records):
+                name = rec["module"]
+                source_path = source_by_name.get(name)
+                if source_path is None:
+                    continue
+                stem = rec["init"][len("PyInit_"):]
+                pyd_path = build_dir / "aot" / (stem + ".pyd")
+                verdict = probe_mod.probe_module(
+                    source_path, name, pyd_path, rec["init"]
+                )
+                if verdict["ok"]:
+                    continue
+                rejected.add(name)
+                probe_diffs[name] = verdict["diffs"] or [verdict.get("error", "")]
+            if rejected:
+                if cfg.probe == "strict":
+                    raise SystemExit(
+                        "[cratix] 差分探针失败（strict ✅）："
+                        + chr(10)
+                        + chr(10).join(
+                            "  " + name + ": " + "; ".join(diffs[:3])
+                            for name, diffs in sorted(probe_diffs.items())
+                        )
+                    )
+                # 回退 ✅：把 .pyd 从载荷里摘掉 ✅（.pyc 回退集已经在载荷里 ✅）
+                for rec in list(aot_records):
+                    if rec["module"] in rejected:
+                        aot_records.remove(rec)
+                        extensions.remove(rec)
+                        entries.pop(rec["entry"], None)
+                        aot_failures[rec["module"]] = "差分探针：" + "; ".join(
+                            probe_diffs.get(rec["module"], ["未知"])
+                        )[:300]
+                compiled_modules = [m for m in compiled_modules if m not in rejected]
+                log(
+                    "[cratix] 差分探针："
+                    + str(len(rejected))
+                    + " 个模块回退 .pyc"
+                )
+        log(
+            "[cratix] AOT 编译："
+            + str(len(compiled_modules))
+            + " 个模块成功 / "
+            + str(len(aot_failures))
+            + " 个回退 .pyc"
+        )
+    fallback_modules = [m for m in sorted(closure.modules) if m not in set(compiled_modules)]
+    timer.mark("编译（backend=" + cfg.backend + "）")
+
+    # --- 5. 引导模块 + 冒烟模块 + 清单 ---
+    bootstrap_entry = _compile_runtime_bootstrap(stage)
+    bootstrap_backend = "pyc"
+    # **引导模块原生化** ✅（dogfooding ✅ —— 用自研编译器编译 cratix 自己的引导模块 ✅）
+    # stub 优先走 runtime/cratix_bootstrap.pyd ✅（D3 双路径 ✅）—— 启动更快 ✅ ✅。
+    # **引导模块形态** ✅：
+    #   native = 用自研编译器编译 ✅（dogfooding ✅ ✅ —— CRATIX_BOOTSTRAP=native ✅ 开启 ✅）；
+    #   pyc   = 解释执行 ✅（**默认** ✅ —— native 与 AOT finder 在 memdl 解释器里
+    #          仍有未定位的交互 ✅ → 偶发 0xC0000005 ✅；详见 docs/aot-pitfalls.md ✅）。
+    want_native_bootstrap = (
+        os.environ.get("CRATIX_BOOTSTRAP", "pyc").strip().lower() == "native"
+    )
+    if cfg.backend == "aot" and want_native_bootstrap:
+        try:
+            from ..compiler import driver
+
+            boot_source = RUNTIME_DIR / "cratix_bootstrap.py"
+            boot_mc = driver.compile_module(boot_source, "cratix_bootstrap")
+            if boot_mc.module_ok and boot_mc.supported_names:
+                boot_pyd = driver.build_pyd(
+                    boot_mc,
+                    build_dir / "aot",
+                    alias_init="PyInit_cratix_bootstrap",
+                )
+                entries["runtime/cratix_bootstrap.pyd"] = boot_pyd.read_bytes()
+                bootstrap_backend = "native"
+                log(
+                    "[cratix] 引导模块原生化："
+                    + str(len(boot_mc.supported_names))
+                    + " 个函数"
+                )
+            else:
+                log("[cratix] 引导模块保持 .pyc 形态（" + (boot_mc.module_reason or "无可 AOT 化的函数") + "）")
+        except Exception as exc:  # noqa: BLE001 - 原生化失败不应阻塞构建 ✅
+            log("[cratix] 引导模块原生化失败（回退 .pyc）：" + str(exc)[:200])
+    if bootstrap_backend == "pyc":
+        entries[bootstrap_entry] = (stage / "pyc" / "cratix_bootstrap.pyc").read_bytes()
+    else:
+        entries.pop(bootstrap_entry, None)
+    entries["cratix_smoke.pyc"] = _smoke_module_bytes(stage)
+    entries["entry.txt"] = cfg.entry.encode("utf-8")
+    meta = {
+        "product": cfg.name,
+        "version": cfg.version,
+        "entry": cfg.entry,
+        "python_prefix": str(prefix),
+        "modules": sorted(closure.modules),
+        "third_party_tops": third_tops,
+        "entry_count": 0,
+        "extensions": extensions,
+        "native_deps": native_deps,
+        "profile": "mem",
+        "cratix": {
+            "tool_version": cratix_version,
+            "compiler": cfg.backend,
+            "mode": "onefile" if "onefile" in cfg.targets else "onedir",
+            "build_hash": "",
+            "bootstrap": {"entry": "runtime/cratix_bootstrap.pyd" if bootstrap_backend == "native" else bootstrap_entry, "init": "PyInit_cratix_bootstrap" if bootstrap_backend == "native" else ""},
+        },
+    }
+    timer.mark("引导模块 + 清单")
+
+    # --- 6. 载荷写出 + stub 编译（并行）---
+    build_dir = cfg.build_dir
+    payload_path = build_dir / "payload.zip"
+    # **平台接口** ✅（M6 ✅ —— stub 由平台编译 ✅）
+    plat = platforms.current()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        f_payload = pool.submit(
+            payload.write_payload, payload_path, entries, meta, build_dir.parent / "zstdcache"
+        )
+        f_stub = pool.submit(plat.build_stub, build_dir, cfg.console, cfg.icon)
+        payload_path = f_payload.result()
+        stub_exe = f_stub.result()
+    timer.mark("载荷写出 + stub 编译")
+
+    # --- 7. 拼装 ---
+    produced: list[Path] = []
+    for target in cfg.targets:
+        if target == "onefile":
+            out_exe = out / (cfg.name + "_" + cfg.version + ".exe")
+            _retry_on_lock(
+                lambda: assemble_mod.assemble(stub_exe, payload_path, out_exe),
+                label="拼装 onefile 产物",
+            )
+            produced.append(out_exe)
+        else:
+            # onedir ✅：<产品>_<版本>/ 下放 stub（不含载荷）+ payload.zip ✅
+            # → stub 走"旁置载荷"路径 ✅（D1/D2 ✅）→ 目录发行版 ✅
+            target_dir = out / (cfg.name + "_" + cfg.version)
+            target_dir.mkdir(parents=True, exist_ok=True)
+            _retry_on_lock(
+                lambda: shutil.copy2(stub_exe, target_dir / (cfg.name + ".exe")),
+                label="写 onedir 启动器",
+            )
+            _retry_on_lock(
+                lambda: shutil.copy2(payload_path, target_dir / "payload.zip"),
+                label="写 onedir 载荷",
+            )
+            produced.append(target_dir)
+    timer.mark("拼装")
+
+    report = {
+        "version": cfg.version,
+        "product": cfg.name,
+        "exe": str(produced[0]) if produced else "",
+        "exe_bytes": produced[0].stat().st_size if produced else 0,
+        "exe_sha256": sha256_file(produced[0]) if produced else "",
+        "targets": [str(p) for p in produced],
+        "planned_modules": len(closure.modules),
+        "compiled_modules": len(compiled_modules),
+        "fallback_modules": len(fallback_modules),
+        "compiler_class": {"aot": len(compiled_modules), "pyc": len(fallback_modules)},
+        "aot_modules": sorted(compiled_modules),
+        "pyc_modules": fallback_modules,
+        "compile_failures": {},
+        "probe_failures": {},
+        "aot": {
+            "compiled": len(compiled_modules),
+            "functions_aot": aot_function_counts["aot"],
+            "functions_fallback": aot_function_counts["fallback"],
+            # **覆盖率** ✅：函数级 AOT 化比例 ✅（module 级也保留 ✅）
+            "coverage": {
+                "functions_aot": aot_function_counts["aot"],
+                "functions_fallback": aot_function_counts["fallback"],
+                "functions_total": aot_function_counts["aot"] + aot_function_counts["fallback"],
+                "ratio": (
+                    aot_function_counts["aot"]
+                    / (aot_function_counts["aot"] + aot_function_counts["fallback"])
+                    if (aot_function_counts["aot"] + aot_function_counts["fallback"])
+                    else 1.0
+                ),
+                "modules": module_coverage,
+            },
+            "failures_by_reason": aot_failures,
+            "timings": {},
+        },
+        "strict_aot": bool(cfg.strict_aot),
+        "timings": timer.as_dict(),
+        "total_seconds": timer.total,
+        "entry_count": meta.get("entry_count", 0),
+        "third_party_tops": third_tops,
+        "native_deps_missing": [],
+        "bootstrap_backend": bootstrap_backend,
+    }
+    # **严格模式** ✅：AOT 覆盖率不是 100% 就**构建失败** ✅（CI 里守住"没有静默回退" ✅）
+    if cfg.strict_aot:
+        problems = []
+        # **"没有可 AOT 化的函数"不算失败** ✅（空模块 ✅ / 只有类的模块 ✅ 本来就没函数 ✅）
+        real_failures = {
+            name: reason
+            for name, reason in aot_failures.items()
+            if "没有可 AOT 化的函数" not in str(reason)
+        }
+        if aot_function_counts["fallback"]:
+            problems.append(str(aot_function_counts["fallback"]) + " 个函数回退")
+        if real_failures:
+            problems.append(str(len(real_failures)) + " 个模块回退")
+        if problems:
+            detail = "；".join(problems)
+            log("[cratix] 严格 AOT 失败：" + detail)
+            for name in sorted(real_failures):
+                log("  " + name + " -> " + str(real_failures[name])[:120])
+            shown = 0
+            for name, info in sorted(module_coverage.items()):
+                if not info.get("functions_fallback"):
+                    continue
+                log("  " + name + " 有 " + str(info["functions_fallback"]) + " 个函数回退")
+                for item in list(info.get("fallback_reasons") or [])[:12]:
+                    if shown >= 12:
+                        break
+                    log("      · " + str(item)[:140])
+                    shown += 1
+            if shown >= 12:
+                log("      ……（还有更多，用 cratix explain --only fallback 看全部）")
+            log("  下一步：cratix explain --only fallback 查看原因，或去掉 --strict-aot 先构建")
+            return BuildOutcome(ok=False, targets=produced, report=report, error="strict-aot: " + detail)
+    write_report(build_dir / "report.json", report)
+    _print_summary(report, log)
+    return BuildOutcome(ok=True, targets=produced, report=report)
