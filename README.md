@@ -100,7 +100,7 @@ cratix build   [--config cratix.toml] [--target onefile|onedir] [--entry mod:att
                 [--strict-aot]
 cratix deps    [--config cratix.toml] [--entry mod:attr] [--json]  # 项目内模块 -> 文件
 cratix explain [--config cratix.toml] [--module 子串] [--only fallback] [--json]   # 哪个函数为什么没 AOT
-cratix verify  [--config cratix.toml] [--exe path] [--zero-disk] [--no-console]
+cratix verify  [--config cratix.toml] [--exe path] [--zero-disk] [--no-console] [--entry]
 cratix init    <目录> [--name 名称] [--package 包名]      # 生成项目脚手架
 cratix info    [--config cratix.toml]                    # 生效配置 + 工具链（Python/MSVC/平台）
 ```
