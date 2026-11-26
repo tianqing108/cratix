@@ -1167,6 +1167,16 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
                 out.append("            }")
                 out.append("            Py_DECREF(nav);")
                 out.append("        }")
+            # **命名空间里必须有 __module__**（#211）—— CPython 的 __build_class__ 会在跑类体之前
+            # 放进去，而 typing 之类会在**建类时**读 ns['__module__']（实测：KeyError: '__module__'）。
+            # 我们以前只在建类**之后** SetAttr，所以这里必须补一份。
+            out.append("        {")
+            out.append("            PyObject *cratix_mod_name = PyUnicode_FromString(" + q + module_name + q + ");")
+            out.append("            if (cratix_mod_name == NULL) { Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
+            out.append("            PyObject *cratix_mod_key = PyUnicode_FromString(\"__module__\");")
+            out.append("            if (cratix_mod_key == NULL || PyObject_SetItem(cratix_ns, cratix_mod_key, cratix_mod_name) < 0) { Py_XDECREF(cratix_mod_key); Py_DECREF(cratix_mod_name); Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
+            out.append("            Py_DECREF(cratix_mod_key); Py_DECREF(cratix_mod_name);")
+            out.append("        }")
             out.append("        if (cratix_orig_bases != NULL) {")
             out.append("            PyObject *cratix_obk = PyUnicode_FromString(\"__orig_bases__\");")
             out.append("            if (cratix_obk == NULL || PyObject_SetItem(cratix_ns, cratix_obk, cratix_orig_bases) < 0) { Py_XDECREF(cratix_obk); Py_DECREF(cratix_orig_bases); Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
