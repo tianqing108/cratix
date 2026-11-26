@@ -52,6 +52,22 @@ def _cmd_build(args) -> int:
     print(f"[cratix] 项目：{cfg.name} {cfg.version}  入口：{cfg.entry}")
     print("[cratix] 目标：" + ", ".join(cfg.targets) + "  后端：" + cfg.backend)
     outcome = build(cfg)
+    if outcome.ok:
+        # **一行覆盖率摘要**：构建完就知道 AOT 覆盖，不用再单独跑 explain
+        _rep = getattr(outcome, 'report', None) or {}
+        _aot = _rep.get('aot') or {}
+        _cov = _aot.get('coverage') or {}
+        _total = int(_cov.get('functions_total') or 0)
+        _okf = int(_cov.get('functions_aot') or 0)
+        _badf = int(_cov.get('functions_fallback') or 0)
+        _ratio = float(_cov.get('ratio') or 0.0)
+        print('[cratix] 模块：AOT ' + str(_rep.get('compiled_modules', 0))
+              + ' / 回退 ' + str(_rep.get('fallback_modules', 0)))
+        if _total:
+            print('[cratix] 函数：AOT ' + str(_okf) + ' / 回退 ' + str(_badf)
+                  + ' = %.3f' % _ratio)
+            if _badf:
+                print('[cratix] 查看回退原因：cratix explain --only fallback')
     if not outcome.ok:
         # 失败时给一条可执行的下一步：工具链类问题先跑 doctor，别让人对着输出找原因
         _lower = str(getattr(outcome, 'error', '') or '').lower()
