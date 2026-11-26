@@ -24,7 +24,7 @@
 | 真实模块探针 | 🟢 对 pip 里 **78 个真实模块**做"源码版 vs AOT 版"命名空间差分：**0 差异 / 0 加载失败**（`scripts/probe_package.py --batch 10 --strict` ✅，已进质量门 ✅） |
 | M3 子集扩展 | ✅ **完成**（含 `from … import` ✅ / `global` ✅ / 非局部复合赋值 ✅；自测语料 AOT 覆盖率 **92.9%**）（类 / try-except / **try-else · try-finally ✅** / with / 循环 else / 装饰器 / property / 推导式（含多生成器·解包·嵌套）/ 生成器表达式（真惰性）/ 元数据保真） |
 | M4 增量/可复现 | ✅ 完成（指纹增量 + report.json + 可复现） |
-| M5 性能 | 🟡 全部用例几何平均 1.13×（add 1.39×）；AOT 覆盖率报告 + strict-aot 严格模式 |
+| M5 性能 | 🟡 全部用例几何平均 **1.32×**（含 4 个"真实负载"用例）；`loop_num` **4.4×**、`loop_str` 1.6×、`control` 1.56×、`add` 1.58×；AOT 覆盖率报告 + strict-aot 严格模式 |
 | M6 跨平台 | ✅ 四接口 ✅ + Windows 全走接口 ✅ + **Linux/macOS 编译路径已实现 ✅**（引导器待做 ⬜） |
 
 **当前可用能力**：`onefile` 单文件 exe 与 `onedir` 目录发行版构建 + 运行 + 零落盘 + 字节级可复现；
