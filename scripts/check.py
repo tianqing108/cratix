@@ -74,7 +74,9 @@ def main() -> int:
     # 覆盖率只回答"编了多少" ✅，这一步回答"**编出来的对不对**" ✅
     # （#168~#172 的六个真 bug 全是它抓出来的 ✅）。
     # **限 20 个、每批 10 个** ✅ —— 一批里加载太多 `.pyd` 会累积崩 ✅（见 #188 ✅）
-    probe_cmd = [python, "scripts/probe_package.py", "--limit", "20", "--batch", "10", "--strict"]
+    # **门里只跑一小批** ✅ —— `--limit 20 --batch 10` 要 570 秒 ✅（门总时长翻倍 ✅）；
+    # 门要**天天跑得快** ✅，全量 80 个模块的扫描留给手动/夜间任务 ✅（见 ROADMAP #188 ✅）。
+    probe_cmd = [python, "scripts/probe_package.py", "--limit", "10", "--batch", "5", "--strict"]
     probe = _run("第三方包探针", probe_cmd)
     if probe[0]:
         steps.append(probe)
