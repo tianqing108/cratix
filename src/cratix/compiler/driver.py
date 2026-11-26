@@ -1500,6 +1500,29 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
     result.consts = consts
     return result
 
+def _verify_init_symbol(pyd: Path, init_symbol: str) -> None:
+    """**产物自检** ✅：加载 DLL/DSO 并确认它导出了 `init_symbol` ✅。
+
+    只在**构建期**做 ✅（不会调用 init ✅ —— 只是把模块映射进来 ✅）。
+    """
+    import ctypes as _ctypes
+    import os as _os
+
+    lib_type = getattr(_ctypes, "WinDLL", None) if _os.name == "nt" else getattr(_ctypes, "CDLL", None)
+    lib_type = lib_type or _ctypes.CDLL
+    try:
+        lib = lib_type(str(pyd))
+    except OSError as exc:
+        raise RuntimeError("产物无法加载（" + str(pyd) + "）：" + str(exc)) from exc
+    try:
+        getattr(lib, init_symbol)
+    except AttributeError as exc:
+        raise RuntimeError(
+            "产物缺少入口符号 " + init_symbol + "（" + str(pyd) + "）"
+            + " —— 编译/链接返回成功但符号没导出，多半是复用了旧的 .obj"
+        ) from exc
+
+
 def build_pyd(module_compile: ModuleCompile, out_dir: Path, python_prefix: Path | None = None,
               alias_init: str | None = None, fingerprint: str | None = None,
               stamp_path: Path | None = None) -> Path:
@@ -1554,6 +1577,11 @@ def build_pyd(module_compile: ModuleCompile, out_dir: Path, python_prefix: Path 
     pyd = pyd_path
     if not pyd.is_file():
         raise RuntimeError("未生成 .pyd：" + str(pyd))
+    # **产物自检：必须真的导出 init 符号** ✅（#198 ✅）——
+    # 实测出现过"cl/link 都返回 0 ✅ 但产物里没有 PyInit_xxx" ✅（比如**复用了旧的 .obj** ✅），
+    # 那种坏产物会在**导入时**才炸 ✅（甚至只报一句 `function 'PyInit_...' not found` ✅），
+    # 排查成本极高 ✅。这里**立刻**检查 ✅，把静默坏产物变成响亮的失败 ✅。
+    _verify_init_symbol(pyd, module_compile.init_symbol)
     if fingerprint and stamp_path is not None:
         try:
             stamp_path.write_text(fingerprint, encoding="utf-8")
