@@ -49,6 +49,8 @@ def _run(title: str, command: list, cwd: Path | None = None) -> tuple:
 
 
 def main() -> int:
+    import time as _time
+    _wall_start = _time.perf_counter()
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -151,6 +153,8 @@ def main() -> int:
         steps.append(_run("克隆自检（干净克隆可构建）", [python, "scripts/check_clone.py"]))
 
     total = sum(elapsed for _ok, elapsed in steps)
+    # **并行步骤会让"之和"大于墙钟**（探针是并发的）-> 两个都报，别让读者误解
+    wall = _time.perf_counter() - _wall_start
     failed = []
     for index, (ok, _elapsed) in enumerate(steps, 1):
         if not ok:
@@ -158,7 +162,7 @@ def main() -> int:
             failed.append("第 " + str(index) + " 步")
     print("")
     print("=" * 60)
-    print("总耗时 %.1f s" % total)
+    print("总耗时 %.1f s（墙钟；各步骤之和 %.1f s）" % (wall, total))
     if failed:
         print("质量门：FAIL ✅ -> " + ", ".join(failed))
         return 1
