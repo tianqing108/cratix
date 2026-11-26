@@ -1103,6 +1103,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     "order": stmt.lineno,
                 }
             continue
+        # **FASTCALL 暂时关闭** ✅（#190 ✅）—— 快路径实现里还有生命周期 bug ✅
+        # （实测：打开后基准直接访问违例 ✅）。代码保留在 codegen 里 ✅，等修好再开 ✅。
+        gen.fastcall = False
         result.functions.append(gen)
         result.genexp_sources.update(gen.genexp_sources)
         result.plans.append(FunctionPlan(stmt.name, True, ""))
@@ -1313,6 +1316,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         break
                     continue
                 # **类方法不放进模块级函数表** ✅（否则会重复生成 ✅ + 出现在模块字典里 ✅）
+                # **方法不切 FASTCALL** ✅ —— 直调路径是按"旧签名 + 元组"生成的 ✅，
+                # 换签名会让那里 `C2198 参数太少` ✅（实测 ✅）。模块级函数没有这个问题 ✅。
                 class_info["methods"].append((item.name, gen))
                 # **生成成功后**才登记 ✅（后面生成的兄弟方法可以直调它 ✅）
                 # **只登记描述符方法** ✅ —— 跳板方法（带装饰器）的参数里含 self ✅，

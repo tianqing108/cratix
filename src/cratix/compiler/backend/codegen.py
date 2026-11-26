@@ -480,9 +480,45 @@ def generate_function(gen: FunctionGen) -> str:
     for name in gen.tmp_names:
         cleanup.append("    Py_XDECREF(" + name + ");")
     lines = []
-    lines.append("static PyObject *cratix_fn_" + c_ident(gen.func_name) + "(PyObject *self, PyObject *args, PyObject *kwargs) {")
-    lines.append("    PyObject *result = NULL;")
+    if bool(getattr(gen, "fastcall", False)):
+        # **`METH_FASTCALL`** ✅（#189 ✅）—— 简单函数用它 ✅：CPython 直接把参数**栈**给进来 ✅
+        # -> **快路径不建 tuple** ✅（每次调用省一次分配 ✅）；慢路径把协议**还原**成 tuple/dict ✅，
+        # 复用下面**同一套绑定代码** ✅（关键字/报错语义完全不变 ✅）。
+        lines.append("static PyObject *cratix_fn_" + c_ident(gen.func_name)
+                     + "(PyObject *self, PyObject *const *cratix_fa, Py_ssize_t cratix_fnn, PyObject *cratix_fk) {")
+        lines.append("    PyObject *result = NULL;")
+        lines.append("    PyObject *args = NULL;")
+        lines.append("    PyObject *kwargs = NULL;")
+        _fpos = gen.fast_positional()
+        _prologue = []  # **必须在声明块之后** ✅（v_xxx 要先声明 ✅）
+        if getattr(gen, "bound_label", ""):
+            _prologue.append("    if (cratix_fk == NULL && cratix_fnn == " + str(len(_fpos)) + ") {")
+            for _i, _p in enumerate(_fpos):
+                _var = c_ident(_p)
+                _prologue.append("        " + _var + " = cratix_fa[" + str(_i) + "];")
+                _prologue.append("        Py_INCREF(" + _var + ");")
+            _prologue.append("        goto " + gen.bound_label + ";")
+            _prologue.append("    }")
+        _prologue.append("    args = PyTuple_New(cratix_fnn);")
+        _prologue.append("    if (args == NULL) goto cratix_error;")
+        _prologue.append("    for (Py_ssize_t cratix_i = 0; cratix_i < cratix_fnn; cratix_i++) {")
+        _prologue.append("        PyObject *cratix_v = cratix_fa[cratix_i];")
+        _prologue.append("        Py_INCREF(cratix_v);")
+        _prologue.append("        PyTuple_SET_ITEM(args, cratix_i, cratix_v);")
+        _prologue.append("    }")
+        _prologue.append("    if (cratix_fk != NULL && PyTuple_GET_SIZE(cratix_fk) > 0) {")
+        _prologue.append("        kwargs = PyDict_New();")
+        _prologue.append("        if (kwargs == NULL) goto cratix_error;")
+        _prologue.append("        for (Py_ssize_t cratix_i = 0; cratix_i < PyTuple_GET_SIZE(cratix_fk); cratix_i++) {")
+        _prologue.append("            if (PyDict_SetItem(kwargs, PyTuple_GET_ITEM(cratix_fk, cratix_i), cratix_fa[cratix_fnn + cratix_i]) < 0) goto cratix_error;")
+        _prologue.append("        }")
+        _prologue.append("    }")
+    else:
+        lines.append("static PyObject *cratix_fn_" + c_ident(gen.func_name) + "(PyObject *self, PyObject *args, PyObject *kwargs) {")
+        lines.append("    PyObject *result = NULL;")
     lines.extend(decls)
+    if bool(getattr(gen, "fastcall", False)):
+        lines.extend(_prologue)
     lines.append(body)
     lines.append("    result = Py_NewRef(Py_None);")
     lines.append("    goto cratix_unwind;")
@@ -588,7 +624,8 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         cast = "(PyCFunction)(void(*)(void))cratix_fn_" + c_ident(gen.func_name)
         # **元数据保真** ✅：ml_doc 带文本签名 + 文档 ✅（inspect.signature 可用 ✅）
         _doc = method_doc(gen.func_name, (func_meta or {}).get(gen.func_name))
-        out.append("    {" + q + gen.func_name + q + ", " + cast + ", METH_VARARGS | METH_KEYWORDS, " + c_string(_doc) + "},")
+        _flags = "METH_FASTCALL | METH_KEYWORDS" if bool(getattr(gen, "fastcall", False)) else "METH_VARARGS | METH_KEYWORDS"
+        out.append("    {" + q + gen.func_name + q + ", " + cast + ", " + _flags + ", " + c_string(_doc) + "},")
     out.append("    {NULL, NULL, 0, NULL}")
     out.append("};")
     out.append("")
@@ -1346,6 +1383,10 @@ class FunctionGen:
         if self.inner_sites or self.lambda_captures or self.genexp_captures:
             self.int_safe = set()
         self.int64_index = 0
+        # **`METH_FASTCALL`** ✅（#189 ✅）：真 = 用新签名（不建 tuple ✅）
+        self.fastcall = False
+        # **绑定结束的落点标签** ✅（快路径跳到它 ✅）
+        self.bound_label = ""
         # **`cratix_shifted` 是否真的声明过** ✅（清理段要用同一个判据 ✅）
         self.used_shifted = False
         self.cells_var = ""
@@ -1444,6 +1485,28 @@ class FunctionGen:
         return name
 
     # ---------- 参数绑定 ----------
+    def fastcall_ok(self) -> bool:
+        """**能不能切 `METH_FASTCALL`** ✅（#189 ✅）—— 只认**简单签名** ✅：
+
+        无默认值 ✅ 无 `*args` ✅ 无 `**kw` ✅ 无仅关键字 ✅。
+        （复杂签名继续走 `METH_VARARGS` ✅，语义完全不变 ✅。）
+        """
+        params = self.params or {}
+        if params.get("vararg") or params.get("kwarg") or params.get("kwonly"):
+            return False
+        if any(item is not None for item in params.get("defaults", []) or []):
+            return False
+        if any(item is not None for item in params.get("kwdefaults", []) or []):
+            return False
+        return True
+
+    def fast_positional(self) -> list:
+        """快路径要绑定的**位置参数名** ✅（方法描述符模式下 `self` 从 C 的 self 拿 ✅）。"""
+        names = list((self.params or {}).get("names", []) or [])
+        if self.method_mode and names and names[0] == "self":
+            return names[1:]
+        return names
+
     def emit_binding(self) -> None:
         """把 args/kwargs 绑定到参数变量 ✅。"""
         params = self.params
@@ -1587,7 +1650,8 @@ class FunctionGen:
             self.emit("}")
         # **快路径的落点** ✅ —— 必须在**整个绑定之后** ✅（放前面会跳回绑定 ✅）
         if need_fast:
-            self.emit("cratix_bound_" + str(self.label_index) + ": ;")
+            self.bound_label = "cratix_bound_" + str(self.label_index)
+            self.emit(self.bound_label + ": ;")
             self.label_index += 1
 
     # ---------- 赋值 ----------
