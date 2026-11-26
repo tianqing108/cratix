@@ -342,6 +342,64 @@ def _print_toolchain() -> None:
         print("  MSVC    ：未找到（" + type(exc).__name__ + "）—— 构建 .pyd 需要 VS 生成工具")
 
 
+def _cmd_doctor(args) -> int:
+    """**环境体检**：把"能不能构建"拆成几条可判定项逐条检查。
+
+    与 `info`（只报告）不同：这里会**实际判定**，任何一条不过就返回非零。
+    """
+    import sysconfig
+    import tempfile
+
+    checks = []
+
+    def check(name, ok, detail=""):
+        checks.append((name, bool(ok), detail))
+
+    # 1) Python 版本（本工具要求 3.12+，实测按 3.14 开发）
+    check("Python 3.12+", sys.version_info >= (3, 12), sys.version.split()[0])
+
+    # 2) Python 头文件（编译 .pyd 需要 Python.h）
+    include = sysconfig.get_paths().get("include", "")
+    header = Path(include) / "Python.h" if include else None
+    check("Python 头文件", header is not None and header.is_file(), str(include))
+
+    # 3) MSVC（通过 vswhere 定位 vcvars64.bat）
+    try:
+        from .packaging.stubbuild import find_vcvars
+
+        vcvars = find_vcvars()
+        check("MSVC 生成工具", True, str(vcvars))
+    except Exception as exc:
+        check("MSVC 生成工具", False, type(exc).__name__ + "；装 VS Build Tools（C++ 工作负载）")
+
+    # 4) stub 源码齐不齐（打包要用）
+    stub_dir = Path(__file__).resolve().parent / "stub"
+    need = ["stub.c"]
+    missing = [n for n in need if not (stub_dir / n).is_file()]
+    check("stub 源码", not missing, ", ".join(missing) or str(stub_dir))
+
+    # 5) 临时目录可写（编译与打包都要写临时文件）
+    try:
+        with tempfile.NamedTemporaryFile(prefix="cratix_doctor_", delete=True) as fh:
+            fh.write(b"ok")
+            fh.flush()
+        check("临时目录可写", True, tempfile.gettempdir())
+    except OSError as exc:
+        check("临时目录可写", False, str(exc))
+
+    for name, ok, detail in checks:
+        mark = "✅" if ok else "❌"
+        print("  " + mark + " " + name + (("  " + detail) if detail else ""))
+    bad = [name for name, ok, _ in checks if not ok]
+    print()
+    if bad:
+        print("[cratix] 体检未通过：" + ", ".join(bad))
+        print("  构建 .pyd 需要 Python 头文件 + MSVC；纯 pyc 打包只需要 Python 本身。")
+        return EXIT_BUILD_FAIL
+    print("[cratix] 体检通过：可以构建。")
+    return EXIT_OK
+
+
 def _cmd_info(args) -> int:
     """显示**生效的**配置 ✅（合并后的 ✅ + 裁剪表 ✅）。"""
     from .packaging import defaults
@@ -434,6 +492,9 @@ def main(argv: list[str] | None = None) -> int:
     p_explain.add_argument("--limit", type=int, default=200, help="最多列多少个函数")
     p_explain.set_defaults(func=_cmd_explain)
 
+    p_doctor = sub.add_parser("doctor", help="环境体检：逐条判定能不能构建")
+    p_doctor.add_argument("--config", default="")
+    p_doctor.set_defaults(func=_cmd_doctor)
     p_info = sub.add_parser("info", help="显示生效的配置")
     p_info.add_argument("--config", default="")
     p_info.set_defaults(func=_cmd_info)

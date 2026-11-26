@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
 README = ROOT / 'README.md'
-COMMANDS = ('build', 'deps', 'explain', 'verify', 'init', 'info')
+COMMANDS = ('build', 'deps', 'explain', 'verify', 'init', 'info', 'doctor')
 OPT_RE = re.compile(r'(--[a-z][a-z0-9-]*)')
 
 
