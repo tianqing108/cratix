@@ -1,0 +1,40 @@
+# 变更记录
+
+格式：每个版本记录「新增 / 变更 / 修复 / 已知限制」。
+
+## 0.1.0（未发布）
+
+首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
+
+### 新增
+
+- **打包**：`onefile` 单文件 exe 与 `onedir` 目录发行版；**零落盘**运行；**字节级可复现**（同源两跑 sha256 一致）。
+- **AOT 编译器**：自研 IR + C 后端（产出真 `.pyd`，不经 Cython/mypyc），运行期从**内存**加载；
+  指纹增量（命中即跳过 cl+link，热构建约 3 s）。
+- **语言子集**：类（属性槽位 / 原生方法描述符 / 元类 `__prepare__` / 枚举 / `Generic[T]`）、闭包与 `nonlocal`、
+  `try/except/else/finally`（含 `finally` 里套 `try`）、`with`、推导式与生成器表达式、`match`（常用形态）、
+  装饰器跳板、模块级注解、`from __future__ import annotations`。
+- **命令行**：`cratix build / deps / explain / verify / init / info`；
+  `--strict-aot`（任何回退即失败）与 `--strict-aot-allow`（按原因子串放行已知可接受的回退）。
+- **自检体系**：`scripts/check.py`（快速/`--full` 两档质量门）、`scripts/probe_package.py`（真实包命名空间差分）、
+  `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
+
+### 修复（开发期发现并解决的代表性问题）
+
+- 类里同名方法（`@property` + `@x.setter`）导致 C 重定义；
+- 超长字符串字面量触发 `C2026`；
+- `finally` 体被复制多份导致标签重定义/未定义（改为按副本重命名标签并克隆分派项）；
+- 建类时命名空间缺 `__module__`（`typing` 相关库直接 `KeyError`）；
+- 打包产物擅自 `chdir` 到 exe 目录（命令行工具的相对路径全失效）；
+- `.gitignore` 的裸 `build/` 规则把 `src/cratix/build/` 源码包整个忽略（克隆下来无法构建）。
+
+### 已知限制
+
+- **生成器 / `async`** 走源码回退：语义正确、无 AOT 加速（占剩余回退约 78%，见 `docs/ROADMAP.md` #203）；
+- **AOT 帧不进 traceback**：入口是 C 代码、没有 Python 帧（#205）；建议 `raise ... from ...` 或把上下文拼进消息；
+- 单个函数生成的 C 超过 120 KB 自动回退（避免 MSVC 构建卡死，#185）；
+- 真实包探针受「批量加载偶发崩溃」影响，78 个模块中可稳定覆盖 61 个（#212 / #217）。
+
+### 未决定
+
+- **许可证**：仓库尚未声明 LICENSE（需要项目所有者选择），`pyproject.toml` 也还没有 `license` 字段。

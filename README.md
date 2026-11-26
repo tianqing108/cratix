@@ -42,6 +42,8 @@
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
   验证仓库自洽（历史上 `.gitignore` 曾把 `src/cratix/build/` 源码包忽略掉，本地正常但克隆后无法构建）。
 
+**变更记录**见 [CHANGELOG.md](CHANGELOG.md)（每个版本的新增 / 修复 / 已知限制）。
+
 **已知限制**：生成器 / `async` 走**源码回退**（正确但无 AOT 加速，约占剩余回退的 78%，见 ROADMAP #203 的可行性拆解）；AOT 帧不进 traceback（#205）。
 
 ---
