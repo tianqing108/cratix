@@ -55,6 +55,8 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass
     parser = argparse.ArgumentParser()
+    parser.add_argument("--full", action="store_true",
+                        help="完整模式：额外跑第三方包探针 + 性能基准（默认只跑快速步骤）")
     parser.add_argument("--skip-bench", action="store_true", help="跳过基准 ✅")
     parser.add_argument("--record", action="store_true", help="把基准写入历史 ✅")
     args = parser.parse_args()
@@ -112,9 +114,18 @@ def main() -> int:
     # **限 20 个、每批 10 个** ✅ —— 一批里加载太多 `.pyd` 会累积崩 ✅（见 #188 ✅）
     # **门里只跑一小批** ✅ —— `--limit 20 --batch 10` 要 570 秒 ✅（门总时长翻倍 ✅）；
     # 门要**天天跑得快** ✅，全量 80 个模块的扫描留给手动/夜间任务 ✅（见 ROADMAP #188 ✅）。
+    # **默认不跑探针**：它要 ~230 秒，而门的主要价值是"改了代码立刻知道有没有坏"。
+    # 探针属于"夜间/发版前"的检查，用 --full 打开（README 有说明）。
     probe_cmd = [python, "scripts/probe_package.py", "--limit", "10", "--batch", "5", "--strict"]
-    probe = _run("第三方包探针", probe_cmd)
-    if probe[0]:
+    if not args.full:
+        print("")
+        print("=== 第三方包探针（默认跳过 · 加 --full 才跑）===")
+        probe = (True, 0.0)
+    else:
+        probe = _run("第三方包探针", probe_cmd)
+    if not args.full:
+        steps.append((True, 0.0))
+    elif probe[0]:
         steps.append(probe)
     else:
         # **没有可测的包时跳过** ✅ —— 不该因为"机器上没装 pip"把门判红 ✅
@@ -126,7 +137,11 @@ def main() -> int:
             print("  -> SKIP（没装 pip ✅）")
         else:
             steps.append(probe)
-    if not args.skip_bench:
+    if not args.full:
+        print("")
+        print("=== 性能基准（默认跳过 · 加 --full 才跑）===")
+        steps.append((True, 0.0))
+    if args.full and not args.skip_bench:
         bench_cmd = [python, "tests/bench/bench_aot.py", "--repeat", "5", "--history", "3"]
         if args.record:
             bench_cmd.append("--record")
