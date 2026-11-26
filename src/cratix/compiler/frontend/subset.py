@@ -173,6 +173,9 @@ def check_function(node: ast.FunctionDef, scope) -> None:
             for _stmt in _child.finalbody:
                 for _sub in ast.walk(_stmt):
                     if isinstance(_sub, (ast.Try, ast.TryStar, ast.With, ast.AsyncWith)):
+                        # **还有一处没解决** ✅（#197 ✅）：`for i in range(...)` 的快路径会把循环体
+                        # **复制两份** ✅（快路径 + 通用迭代器路径 ✅）-> 体里的 try 标签又重名 ✅。
+                        # 等"循环体复制"也走同一套标签重写之后 ✅ 再放开 ✅。
                         raise Unsupported("finally 体里含 try/with（标签会被复制多份）")
 
     for child in ast.walk(node):

@@ -14,6 +14,7 @@ v1 **不支持** try/except/finally 与 with ✅（需要 C 级异常展开 ✅ 
 
 from __future__ import annotations
 
+import re
 import ast
 
 from ..frontend.subset import Unsupported
@@ -1487,6 +1488,8 @@ class FunctionGen:
         self.finally_blocks: list = []
         # **所有 finally 块** ✅（分派处要按编号找到它 ✅ —— 生成结束时栈已清空 ✅）
         self.finally_all: list = []
+        # **finally 体的副本编号** —— 每次内联都用新编号改标签（#197）
+        self.finally_copy_seq = 0
         # **生成器表达式的辅助函数** ✅（名字 -> 源码 ✅ —— 模块 init 里建出来 ✅）
         self.genexp_sources: dict = {}
         # **裸 raise 需要"当前异常"** ✅（用到才声明 ✅）
@@ -2136,7 +2139,9 @@ class FunctionGen:
                 self.emit_stmt(stmt)
             handler_bodies.append(self.lines)
             self.lines = saved
-        self.try_blocks.append({"handlers": handlers, "bodies": handler_bodies})
+        # **必须记住 `label_id`** ✅ —— 分派里"跑完 handler 跳到结束标签"用的是**标签编号** ✅，
+        # 不是分派编号 `try_id` ✅（两者在嵌套/多次生成时会不同 ✅ -> 跳到不存在的标签 ✅ 实测 ✅）。
+        self.try_blocks.append({"handlers": handlers, "bodies": handler_bodies, "label_id": label_id})
         self.emit("{")
         self.emit("    if (cratix_try_n >= " + str(MAX_TRY_DEPTH) + ") {")
         self.emit("        PyErr_SetString(PyExc_RuntimeError, \"cratix: try/with nesting too deep\");")
@@ -2170,6 +2175,17 @@ class FunctionGen:
         # **结束标签** ✅ —— handler 跑完后跳到这里 ✅（继续执行 ✅ ✅）
         self.emit("cratix_try_end_" + str(label_id) + ": ;")
 
+    def inline_finally(self, lines, seq: int) -> None:
+        """**内联一份 finally 体** —— 标签加副本编号（#197）。
+
+        finally 体会被复制多份（正常 / 异常 / 每个 return-break-continue），
+        而标签是生成时固定的文本 -> 复制几份就有几个同名标签 -> C2045。
+        每份换成 ..._<seq>_<n> 就互不冲突。
+        """
+        pattern = re.compile(r"cratix_([A-Za-z]+)_(\d+)\b")
+        for line in lines:
+            self.emit(pattern.sub(lambda m: "cratix_" + m.group(1) + "_" + str(seq) + "_" + m.group(2), line))
+
     def emit_finally(self, finalbody, inner) -> None:
         """**finally** ✅ —— 四条路都要跑 ✅（正常 ✅ / 异常 ✅ / return-break-continue ✅）。
 
@@ -2199,16 +2215,16 @@ class FunctionGen:
             self.emit_stmt(stmt)
         self.finally_blocks.pop()
         self.emit("    cratix_try_n--;")
-        for line in body_lines:
-            self.emit(line)
+        self.finally_copy_seq += 1
+        self.inline_finally(body_lines, self.finally_copy_seq)
         self.emit("}")
         self.emit("cratix_finally_end_" + str(fid) + ": ;")
 
     def emit_finally_runaways(self, since_depth: int = 0) -> None:
         """return / break / continue 之前 ✅：把**还在栈上的 finally 体**由内向外跑掉 ✅。"""
         for block in reversed(self.finally_blocks[since_depth:]):
-            for line in block["lines"]:
-                self.emit(line)
+            self.finally_copy_seq += 1
+            self.inline_finally(block["lines"], self.finally_copy_seq)
 
 
     def emit_try_handlers(self) -> list:
@@ -2264,7 +2280,7 @@ class FunctionGen:
                 if self.needs_cur_exc:
                     self.emit("                    Py_XDECREF(cratix_cur_exc);")
                     self.emit("                    cratix_cur_exc = cratix_prev_exc;")
-                self.emit("                    goto cratix_try_end_" + str(try_id) + ";")
+                self.emit("                    goto cratix_try_end_" + str(block.get("label_id", try_id)) + ";")
                 self.emit("                }")
             self.emit("                break;")
             self.emit("            }")
@@ -2272,8 +2288,8 @@ class FunctionGen:
             fid = block["id"]
             self.emit("            case " + str(fid) + ": {")
             self.emit("                cratix_try_n--;")
-            for line in block["lines"]:
-                self.emit(line)
+            self.finally_copy_seq += 1
+            self.inline_finally(block["lines"], self.finally_copy_seq)
             # **跑完 finally 继续抛** ✅（finally 里的 return 会自己跳走 ✅）
             self.emit("                PyErr_Restore(cratix_et, cratix_ev, cratix_etb);")
             self.emit("                cratix_et = NULL; cratix_ev = NULL; cratix_etb = NULL;")
