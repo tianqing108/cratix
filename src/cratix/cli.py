@@ -70,6 +70,28 @@ def _cmd_deps(args) -> int:
         print(f"[cratix] 找不到入口模块源码：{cfg.entry_module}", file=sys.stderr)
         return EXIT_USAGE
     closure = deps.collect(cfg.project_root, entry_file)
+    if getattr(args, "json", False):
+        # **--json**：给 CI/工具用（模块 -> 项目内文件）
+        import json as _json
+
+        items = []
+        for name in sorted(closure.modules):
+            rel = name.replace(".", "/")
+            src_path = cfg.project_root / (rel + ".py")
+            if not src_path.is_file():
+                src_path = cfg.project_root / rel / "__init__.py"
+            try:
+                shown = str(src_path.relative_to(cfg.project_root)).replace("\\", "/") if src_path.is_file() else None
+            except ValueError:
+                shown = str(src_path) if src_path.is_file() else None
+            items.append({"module": name, "file": shown})
+        print(_json.dumps({
+            "modules": items,
+            "module_count": len(closure.modules),
+            "file_count": len(closure.files),
+            "unresolved": sorted(closure.unresolved),
+        }, ensure_ascii=False, indent=2))
+        return EXIT_OK
     print(f"模块 {len(closure.modules)} 个 / 文件 {len(closure.files)} 个")
     if closure.unresolved:
         print("未解析的本地导入：" + ", ".join(sorted(closure.unresolved)[:20]))
@@ -383,6 +405,8 @@ def main(argv: list[str] | None = None) -> int:
     p_deps = sub.add_parser("deps", help="打印依赖闭包")
     p_deps.add_argument("--config", default="")
     p_deps.add_argument("--entry", default="")
+    p_deps.add_argument("--json", action="store_true",
+                        help="输出结构化 JSON（模块 -> 文件）")
     p_deps.set_defaults(func=_cmd_deps)
 
     p_verify = sub.add_parser("verify", help="运行产物做冒烟验证")
