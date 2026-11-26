@@ -490,7 +490,8 @@ def generate_function(gen: FunctionGen) -> str:
         lines.append("    PyObject *args = NULL;")
         lines.append("    PyObject *kwargs = NULL;")
         _fpos = gen.fast_positional()
-        _prologue = []  # **必须在声明块之后** ✅（v_xxx 要先声明 ✅）
+        # **必须在声明块之后** ✅（v_xxx 要先声明 ✅）；前两条是绑定块"搬上来"的声明 ✅
+        _prologue = ["    PyObject *cratix_kw = NULL;", "    PyObject *cratix_kwv = NULL;"]
         if getattr(gen, "bound_label", ""):
             _prologue.append("    if (cratix_fk == NULL && cratix_fnn == " + str(len(_fpos)) + ") {")
             for _i, _p in enumerate(_fpos):
@@ -1524,8 +1525,12 @@ class FunctionGen:
         n_pos = len(names)
 
         self.emit("/* --- 参数绑定 --- */")
-        self.emit("PyObject *cratix_kw = NULL;")
-        self.emit("PyObject *cratix_kwv = NULL;")
+        # **FASTCALL 下这两个声明在函数序言里发** ✅ —— 快路径 `goto` 会**跳过**这里 ✅，
+        # 若在这里声明 ✅ -> 变量**未初始化** ✅ -> 出口 `Py_XDECREF(野指针)` ✅
+        # （实测：同一函数**第二次调用**必崩 ✅）。
+        if not bool(getattr(self, "fastcall", False)):
+            self.emit("PyObject *cratix_kw = NULL;")
+            self.emit("PyObject *cratix_kwv = NULL;")
         if base:
             self.emit("PyObject *cratix_shifted = NULL;")
             # **记下"真的声明了"** ✅ —— 清理段必须和这里**完全对应** ✅

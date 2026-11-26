@@ -1078,6 +1078,12 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             gen.inline_class_sources = dict(result.inline_class_sources)
             gen.class_factories = dict(result.class_factories)
             gen.deleted_locals = _deleted_locals(stmt)
+            # **必须在 `emit_binding()` 之前定下** ✅ —— 绑定代码要据此决定
+            # "kw 声明放序言还是放这里" ✅（放错就 `C2374` 或未初始化 ✅）。
+            # **默认开启** ✅（#190 ✅ 已修好声明提升 ✅；`CRATIX_FASTCALL=0` 可关掉排查 ✅）
+            import os as _os
+
+            gen.fastcall = _os.environ.get("CRATIX_FASTCALL", "1") != "0" and gen.fastcall_ok()
             gen.emit_binding()
             gen.emit_cells_init()
             for body_stmt in built.get("body", []):
@@ -1105,7 +1111,6 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             continue
         # **FASTCALL 暂时关闭** ✅（#190 ✅）—— 快路径实现里还有生命周期 bug ✅
         # （实测：打开后基准直接访问违例 ✅）。代码保留在 codegen 里 ✅，等修好再开 ✅。
-        gen.fastcall = False
         result.functions.append(gen)
         result.genexp_sources.update(gen.genexp_sources)
         result.plans.append(FunctionPlan(stmt.name, True, ""))
