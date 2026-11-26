@@ -24,8 +24,8 @@ from ..frontend.subset import Unsupported
 MAX_VECTORCALL_ARGS = 16
 
 # try/except 的实现上限 ✅（嵌套深度 ✅ / 每层 handler 数 ✅）。
-MAX_TRY_DEPTH = 8
-MAX_TRY_HANDLERS = 4
+MAX_TRY_DEPTH = 12
+MAX_TRY_HANDLERS = 8
 # **with 帧的编号基址** ✅（>= 该值即 with 帧 ✅ —— 与 try 帧区分 ✅）。
 WITH_FRAME_BASE = 1000
 # **finally 帧的编号基址** ✅（再高一档 ✅）
