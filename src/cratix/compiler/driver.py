@@ -463,7 +463,12 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             module_name=module_name or path.stem,
             init_symbol=init_symbol_for(module_name or path.stem),
             module_ok=False,
-            module_reason="源码不是合法的 UTF-8 Python：" + type(exc).__name__,
+            # **说清是编码问题还是语法问题**，并把行号带上（否则用户只能干瞪眼）
+            module_reason=(
+                ("源码不是合法 UTF-8：" if isinstance(exc, UnicodeDecodeError) else "源码有语法错误：")
+                + type(exc).__name__
+                + ((" 第 " + str(exc.lineno) + " 行：" + str(exc.msg)) if isinstance(exc, SyntaxError) and exc.lineno else "")
+            ),
         )
     module_name = module_name or path.stem
     result = ModuleCompile(

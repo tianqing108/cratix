@@ -341,7 +341,10 @@ def collect_project(closure, root: Path, stage: Path, log=print) -> dict[str, by
             # → 产物静默缺模块 ✅ → 启动时 ModuleNotFoundError ✅。
             failed.append(rel)
     if failed:
-        raise SystemExit("[payload] 项目 .py 编译失败（构建失败）：" + ", ".join(failed[:12]))
+        raise SystemExit(
+            "[payload] 项目 .py 编译失败（构建失败）：" + ", ".join(failed[:12])
+            + "\n  下一步：cratix explain —— 会给出每个文件的具体原因（语法错误会带行号）"
+        )
     log(f"[payload] 项目条目：{len(entries)}")
     return entries
 
