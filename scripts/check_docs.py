@@ -19,7 +19,12 @@ LINK_RE = re.compile(r'\]\(([^)\s]+)\)')
 
 
 def main() -> int:
-    docs = sorted(list(ROOT.glob('*.md')) + list((ROOT / 'docs').glob('*.md')))
+    # **根目录 + docs/ + 每个示例的 README**（示例文档也会引用仓库路径与相对链接）
+    docs = sorted(
+        list(ROOT.glob('*.md'))
+        + list((ROOT / 'docs').glob('*.md'))
+        + list((ROOT / 'examples').glob('*/README.md'))
+    )
     problems = []
     for doc in docs:
         text = doc.read_text(encoding='utf-8', errors='replace')
