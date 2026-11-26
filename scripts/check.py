@@ -63,6 +63,13 @@ def main() -> int:
 
     python = sys.executable
     steps: list = []
+    if args.full and not args.skip_bench:
+        bench_cmd = [python, "tests/bench/bench_aot.py", "--repeat", "5", "--history", "3"]
+        if args.record:
+            bench_cmd.append("--record")
+        steps.append(_run("性能基准", bench_cmd))
+
+    # 基准放最前面：它对机器负载最敏感，跑在一堆重活后面数字会飘
     steps.append(_run("单元测试", [python, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"]))
     # **两个示例都过门** ✅：`hello` 最小 ✅ `stats` 更接近真实 CLI ✅
     # （枚举 ✅ 类 ✅ `try/finally` ✅ `argparse` ✅ `json` ✅ 都覆盖到了 ✅）
@@ -140,25 +147,17 @@ def main() -> int:
             print("  -> SKIP（没装 pip ✅）")
         else:
             steps.append(probe)
-    if not args.full:
-        print("")
-        print("=== 性能基准（默认跳过 · 加 --full 才跑）===")
-        steps.append((True, 0.0))
     if args.full:
         # **克隆自检**：干净克隆 + 用克隆自己的 src 构建示例 + 跑一组测试（约 40 s）
         # 它抓的是"本地正常、克隆才炸"的一类问题（#209）；夜间任务里跑一次就够。
         steps.append(_run("克隆自检（干净克隆可构建）", [python, "scripts/check_clone.py"]))
-    if args.full and not args.skip_bench:
-        bench_cmd = [python, "tests/bench/bench_aot.py", "--repeat", "5", "--history", "3"]
-        if args.record:
-            bench_cmd.append("--record")
-        steps.append(_run("性能基准", bench_cmd))
 
     total = sum(elapsed for _ok, elapsed in steps)
     failed = []
-    for (ok, _elapsed), title in zip(steps, ["单元测试", "构建", "冒烟", "第三方包探针", "基准"]):
+    for index, (ok, _elapsed) in enumerate(steps, 1):
         if not ok:
-            failed.append(title)
+            # 具体哪一步上面已打印 PASS/FAIL；这里只报序号（步骤数会变，别写死标题）
+            failed.append("第 " + str(index) + " 步")
     print("")
     print("=" * 60)
     print("总耗时 %.1f s" % total)
