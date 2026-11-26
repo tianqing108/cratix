@@ -69,7 +69,9 @@ def main() -> int:
             bench_cmd.append("--record")
         steps.append(_run("性能基准", bench_cmd))
 
-    # 基准放最前面：它对机器负载最敏感，跑在一堆重活后面数字会飘
+    # **基准放最前面**：它对机器负载最敏感。实测同一份代码，跑在一堆重活后面报 GEO 1.30，
+    # 放在最前面报 1.35 —— 差的不是代码而是机器状态（CPU 降频、缓存被挤）。
+    # 所以：基准第一、测试其次、探针与克隆自检最后。
     steps.append(_run("单元测试", [python, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"]))
     # **两个示例都过门** ✅：`hello` 最小 ✅ `stats` 更接近真实 CLI ✅
     # （枚举 ✅ 类 ✅ `try/finally` ✅ `argparse` ✅ `json` ✅ 都覆盖到了 ✅）
