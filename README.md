@@ -117,6 +117,29 @@ cratix info    [--config cratix.toml]                    # 显示生效配置
 
 ---
 
+### CI 集成
+
+两条最常用的门禁：
+
+```yaml
+# 1) 严格 AOT：任何函数回退都让构建失败（放行已知可接受的用白名单）
+- cratix build --config cratix.toml --backend aot --strict-aot
+  --strict-aot-allow 生成器
+
+# 2) 覆盖率门禁：结构化的 explain --json
+- cratix explain --config cratix.toml --json > coverage.json
+```
+
+`explain --json` 的字段：`modules[]`（每模块 aot/fallback）、`fallbacks[]`（模块/函数/原因）、
+`aot`、`fallback`、`ratio`（0~1）、`reasons[]`（原因与计数）。
+
+```powershell
+# PowerShell 例：覆盖率跌破 95% 就失败
+$data = cratix explain --config cratix.toml --json | ConvertFrom-Json
+if ($data.ratio -lt 0.95) { throw "AOT 覆盖率 $($data.ratio) 低于 0.95" }
+```
+
+退出码含义见[上面的表](#命令)（0 成功 / 1 构建失败 / 2 AOT 失败 / 3 用法错误 / 4 产物运行失败）。
 ## 配置（cratix.toml）
 
 ```toml
