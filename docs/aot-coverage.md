@@ -1,7 +1,7 @@
 # AOT 覆盖率报告 ✅（自动生成 ✅）
 
 > 由 `scripts/coverage_report.py` 生成 ✅ —— 扫的是**本机标准库** ✅，不是抽样 ✅。
-> 时间 ✅：2026-11-26 07:24
+> 时间 ✅：2026-11-26 16:31
 > Python ✅：3.14.7（cpython-314）
 
 ## 总览
@@ -12,26 +12,26 @@
 | **编译成功模块** | **633** |
 | 模块级回退 | 9 |
 | **崩溃** | **0** |
-| **函数 AOT** | **14173** |
-| 函数回退 | 419 |
-| AOT 比例 | **0.971** |
+| **函数 AOT** | **13711** |
+| 函数回退 | 471 |
+| AOT 比例 | **0.967** |
 
 ## 函数级回退原因（top 12）
 
 | 次数 | 原因 |
 | --- | --- |
-| 184 | 生成器 |
+| 176 | 生成器 |
 | 132 | async 方法 |
 | 28 | yield |
+| 21 | finally 体里含 try/with |
 | 16 | 类定义带关键字参数 |
 | 13 | 嵌套定义 |
 | 12 | 类属性赋值目标不是简单名字 |
 | 6 | 表达式类型：YieldFrom |
+| 5 | 函数体过大 |
 | 5 | 类方法回退：__iter__ |
 | 5 | async 函数 |
 | 4 | match 模式：MatchMapping |
-| 3 | match 模式：MatchClass |
-| 3 | try 的 handler 过多 |
 
 ## 模块级回退原因（top 12）
 
@@ -54,14 +54,14 @@
 | 15 | asyncio/locks.py |
 | 14 | contextlib.py |
 | 12 | traceback.py |
-| 11 | pdb.py |
 | 10 | glob.py |
 | 10 | asyncio/selector_events.py |
 | 10 | asyncio/proactor_events.py |
+| 9 | pdb.py |
+| 8 | weakref.py |
 | 8 | ipaddress.py |
 | 7 | xml/etree/ElementTree.py |
-| 7 | weakref.py |
-| 7 | calendar.py |
+| 7 | mailbox.py |
 
 ## 真实第三方包：pip ✅
 
@@ -73,20 +73,20 @@
 | 编译成功 | **401** |
 | 模块级回退 | 3 |
 | **崩溃** | **0** |
-| **函数 AOT** | **4642** |
-| 函数回退 | 334 |
-| AOT 比例 | **0.933** |
+| **函数 AOT** | **4196** |
+| 函数回退 | 376 |
+| AOT 比例 | **0.918** |
 
 | 次数 | 回退原因 |
 | --- | --- |
-| 268 | 生成器 |
+| 244 | 生成器 |
+| 36 | 同名函数 |
 | 19 | yield |
-| 16 | 类方法回退：__rich_console__ |
+| 15 | 类方法回退：__rich_console__ |
 | 9 | 类定义带关键字参数 |
-| 7 | 嵌套定义 |
+| 6 | 嵌套定义 |
 | 5 | 表达式类型：YieldFrom |
 | 3 | try 的 handler 过多 |
-| 3 | 模块级：yield |
 
 ## 这些回退意味着什么 ✅
 
