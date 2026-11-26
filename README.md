@@ -42,6 +42,32 @@
 
 ---
 
+## 常见错误与排查
+
+### 构建期
+
+| 现象 | 处理 |
+| --- | --- |
+| `找不到 cl.exe` / `vcvars` 定位失败 | 装 **MSVC Build Tools**（VS 生成工具，含 C++ 工作负载）；`cratix info` 会打印生效配置 |
+| 某个函数没有 AOT（但程序能跑） | `cratix explain --only fallback` 看它为什么回退；回退走**源码 exec**，语义正确、只是没有加速 |
+| 回退原因写「函数体过大」 | 单个函数生成的 C 超过上限（120 KB）会自动回退；**把大函数拆小**即可重新 AOT |
+| 想强制每个函数都 AOT | `cratix build --strict-aot` —— 只要还有回退就构建失败（CI 用） |
+
+### 运行期（打包产物）
+
+| 现象 | 处理 |
+| --- | --- |
+| 双击没反应 | 设 `CRATIX_DEBUG=1` 再跑，看控制台日志；GUI 形态失败会**弹窗 + 写错误日志**（`CRATIX_NO_ERRORBOX=1` 可关弹窗，自动化里用） |
+| `ModuleNotFoundError` | `cratix deps --config cratix.toml` 看依赖闭包；**动态导入**（`importlib`、插件式加载）需要显式声明进包 |
+| 相对路径找不到文件 | 产物**默认保留调用者的工作目录**；需要「锚定到 exe 旁边」时设 `CRATIX_CHDIR_EXE_DIR=1`（exe 目录也能从 `CRATIX_EXE_DIR` 读） |
+| 报错只有一行、没有调用栈 | 入口是 **AOT 编译的 C 代码**，没有 Python 帧；用 `raise X from Y` 或把上下文拼进消息（见 ROADMAP #205） |
+| 想确认产物没在盘上写东西 | `cratix verify --config cratix.toml --zero-disk` |
+| 想确认无控制台启动正常 | `cratix verify --config cratix.toml --no-console` |
+
+**退出码**见上一节；`1` 构建失败 · `2` 用法/配置错误 · `3` 入口导入失败 · `4` 入口执行抛异常。
+
+---
+
 ## 快速开始
 
 ```powershell
