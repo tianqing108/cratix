@@ -253,6 +253,13 @@ class ConfigTest(unittest.TestCase):
             cfg = load_config(path)
             self.assertTrue(any("预留项" in line for line in cfg.warnings), cfg.warnings)
 
+    def test_qt_keep_plugins_is_warned_as_reserved(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\nqt_keep_plugins = ["platforms/qwindows.dll"]\n')
+            cfg = load_config(path)
+            self.assertTrue(any("qt_keep_plugins" in line and "预留项" in line for line in cfg.warnings), cfg.warnings)
+
     def test_empty_targets_is_error(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

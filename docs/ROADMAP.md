@@ -1669,6 +1669,27 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 **关闭宿主用户 site** 的情况下仍从载荷加载 pluggy ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**806.9 s** ✅ / **213 项测试** ✅）。
+## 追加：#236 `explain --json` 能定位**模块级回退**了 ✅（+ `qt_keep_plugins` 标注预留）
+
+**发现** ✅：`cratix explain --json` 里，**模块整体编译失败**（语法错误 / 模块级不支持语句 ✅）
+只在 `reasons[]` 留一条原因 ✅、人读输出里打一行 ✅ —— CI 拿到的是：`ratio=0` + “源码有语法错误” ✅，
+**不知道是哪个模块** ✅。
+
+**修法** ✅：
+
+| 字段 | 变化 |
+| --- | --- |
+| `modules[]` | 每行补 `module_ok` / `module_reason` ✅（模块级回退的行也在里面 ✅，`aot=0` ✅） |
+| `module_fallbacks[]` | 新增 ✅：`{module, reason}` ✅ |
+| `fallbacks[]` | 不变（**函数级**回退 ✅） |
+
+**实测** ✅：临时工程（`pkg/broken.py` 语法错误 ✅）-> `explain --json` 的 `module_fallbacks`
+含 `pkg.broken` + “语法错误” ✅、对应 `modules[]` 行 `module_ok=false` ✅。
+
+**顺手** ✅：`[payload] qt_keep_plugins` 在代码里**从来没接过**（Qt 插件最小集只留了清单 ✅）——
+现在设置会打印“预留项”提示 ✅（与 `[compiler] scope/packages/skip` 同口径 ✅），不再假装生效 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**837.6 s** ✅ / **215 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

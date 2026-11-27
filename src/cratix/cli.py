@@ -180,6 +180,7 @@ def _cmd_explain(args) -> int:
     say = (lambda *a, **k: None) if as_json else print
     rows = []
     fallbacks = []
+    module_fallbacks = []
 
     totals = {"ok": 0, "fallback": 0}
     reasons: dict = {}
@@ -203,9 +204,25 @@ def _cmd_explain(args) -> int:
             say(f"{module_name}  ✗ 模块级回退：{mc.module_reason}")
             totals["fallback"] += 1
             reasons[mc.module_reason] = reasons.get(mc.module_reason, 0) + 1
+            # **模块级回退也要能在 JSON 里定位** ✅：旧口径只把模块名打给人看 ✅
+            # -> CI 只看到 ratio=0 和一条 reason ✅，不知道是哪个模块 ✅。
+            module_fallbacks.append({"module": module_name, "reason": mc.module_reason})
+            rows.append({
+                "module": module_name,
+                "aot": 0,
+                "fallback": 0,
+                "module_ok": False,
+                "module_reason": mc.module_reason,
+            })
             continue
         bad = [plan for plan in mc.plans if not plan.supported]
-        rows.append({"module": module_name, "aot": len(mc.supported_names), "fallback": len(bad)})
+        rows.append({
+            "module": module_name,
+            "aot": len(mc.supported_names),
+            "fallback": len(bad),
+            "module_ok": True,
+            "module_reason": None,
+        })
         if not bad:
             say(f"{module_name}  ✅ {len(mc.supported_names)} 个函数全部 AOT")
             totals["ok"] += len(mc.supported_names)
@@ -240,6 +257,7 @@ def _cmd_explain(args) -> int:
         print(_json.dumps({
             "modules": rows,
             "fallbacks": fallbacks,
+            "module_fallbacks": module_fallbacks,
             "aot": totals["ok"],
             "fallback": totals["fallback"],
             "ratio": (totals["ok"] / total_n) if total_n else 0.0,

@@ -162,6 +162,8 @@ _KNOWN_SECTIONS = {
 # **预留但还没实现** ✅：先响亮地提示 ✅，别让用户以为设了就生效 ✅（PLAN 里有、代码里没接 ✅）。
 _UNIMPLEMENTED_KEYS = {
     "compiler": {"scope", "packages", "skip"},
+    # Qt 插件最小集还没接（upstream_trims 里有清单，payload 目前只收 PySide6 纯 Python 部分）
+    "payload": {"qt_keep_plugins"},
 }
 
 

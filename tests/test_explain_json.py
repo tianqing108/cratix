@@ -40,6 +40,43 @@ class ExplainJsonTest(unittest.TestCase):
         app = next(m for m in data['modules'] if m['module'] == 'stats.app')
         self.assertGreater(app['aot'], 0)
 
+    def test_module_level_fallback_is_located_in_json(self):
+        """模块级回退（例如语法错误）也要在 JSON 里指出**是哪个模块**。"""
+        import tempfile
+        import textwrap
+        with tempfile.TemporaryDirectory(prefix='cratix_explain_') as tmp:
+            proj = Path(tmp) / 'proj'
+            (proj / 'pkg').mkdir(parents=True)
+            (proj / 'pkg' / '__init__.py').write_text('', encoding='utf-8')
+            (proj / 'pkg' / 'app.py').write_text(
+                'import pkg.broken\n\n\ndef main():\n    return 0\n', encoding='utf-8')
+            (proj / 'pkg' / 'broken.py').write_text('def broken(:\n    return 1\n', encoding='utf-8')
+            (proj / 'cratix.toml').write_text(
+                textwrap.dedent('''
+                    [project]
+                    name = "ex"
+                    version = "0.1.0"
+                    entry = "pkg.app:main"
+                    [compiler]
+                    backend = "pyc"
+                    probe = "off"
+                '''), encoding='utf-8')
+            env = dict(os.environ)
+            env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
+            proc = subprocess.run(
+                [sys.executable, '-m', 'cratix', 'explain', '--config', 'cratix.toml', '--json'],
+                cwd=str(proj), env=env, capture_output=True, text=True,
+                encoding='utf-8', errors='replace', timeout=300,
+            )
+        self.assertEqual(proc.returncode, 0, (proc.stderr or '')[-600:])
+        data = json.loads(proc.stdout)
+        self.assertTrue(data['module_fallbacks'], '模块级回退应出现在 module_fallbacks 里')
+        broken = next(item for item in data['module_fallbacks'] if item['module'] == 'pkg.broken')
+        self.assertIn('语法错误', broken['reason'])
+        row = next(m for m in data['modules'] if m['module'] == 'pkg.broken')
+        self.assertFalse(row['module_ok'])
+        self.assertIn('语法错误', row['module_reason'])
+
     def test_human_output_has_no_json(self):
         proc = self._run()
         self.assertEqual(proc.returncode, 0)

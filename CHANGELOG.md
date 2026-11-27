@@ -23,11 +23,15 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：213 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：215 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **动态导入的依赖没法显式声明**：静态扫描看不见 `''.join(['plug','gy'])` 这种 import，
+- **`explain --json` 找不到“哪个模块整体回退”**：模块级回退（例如语法错误）只出现在人读输出和
+  `reasons[]` 里，CI 只能看到 `ratio=0`。现在 `modules[]` 带 `module_ok` / `module_reason`，
+  并新增 `module_fallbacks[]`（模块 / 原因）。
+- `[payload] qt_keep_plugins` 一直是**未接线的预留项**（Qt 插件最小集没实现）：现在设置时会提示“预留项”，
+  不再让人误以为生效。- **动态导入的依赖没法显式声明**：静态扫描看不见 `''.join(['plug','gy'])` 这种 import，
   以前只能“靠宿主机器上装着”，换台机器就 `ModuleNotFoundError`。新增
   `[payload] include_modules = ["pluggy"]`（顶层模块名清单），把这类依赖收进载荷；
   写成包内路径会报错，标准库名会提示无需声明。CLI 也可用 `--include-module pluggy`（可重复）；
