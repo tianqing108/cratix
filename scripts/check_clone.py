@@ -18,6 +18,13 @@ import argparse
 import shutil
 import subprocess
 import sys
+
+# **中文 Windows 控制台是 GBK**：脚本里的 ✅ / ❌ 会 UnicodeEncodeError ✅ -> 统一先切 UTF-8 输出 ✅。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -26,6 +26,8 @@ def _env():
     env = dict(os.environ)
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(ROOT / "src") + ((os.pathsep + existing) if existing else "")
+    # 子进程（探针/克隆自检/基准）会打印 ✅ ❌；中文 Windows 控制台是 GBK -> 统一 UTF-8。
+    env["PYTHONIOENCODING"] = "utf-8"
     return env
 
 

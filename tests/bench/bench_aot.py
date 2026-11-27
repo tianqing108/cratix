@@ -17,6 +17,13 @@ import sys
 import time
 from pathlib import Path
 
+# **中文 Windows 控制台是 GBK**：`[bench] 已记录 ✅` 这类输出会 UnicodeEncodeError ✅。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:

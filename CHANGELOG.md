@@ -23,11 +23,14 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：226 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：229 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **`entry` 属性拼错要等产物启动才报**：`entry = "app.main:mian"` 以前能构建成功，运行期才
+- **中文 Windows 控制台下 `--full` 的探针 / 克隆自检会“假 FAIL”**：这些脚本直接 `print("… ✅")`，
+  子进程 stdout 是 cp936 -> `UnicodeEncodeError` -> 门里看起来是探针/克隆失败（实际是脚本自己崩了）。
+  现在 `check.py` 给所有子进程设 `PYTHONIOENCODING=utf-8`，探针/克隆自检/基准脚本自身也先切 UTF-8 输出；
+  cp936 模拟下 `check_clone.py` 与探针都能正常跑完。- **`entry` 属性拼错要等产物启动才报**：`entry = "app.main:mian"` 以前能构建成功，运行期才
   “入口模块缺少属性”（退出码 3）。现在构建期做一次宽松的**静态检查**（模块里任何位置都没有这个
   绑定就失败）；`exec` / `globals` / 模块 `__getattr__` / `import *` 动态注入会自动跳过。
 - **`CRATIX_CONFIG` 环境变量不生效**：文档写着“优先级最高”，但只有 `defaults` 导入期认它，

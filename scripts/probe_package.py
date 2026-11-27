@@ -14,6 +14,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+# **中文 Windows 控制台是 GBK**：✅ / ❌ 会 UnicodeEncodeError ✅ -> 先切 UTF-8 输出 ✅。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
+
 _PACKAGE_NAME = "pip"
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -1743,6 +1743,31 @@ stdin 全部按 UTF-8 字节验证 ✅（stub 的 `PYTHONUTF8` / `PYTHONIOENCODI
 `tests/test_config_gates.py` 1 条（任意 cwd 下 env 生效 ✅）、`tests/test_entry_attr.py` 4 条 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**785.8 s** ✅ / **226 项测试** ✅）。
+## 追加：#239 完整门检查点 ✅（探针 / 克隆 / 基准）+ GBK 控制台假 FAIL 修复
+
+**为什么这一轮跑完整门** ✅：过去几轮改了裁剪表生效时序、`CRATIX_CONFIG`、入口校验 ✅ ——
+这些都不在快速门里 ✅，需要真实第三方包探针 + 干净克隆 + 基准再确认一次 ✅。
+
+| 检查 | 结果 |
+| --- | --- |
+| 性能基准（5 轮） | **PASS** ✅：GEO 1.32x ✅ / TOTAL 1.33x ✅（29.5 s ✅） |
+| 第三方探针 pip（10 个模块） | **PASS** ✅：差异 0 / 失败 0 ✅ |
+| 第三方探针 _pytest（10 个模块） | **PASS** ✅：差异 0 / 失败 0 ✅ |
+| 第三方探针 openpyxl（8 个模块） | **PASS** ✅：差异 0 / 失败 0 ✅ |
+| 第三方探针 pluggy（8 个模块） | **PASS** ✅：差异 0 / 失败 0 ✅ |
+| 干净克隆自检（克隆 + 严格 AOT 构建 + 测试） | **PASS** ✅（≈ 35 s ✅） |
+
+**过程中抓到一个真 bug** ✅：四个探针第一次并行跑全报 FAIL ✅ —— 同步单跑却 PASS ✅。
+原因是脚本里 `print("… ✅")` 在 **cp936 子进程**里 `UnicodeEncodeError` ✅（脚本自己崩了 ✅）；
+`check.py --full` 用子进程跑它们 ✅，同样会中招 ✅。修法 ✅：`check.py._env()` 设 `PYTHONIOENCODING=utf-8` ✅，
+`probe_package.py` / `check_clone.py` / `bench_aot.py` 自身也先 `reconfigure(encoding="utf-8")` ✅。
+实测 ✅：`PYTHONIOENCODING=cp936` 下 `check_clone.py` PASS ✅、探针 PASS ✅。
+
+**顺手补的覆盖** ✅：`tests/e2e/test_custom_site_packages.py` —— `CRATIX_SITE_PACKAGES` **两个根** ✅
+（`os.pathsep` 分隔 ✅）+ 第三方**包数据文件**（`Path(__file__).with_name("data.txt")` 从载荷读 ✅）；
+`tests/test_scripts_console.py` 2 条守住 GBK 控制台回归 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**812.8 s** ✅ / **229 项测试** ✅）；完整门的三类附加检查见上表 ✅。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
