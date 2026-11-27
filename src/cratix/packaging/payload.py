@@ -427,7 +427,17 @@ def collect_project(closure, root: Path, stage: Path, log=print) -> dict[str, by
         else:
             # **项目 .py 编译失败必须构建失败** ✅：旧行为只 log 跳过 ✅
             # → 产物静默缺模块 ✅ → 启动时 ModuleNotFoundError ✅。
-            failed.append(rel)
+            # **语法错误把行号直接带出来** ✅：以前只报文件名 ✅ -> 还要再跑 explain ✅。
+            detail = ""
+            try:
+                import ast as _ast2
+
+                _ast2.parse(src.read_text(encoding="utf-8", errors="replace"), filename=str(src))
+            except SyntaxError as _syn:
+                detail = f"（第 {_syn.lineno} 行：{_syn.msg}）"
+            except OSError:
+                pass
+            failed.append(rel + detail)
     if failed:
         raise SystemExit(
             "[payload] 项目 .py 编译失败（构建失败）：" + ", ".join(failed[:12])

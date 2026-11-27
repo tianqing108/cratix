@@ -2340,6 +2340,27 @@ app.rc(1) : error RC2175 : resource file ...\bad.ico is not in 3.00 format
 （`…照样提示）。- **构建摘要…` ✅）。已按 `- **` 断行修正 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1268.4 s** ✅ / **272 项测试** ✅）。
+## 追加：#267 项目语法错误：构建失败信息直接带行号 ✅
+
+**问题** ✅：项目里某个模块有语法错误时 ✅，构建只报：
+
+```
+[payload] 项目 .py 编译失败（构建失败）：app/bad.py
+  下一步：cratix explain —— 会给出每个文件的具体原因（语法错误会带行号）
+```
+
+用户还得再跑一次 explain ✅ 才知道第几行/什么错 ✅（明明构建期就已经能拿到 ✅）。
+
+**修法** ✅：`collect_project` 在 `compile_pyc` 失败后用 `ast.parse` 复解析一次 ✅，
+把 `SyntaxError.lineno/msg` 拼进失败清单 ✅：
+
+```
+[payload] 项目 .py 编译失败（构建失败）：app/bad.py（第 1 行：invalid syntax）
+```
+
+**实测** ✅：`tests/e2e/test_build_syntax_error.py` —— 退出码 1 ✅、信息含行号 ✅、hint 仍在 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1280.2 s** ✅ / **273 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

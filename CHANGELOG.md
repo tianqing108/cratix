@@ -23,10 +23,12 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：272 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：273 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 改进
 
+- **项目模块语法错误的行号直接进构建失败信息**：以前只报 `项目 .py 编译失败：app/bad.py`，
+  还要再跑 `cratix explain` 才知道第几行。现在解析失败会带 `（第 1 行：invalid syntax）`。
 - **`.ico` 内容非法要等到 rc.exe 才炸**：把 PNG/文本改名成 `.ico` 时，以前一路进到资源编译，
   报 `RC2175 ... is not in 3.00 format`（看不懂，还在构建后半段）。现在配置校验阶段就看 ICO 头
   （`00 00 01 00 <数量>` + 目录项长度），给出中文错误并退出 3。
