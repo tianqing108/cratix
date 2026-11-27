@@ -23,11 +23,13 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：248 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：250 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **`cratix info` 看不到“第三方包从哪里找”**：漏包时最常问的就是这个。现在 info 会列出实际使用的
+- **`include_files` 模式拼错会静默漏包**：显式声明却匹配不到文件时以前什么都不说 -> 运行期
+  `FileNotFoundError`。现在构建会警告“这些 include_files 模式没有匹配到文件”，`report.json` 新增
+  `empty_include_patterns`（只警告不拦构建，与 `missing_tops` 同口径）。- **`cratix info` 看不到“第三方包从哪里找”**：漏包时最常问的就是这个。现在 info 会列出实际使用的
   **site 根**（用户 site / 系统 site / `CRATIX_SITE_PACKAGES`），顺序与收集一致。- **项目里的数据文件不会进载荷**：应用用 `Path(__file__).with_name("data.txt")` 读模板/词表时，
   产物启动就 `FileNotFoundError`（项目只收 `.py` 模块）。新增
   `[payload] include_files = ["app/*.json"]`（相对项目根的 glob），文件按相对路径进载荷，

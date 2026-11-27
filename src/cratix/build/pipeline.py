@@ -427,9 +427,11 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     entries.update(stdlib_entries)
     entries.update(project_entries)
     # **项目数据文件** ✅：`[payload] include_files` 的 glob（相对项目根 ✅）。
-    project_data_files = payload.collect_project_data(
-        cfg.project_root, getattr(cfg, "include_files", None) or (), entries
+    project_data = payload.collect_project_data(
+        cfg.project_root, getattr(cfg, "include_files", None) or (), entries, log
     )
+    project_data_files = list(project_data["added"])
+    empty_include_patterns = list(project_data["unmatched"])
     entries.update(third["entries"])
     extensions.extend(third["extensions"])
     third_tops = sorted(third["tops"])
@@ -730,6 +732,7 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
         "third_party_tops": third_tops,
         "missing_tops": missing_tops,
         "project_data_files": project_data_files,
+        "empty_include_patterns": empty_include_patterns,
         "native_deps_missing": [],
         "bootstrap_backend": bootstrap_backend,
     }

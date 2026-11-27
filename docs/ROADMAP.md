@@ -1963,6 +1963,24 @@ site 根：
 手动带 `CRATIX_SITE_PACKAGES` 跑 ✅ -> 只列出真实存在的那一个根 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**975.6 s** ✅ / **248 项测试** ✅）。
+## 追加：#249 `include_files` 模式拼错不再静默 ✅（警告 + `empty_include_patterns`）
+
+**问题** ✅：`include_files = ["app/*.json"]` 拼错（或少写一层目录 ✅）时 ——
+构建**成功** ✅、`project_data_files` 是空 ✅、运行时才 `FileNotFoundError` ✅（又是“fail late” ✅）。
+
+**改法** ✅：`collect_project_data` 记录**没匹配到文件的模式** ✅：
+
+| 位置 | 行为 |
+| --- | --- |
+| 构建输出 | 警告：`这些 include_files 模式没有匹配到文件：nope/*.json` + 口径提示 ✅ |
+| `report.json` | 新增 `empty_include_patterns` ✅（CI 可断言 ✅） |
+| 不拦构建 | 与 `missing_tops` 同口径（只警告 ✅） |
+
+**实测** ✅：`include_files = ["app/*.txt", "nope/*.json"]` -> 数据文件收 1 个 ✅、警告列出 `nope/*.json` ✅、
+`empty_include_patterns == ["nope/*.json"]` ✅、产物仍能读 `app/data.txt` ✅。
+`tests/test_project_data.py` 2 条单元（匹配 + 未匹配 ✅ / 空列表 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**969.9 s** ✅ / **250 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

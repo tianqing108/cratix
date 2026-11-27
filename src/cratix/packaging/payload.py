@@ -307,18 +307,26 @@ def collect_stdlib_extensions(python_prefix: Path, log=print) -> dict:
     return {"entries": entries, "extensions": extensions}
 
 
-def collect_project_data(root: Path, patterns, entries: dict[str, bytes], log=print) -> list[str]:
+def collect_project_data(root: Path, patterns, entries: dict[str, bytes], log=print) -> dict:
     """把**项目数据文件**写进载荷（`[payload] include_files` 的 glob ✅）。
 
     条目名 = 相对项目根的路径 ✅（`app/data.txt` ✅）—— 产物里 `Path(__file__).with_name(...)`
     解析到 `<exe>/app/data.txt` ✅，由 stub 的 VFS 读回载荷 ✅。
     非 .pyd/.dll 条目走 DEFLATE ✅（zipfile 也能直接读 ✅）。
+
+    **没匹配到文件的模式要警告** ✅：显式声明却拼错时静默跳过 ✅ -> 运行期 FileNotFoundError ✅
+    （与 missing_tops 同口径：只警告不拦构建 ✅，report 里也留一份 ✅）。
     """
     added: list[str] = []
+    unmatched: list[str] = []
     for pattern in patterns or ():
         try:
             matches = sorted(p for p in root.glob(str(pattern)) if p.is_file())
-        except (OSError, ValueError):
+        except (OSError, ValueError, NotImplementedError):
+            unmatched.append(str(pattern))
+            continue
+        if not matches:
+            unmatched.append(str(pattern))
             continue
         for src in matches:
             try:
@@ -334,7 +342,10 @@ def collect_project_data(root: Path, patterns, entries: dict[str, bytes], log=pr
             added.append(rel)
     if added:
         log(f"[payload] 项目数据文件：{len(added)}")
-    return added
+    if unmatched:
+        log("[cratix] 警告：这些 include_files 模式没有匹配到文件：" + ", ".join(unmatched))
+        log("  模式是相对项目根的 glob；检查路径拼写（构建继续，运行到才会 FileNotFoundError）")
+    return {"added": added, "unmatched": unmatched}
 
 
 def collect_project(closure, root: Path, stage: Path, log=print) -> dict[str, bytes]:
