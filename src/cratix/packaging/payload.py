@@ -1162,6 +1162,9 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
 
     # **显式声明的顶层包也要收** ✅（`[payload] include_modules` ✅ —— 动态导入/插件式依赖 ✅）。
     _requested_tops = set(closure.top_level) | {str(name) for name in (extra_tops or ())}
+    # **静态 import 了但站点里找不到** ✅：可选依赖（try/except）很常见 ✅ -> 只警告不拦 ✅
+    # （以前只有一行 log ✅，report 里看不到 ✅ -> CI 只能等运行时 ModuleNotFoundError ✅）。
+    _missing_tops: set[str] = set()
     for top in sorted(_requested_tops):
         if top in _sys.stdlib_module_names:
             continue
@@ -1187,6 +1190,7 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
             # foo.cp314-win_amd64.pyd（二进制 wheel 的默认形态）直接「找不到」。
             if not _collect_top_level_pyd(top, _roots, entries, extensions):
                 log(f"[payload] 第三方包在 site-packages 里找不到：{top}（已查 {len(_roots)} 个 site 根）")
+                _missing_tops.add(top)
                 continue
         # 伴生目录：<top>.libs（原生扩展按相对路径加载的 DLL ✅）
         _collect_companion_libs(top, _roots, entries)
@@ -1290,6 +1294,12 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
         if shib_dir is not None:
             _collect_shiboken6(_shib_owner, stage, entries, extensions)
             tops.append("shiboken6")
+    # **项目自己的顶层包不算缺失** ✅：`import mypkg.sub` 里 sub 不存在时 ✅，
+    # `closure.top_level` 会带出 `mypkg` ✅ -> 不能误报“第三方包找不到” ✅。
+    _project_tops = {name.split(".", 1)[0] for name in closure.modules}
+    _missing = sorted(name for name in _missing_tops if name not in _project_tops)
+    if _missing:
+        log("[payload] 静态 import 但站点里找不到的第三方模块：" + ", ".join(_missing))
     log(f"[payload] 第三方包 {len(tops)} 个 / 条目 {len(entries)}")
     # **陈旧 .pyc 缓存清理** ✅：当前条目已读入内存 ✅ → 删掉 30 天未用的旧文件不影响本轮 ✅。
     _prune_old_files(stage / "pyc3rd", 30)
@@ -1303,7 +1313,7 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
         )
     except OSError:
         pass
-    return {"entries": entries, "extensions": extensions, "tops": tops}
+    return {"entries": entries, "extensions": extensions, "tops": tops, "missing_tops": _missing}
 
 
 # 压缩策略 ✅：

@@ -429,7 +429,14 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     entries.update(third["entries"])
     extensions.extend(third["extensions"])
     third_tops = sorted(third["tops"])
+    missing_tops = list(third.get("missing_tops") or [])
     timer.mark("标准库 + 项目 + 第三方")
+    # **可选依赖/漏装** ✅：只警告不拦构建 ✅（try/except ImportError 是合法写法 ✅）；
+    # report.json 里也留一份 ✅ -> CI 不用等运行时才发现 ✅。
+    if missing_tops:
+        log("[cratix] 警告：这些静态 import 的第三方模块没找到（构建继续；运行到才会报错）："
+            + ", ".join(missing_tops))
+        log("  常见原因：可选依赖（try/except ImportError）、名字写错、或需要先 pip install / 设 CRATIX_SITE_PACKAGES")
     # **裁剪提示**：项目源码 import 了被裁掉的模块时给一行警告（不拦构建）
     # 实测：exclude_stdlib=["json"] 而代码 import json -> 构建成功、运行时 ModuleNotFoundError。
     # 只看**项目自己**的 import（stdlib 闭包不在这里暴露）；裁剪表常用于可选依赖，所以只警告。
@@ -717,6 +724,7 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
         "total_seconds": timer.total,
         "entry_count": meta.get("entry_count", 0),
         "third_party_tops": third_tops,
+        "missing_tops": missing_tops,
         "native_deps_missing": [],
         "bootstrap_backend": bootstrap_backend,
     }

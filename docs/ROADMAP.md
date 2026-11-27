@@ -1768,6 +1768,25 @@ stdin 全部按 UTF-8 字节验证 ✅（stub 的 `PYTHONUTF8` / `PYTHONIOENCODI
 `tests/test_scripts_console.py` 2 条守住 GBK 控制台回归 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**812.8 s** ✅ / **229 项测试** ✅）；完整门的三类附加检查见上表 ✅。
+## 追加：#240 漏装的第三方依赖：构建期**可见**、`report.json` 可查 ✅
+
+**发现** ✅：项目 `import totally_missing_mod`（`try/except ImportError` 包着 ✅）-> 构建**成功** ✅、
+只有一行 `[payload] 第三方包在 site-packages 里找不到：…` ✅、`report.json` 里什么都没有 ✅；
+CI 只有等运行时 `ModuleNotFoundError` 才知道漏了东西 ✅。
+
+**改法** ✅：
+
+| 位置 | 行为 |
+| --- | --- |
+| 构建输出 | 末尾一行**警告**（列出模块名 + 常见原因：可选依赖 / 拼错 / 需要 pip install 或 `CRATIX_SITE_PACKAGES`）✅ |
+| `report.json` | 新增 `missing_tops` ✅（CI 可断言 ✅） |
+| 不拦构建 | 可选依赖是合法写法 ✅（`try: import ujson except ImportError` ✅） |
+| 不误报 | 项目自己的顶层包（`import mypkg.sub` 里 `sub` 不存在 ✅ -> `top_level` 带出 `mypkg` ✅）会被排除 ✅ |
+
+**实测** ✅：`tests/e2e/test_missing_tops.py` —— 可选缺失模块 ✅ + 项目包未解析子模块 ✅：
+构建退出码 0 ✅、输出含警告 ✅、`missing_tops == ["totally_missing_mod"]` ✅、产物运行 `ok: True True` ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**836.1 s** ✅ / **230 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
