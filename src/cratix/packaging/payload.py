@@ -307,6 +307,36 @@ def collect_stdlib_extensions(python_prefix: Path, log=print) -> dict:
     return {"entries": entries, "extensions": extensions}
 
 
+def collect_project_data(root: Path, patterns, entries: dict[str, bytes], log=print) -> list[str]:
+    """把**项目数据文件**写进载荷（`[payload] include_files` 的 glob ✅）。
+
+    条目名 = 相对项目根的路径 ✅（`app/data.txt` ✅）—— 产物里 `Path(__file__).with_name(...)`
+    解析到 `<exe>/app/data.txt` ✅，由 stub 的 VFS 读回载荷 ✅。
+    非 .pyd/.dll 条目走 DEFLATE ✅（zipfile 也能直接读 ✅）。
+    """
+    added: list[str] = []
+    for pattern in patterns or ():
+        try:
+            matches = sorted(p for p in root.glob(str(pattern)) if p.is_file())
+        except (OSError, ValueError):
+            continue
+        for src in matches:
+            try:
+                rel = src.relative_to(root).as_posix()
+            except ValueError:
+                continue
+            if rel in entries:
+                continue
+            try:
+                entries[rel] = src.read_bytes()
+            except OSError as exc:
+                raise SystemExit("[payload] 项目数据文件读失败：" + rel + "（" + str(exc) + "）")
+            added.append(rel)
+    if added:
+        log(f"[payload] 项目数据文件：{len(added)}")
+    return added
+
+
 def collect_project(closure, root: Path, stage: Path, log=print) -> dict[str, bytes]:
     """项目模块编译为 .pyc（条目与源码同构）。"""
     _require_plain_dir(stage / "pyc", "stage/pyc")

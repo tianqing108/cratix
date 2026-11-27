@@ -23,11 +23,14 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：240 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：244 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **`cratix verify --exe <onedir 目录>` 报“产物不存在”**：目录明明在，只是里面才是 exe。现在给目录时
+- **项目里的数据文件不会进载荷**：应用用 `Path(__file__).with_name("data.txt")` 读模板/词表时，
+  产物启动就 `FileNotFoundError`（项目只收 `.py` 模块）。新增
+  `[payload] include_files = ["app/*.json"]`（相对项目根的 glob），文件按相对路径进载荷，
+  运行期由 VFS 读；`report.json` 的 `project_data_files` 可核对。- **`cratix verify --exe <onedir 目录>` 报“产物不存在”**：目录明明在，只是里面才是 exe。现在给目录时
   自动选里面唯一的 `.exe`（多个时列出候选让你指定）；`--exe <exe>` 行为不变。- **`importlib.resources` 读不了打进包的**数据文件**：包数据条目用 ZSTD 存，产物里 zipfile 解压 ZSTD
   依赖 `compression.zstd`（在 zipfile 导入那一刻尝试导入，引导模块早期导入时扩展还没装好）->
   `RuntimeError: Compression requires the (missing) compression.zstd module`。

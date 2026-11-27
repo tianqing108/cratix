@@ -46,6 +46,8 @@ class Config:
     policy: dict = field(default_factory=dict)
     # **动态导入/插件式依赖的显式清单**（顶层模块名）—— 静态扫描看不见的第三方依赖
     include_modules: list = field(default_factory=list)
+    # **项目数据文件**（相对项目根的 glob）—— 应用用 Path(__file__) 读的模板/词表等
+    include_files: list = field(default_factory=list)
     # 配置里的“非致命但容易踩”的信息（未知项 / 预留项），由 CLI 打印
     warnings: list = field(default_factory=list)
 
@@ -157,7 +159,7 @@ _KNOWN_SECTIONS = {
     "payload": {
         "exclude_modules", "exclude_stdlib", "exclude_stdlib_extensions",
         "exclude_packages", "qt_keep_plugins", "native_in_package", "project_tops",
-        "include_modules",
+        "include_modules", "include_files",
     },
 }
 # **预留但还没实现** ✅：先响亮地提示 ✅，别让用户以为设了就生效 ✅（PLAN 里有、代码里没接 ✅）。
@@ -322,6 +324,19 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         "[payload] include_modules",
     )
 
+    # **项目数据文件** ✅（相对项目根的 glob ✅）：应用用 `Path(__file__)` 读模板/词表等 ✅。
+    _include_files = _expect_str_list(
+        payload.get("include_files"), "[payload] include_files", '["app/*.json"]'
+    )
+    for _pattern in _include_files:
+        _pat = Path(_pattern)
+        if not _pattern.strip():
+            raise ConfigError("[payload] include_files 不能有空字符串")
+        if _pat.is_absolute():
+            raise ConfigError("[payload] include_files 必须是项目根下的相对路径/通配符：" + repr(_pattern))
+        if ".." in _pat.parts:
+            raise ConfigError("[payload] include_files 不能包含 ..（会跑出项目目录）：" + repr(_pattern))
+
     cfg = Config(
         path=path,
         project_root=project_root,
@@ -340,6 +355,7 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         skip=_expect_str_list(compiler.get("skip"), "[compiler] skip", '["模块名"]'),
         policy=payload,
         include_modules=_include_modules,
+        include_files=_include_files,
         warnings=_warnings,
     )
 

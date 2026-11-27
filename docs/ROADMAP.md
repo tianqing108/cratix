@@ -1881,6 +1881,26 @@ AOT+第三方+`importlib.metadata` 仍正常 ✅；两次构建 sha256 一致 �
 `tests/test_verify_pick.py` 新增 3 条（单 exe / 无 exe / 多 exe ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**941.8 s** ✅ / **240 项测试** ✅）。
+## 追加：#245 项目自己的**数据文件**也能进载荷了 ✅（`include_files`）
+
+**发现** ✅：应用里 `Path(__file__).with_name("data.txt")` 读模板/词表（很常见 ✅）——
+构建成功 ✅，产物启动 `FileNotFoundError` ✅：项目只收 `.py` 模块 ✅，数据文件**根本没进载荷** ✅。
+
+**新增** ✅：`[payload] include_files = ["app/*.txt", "app/*.json"]`（相对项目根的 glob ✅）：
+
+| 行为 | 说明 |
+| --- | --- |
+| 收什么 | 匹配到的文件按**相对路径**进载荷（`app/data.txt` ✅） |
+| 怎么读 | 产物里 `Path(__file__).with_name(...)` -> `<exe>/app/data.txt` -> stub VFS 读回载荷 ✅ |
+| 校验 | 绝对路径 / 含 `..` / 空字符串 -> 配置错误 ✅（不会跑出项目目录 ✅） |
+| 可见性 | `report.json` 新增 `project_data_files` ✅ |
+| 压缩 | 非原生条目走 DEFLATE ✅（zipfile 也可直接读 ✅） |
+
+**实测** ✅：`app/data.txt` + `app/template.json` 都进了载荷、产物读出 `data=project-data` /
+`tpl=tpl-ok` ✅；未匹配的 `app/ignored.bin` 不会进包 ✅。
+`tests/e2e/test_project_data.py` + `tests/test_config.py` 3 条校验守住 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**959.9 s** ✅ / **244 项测试** ✅）；两次构建 sha256 一致 ✅。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

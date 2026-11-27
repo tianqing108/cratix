@@ -342,6 +342,28 @@ class ConfigTest(unittest.TestCase):
                 load_config(path, {"include_modules": ["pkg.sub"]})
             self.assertIn("--include-module", str(ctx.exception))
 
+    def test_include_files_accepted(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\ninclude_files = ["app/*.txt"]\n')
+            self.assertEqual(load_config(path).include_files, ["app/*.txt"])
+
+    def test_include_files_absolute_is_error(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\ninclude_files = ["C:/x/*.txt"]\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("相对路径", str(ctx.exception))
+
+    def test_include_files_parent_dir_is_error(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\ninclude_files = ["../x/*.txt"]\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("不能包含 ..", str(ctx.exception))
+
     def test_include_modules_stdlib_is_warned(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

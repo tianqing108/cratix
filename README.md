@@ -41,8 +41,8 @@
 - **语言子集**：类（含属性槽位 / 原生方法描述符 / 元类 / 枚举 / `Generic[T]`）、闭包与 `nonlocal`、`try/except/else/finally`、`with`、推导式与生成器表达式、`match`（常用形态）、装饰器跳板、模块级注解。
 - **性能**：全部用例几何平均 **1.31–1.38×**（**基准必须在干净状态下跑** —— 排在一长串重活后面量到的是负载：门里实测末尾 1.30× vs 最前 1.35–1.38×，所以质量门把基准放在**第一步**）（`loop_num` 3.7–4.4× / `add` 1.58–1.64× / `control` 1.55× / `loop_str` 1.55–1.6×）；
   数字是 `--repeat 5` 的多次实测**区间**（同一份代码在不同机器负载下会差 10%+，所以不写单点值）；方法调用 **1.08–1.10×**（直调 + 元组，见 ROADMAP #191~#193 的取舍记录）。
-- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **240 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
-  零落盘冒烟 + **产物真实入口运行**（本轮实测 **941.8 s / PASS**，其中 **240 项测试 930.2 s** ——
+- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **244 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
+  零落盘冒烟 + **产物真实入口运行**（本轮实测 **959.9 s / PASS**，其中 **244 项测试 948.7 s** ——
   端到端测试会**真打包真运行**，所以它占大头）；
   加 **`--full`** 额外跑**四个**第三方包探针（pip / pytest / openpyxl / pluggy）+ **克隆自检** + 性能基准（约 +5 分钟，适合夜间/发版前，一条命令覆盖全部）。
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
@@ -194,6 +194,7 @@ qt_keep_plugins = []     # 预留项（Qt 插件最小集还没接；设置了�
 native_in_package = []   # 覆盖默认的（python3xx.dll / python3.dll / zlib1.dll）
 project_tops = []        # 项目自有顶层包（不按“第三方”再收一遍）
 include_modules = []     # 动态导入/插件式依赖的显式清单（顶层模块名，例如 ["pluggy"]；CLI 用 --include-module）
+include_files = []       # 项目数据文件（相对项目根的 glob，例如 ["app/*.json"]）
 ```
 
 未知配置项会**报错并给出建议**（拼错 `target` 会提示 `targets`）；纯附加信息
@@ -201,6 +202,8 @@ include_modules = []     # 动态导入/插件式依赖的显式清单（顶层�
 （pyc 后端一个函数都不 AOT，这个门禁等于没做检查）。
 
 配置文件也可以用 `CRATIX_CONFIG` 环境变量指定（`--config` 显式路径最高；都没给才从当前目录向上找）。
+
+项目自己的数据文件（模板/词表等）用 `[payload] include_files = ["app/*.json"]` 显式收进载荷（相对项目根的 glob；应用里 `Path(__file__).with_name(...)` 能读到）。
 
 第三方依赖的 `*.dist-info/METADATA` 与 `entry_points.txt` 会收进载荷（产物里
 `importlib.metadata.version("pluggy")` / `entry_points(group=...)` 可用 —— 很多包在 import 期靠它算版本，插件式应用靠它发现插件）。

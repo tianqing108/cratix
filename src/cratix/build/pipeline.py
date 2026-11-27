@@ -426,6 +426,10 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
         third = f_third.result()
     entries.update(stdlib_entries)
     entries.update(project_entries)
+    # **项目数据文件** ✅：`[payload] include_files` 的 glob（相对项目根 ✅）。
+    project_data_files = payload.collect_project_data(
+        cfg.project_root, getattr(cfg, "include_files", None) or (), entries
+    )
     entries.update(third["entries"])
     extensions.extend(third["extensions"])
     third_tops = sorted(third["tops"])
@@ -725,6 +729,7 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
         "entry_count": meta.get("entry_count", 0),
         "third_party_tops": third_tops,
         "missing_tops": missing_tops,
+        "project_data_files": project_data_files,
         "native_deps_missing": [],
         "bootstrap_backend": bootstrap_backend,
     }
