@@ -23,11 +23,13 @@
 - **自检体系**：`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：257 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：258 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **GUI 产物的错误日志在只读目录静默失败**：`stub_error.log` 只写 exe 同目录，装进 Program Files
+- **入口崩溃时，之前 `print` 的缓冲内容全丢**：入口抛异常时 stub 直接 `return 4`、跳过
+  `Py_FinalizeEx` -> stdout 缓冲区没冲 -> 崩溃日志里看不到“崩之前发生了什么”。现在 Python 失败
+  路径（入口异常 / async 入口误用）先摘下异常、flush stdout/stderr、再挂回去，然后才打印失败信息。- **GUI 产物的错误日志在只读目录静默失败**：`stub_error.log` 只写 exe 同目录，装进 Program Files
   这类位置时写不进去，弹窗却仍说“详细日志已写入同目录”。现在优先 exe 目录、失败时回退到
   `%TEMP%\cratix_<exe>_stub_error.log`，弹窗显示**实际路径**；都写不了时如实提示。- **`async def main` 直接当入口会静默成功**：入口返回协程对象，以前被当成“非 int 返回值”忽略 ->
   进程退出 0（只在 stderr 留 `coroutine was never awaited` 警告）—— CI 假绿。现在明确报错

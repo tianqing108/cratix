@@ -920,6 +920,25 @@ static void cratix_read_log_tail(char *out, size_t cap) {
     fclose(f);
 }
 
+/* **崩溃前把 stdout/stderr 冲掉** ✅：入口抛异常时旧口径直接 return 4 ✅、跳过 Py_FinalizeEx ✅
+ * -> 用户 print 的缓冲内容**全丢** ✅（实测：崩溃日志里看不到前面的上下文 ✅）。
+ * 解释器还活着 ✅ -> 先把手头异常摘下 ✅、跑一段 flush ✅、再挂回去 ✅（不吞异常 ✅）。
+ * 只在 Python 失败路径调 ✅ —— 原生崩溃（UEF）里碰解释器会二次崩 ✅。 */
+static void cratix_flush_std_streams(void) {
+    PyObject *t = NULL, *v = NULL, *tb = NULL;
+    if (!p_PyRun_SimpleString) return;
+    if (p_PyErr_Fetch) p_PyErr_Fetch(&t, &v, &tb);
+    p_PyRun_SimpleString(
+        "import sys\n"
+        "for _s in (sys.stdout, sys.stderr):\n"
+        "    try:\n"
+        "        _s.flush()\n"
+        "    except Exception:\n"
+        "        pass\n");
+    if (p_PyErr_Occurred && p_PyErr_Occurred() && p_PyErr_Clear) p_PyErr_Clear();
+    if (p_PyErr_Restore && (t || v || tb)) p_PyErr_Restore(t, v, tb);
+}
+
 /* Python 异常版 ✅：PyErr_Print 先清异常 ✅（3.12+ 会把异常存进 sys.last_exc ✅）
  * → 再用 PyRun_SimpleString 把 sys.last_exc 格式化追加进 stub_error.log ✅
  * （纯 Python 侧取文本 ✅ —— 不需要额外的解释器导出 ✅）→ 弹窗显示日志尾部 ✅。
@@ -927,6 +946,7 @@ static void cratix_read_log_tail(char *out, size_t cap) {
 static void cratix_py_fail_dialog(const char *context) {
     char snip[1500];
     char text[4600];
+    cratix_flush_std_streams(); /* 先把用户缓冲的 stdout/stderr 冲掉 ✅ */
     cy_warn("[cratix] 启动失败：%s\n", context);
     cratix_error_log_write(context);
     if (p_PyErr_Print) p_PyErr_Print(); /* 清异常 + 打到 stdout（CRATIX_LOG 文件/控制台 ✅） */
@@ -2898,6 +2918,7 @@ int main(void) {
             if (p_PyCoro_Type && result && ((CpyObjectHead *)result)->ob_type == p_PyCoro_Type) {
                 cy_warn("[cratix] 入口返回了协程（async def 不能直接作为入口）：%s:%s\n", mod_name, attr);
                 cy_warn("  改成 def main(): return asyncio.run(_main())，或把入口换成同步函数\n");
+                cratix_flush_std_streams();
                 if (p_Py_DecRef) p_Py_DecRef(result);
                 return 3;
             }

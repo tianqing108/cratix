@@ -2106,6 +2106,27 @@ if len(argv) > 1 and "--multiprocessing-fork" in argv:
 **`9dd7f841…`** ✅（连续两次一致 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1087.0 s** ✅ / **257 项测试** ✅）。
+## 追加：#256 崩溃前先 flush stdout/stderr ✅（上下文不再丢）
+
+**怎么发现的** ✅：测“打印一行不 flush 然后抛异常” ✅ —— 崩溃日志里**只剩 traceback** ✅，
+`before-crash` / `partial-line` 全没了 ✅（入口异常时 stub 直接 `return 4` ✅、跳过 `Py_FinalizeEx` ✅）。
+
+**修法** ✅：`cratix_flush_std_streams()` —— 只在 **Python 失败路径**调 ✅（原生崩溃 UEF 里碰解释器会二次崩 ✅）：
+
+```c
+PyErr_Fetch(&t,&v,&tb);            // 先把手头异常摘下（不吞）
+PyRun_SimpleString("import sys; ... flush() ...");
+PyErr_Clear();  PyErr_Restore(t,v,tb);
+```
+
+覆盖：入口抛异常 ✅、`async def` 入口误用（返回 3 那条）✅。
+
+**实测** ✅：`boom_unflushed` -> stdout 先出现 `before-crash` + `partial-line` ✅，随后才是失败上下文 ✅，
+stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_output.py` 守住 ✅。
+
+**基线** ✅：stub 改了 ✅ -> 新基线 **`1494cfac…`** ✅（连续两次一致 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1124.3 s** ✅ / **258 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
