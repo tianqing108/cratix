@@ -2237,6 +2237,34 @@ stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_outp
 | `CRATIX_ENTRY=app.main:use_tests` | 退出码 4 + `No module named 'demopkg.tests'` ✅ |
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1233.6 s** ✅ / **266 项测试** ✅）。
+## 追加：#263 项目顶层包优先于站点同名包 ✅（`project_tops` 自动登记 + 按需补收）
+
+**发现** ✅：找真实集成形态时构造了这样一个工程：
+
+```
+site/depmod/__init__.py   -> import mytop; VALUE = 'dep-' + mytop.VALUE
+site/mytop/__init__.py    -> VALUE = 'site'
+proj/mytop/__init__.py    -> VALUE = 'project'
+proj/app/main.py          -> import depmod; print(depmod.VALUE)
+```
+
+产物打印 **`dep-site`** ✅ —— 站点版本把项目条目**覆盖**掉了 ✅（期望 `dep-project` ✅，等同 sys.path 顺序 ✅）。
+
+**根因两层** ✅：
+1. `project_tops` 只认配置 ✅ —— 项目根下的包没自动登记 ✅ -> 收集器把站点 `mytop` 当第三方收 ✅；
+2. 即使登记了 ✅，项目 `mytop` 没被项目代码 import ✅ -> 不在依赖闭包里 ✅ -> 载荷里没有 ✅（补收前先裁掉站点版本会变成运行期 ModuleNotFoundError ✅）。
+
+**修法** ✅：
+
+| 改动 | 作用 |
+| --- | --- |
+| 构建期扫描项目根（有 `__init__.py` 的目录 + 顶层 `.py`）自动并入 `PROJECT_TOPS` | 站点同名包不再被当第三方收 |
+| `payload.collect_project_top()` | 第三方 `import` 命中项目顶层包时**按需补收**项目版本（`.pyc` 回退，语义等同源码） |
+
+**实测** ✅：产物打印 **`dep-project`** ✅；载荷只有 `mytop/__init__.pyc`（项目版 ✅）+ `depmod/__init__.pyc` ✅。
+`tests/e2e/test_project_tops.py` 守住 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1246.3 s** ✅ / **267 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

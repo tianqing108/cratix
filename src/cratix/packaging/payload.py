@@ -357,6 +357,44 @@ def collect_project_data(root: Path, patterns, entries: dict[str, bytes], log=pr
     return {"added": added, "unmatched": unmatched}
 
 
+def collect_project_top(top: str, root: Path, stage: Path, entries: dict[str, bytes], log=print) -> int:
+    """把**项目自己的顶层包/模块**按 .pyc 收进载荷（`project_tops` 命中时用）。
+
+    场景：第三方包 `import mytop`，而站点里也有同名包 —— `project_tops` 会让收集器跳过站点版本，
+    但项目版本只有被项目代码 import 时才在闭包里。这里按需补收（.pyc 回退，语义等同源码）。
+    返回补收条目数；`top` 不在项目根下时返回 0（调用方决定要不要警告）。
+    """
+    pkg = root / top
+    if (pkg / "__init__.py").is_file():
+        files = sorted(pkg.rglob("*.py"))
+    elif (root / (top + ".py")).is_file():
+        files = [root / (top + ".py")]
+    else:
+        return 0
+    added = 0
+    for src in files:
+        rel = src.relative_to(root).as_posix()
+        name = rel[:-3] + ".pyc"
+        if name in entries:
+            continue
+        dest = stage / "pyc" / name
+        if not compile_pyc(src, dest, dfile=f"<cratix>/{rel}"):
+            raise SystemExit("[payload] 项目 .py 编译失败（构建失败）：" + rel + "（project_tops 补收时）")
+        try:
+            import importlib.util as _ilu
+
+            blob = dest.read_bytes()
+            if not _pyc_valid(blob):
+                raise ValueError("bad pyc")
+        except (OSError, ValueError):
+            raise SystemExit("[payload] 项目 .pyc 校验失败（构建失败）：" + name)
+        entries[name] = blob
+        added += 1
+    if added:
+        log(f"[payload] project_tops 补收 {top}：{added}")
+    return added
+
+
 def collect_project(closure, root: Path, stage: Path, log=print) -> dict[str, bytes]:
     """项目模块编译为 .pyc（条目与源码同构）。"""
     _require_plain_dir(stage / "pyc", "stage/pyc")
@@ -1211,7 +1249,7 @@ def _collect_dist_metadata(tops, roots, entries, log=print) -> int:
     return added
 
 
-def collect_third_party(closure, site_packages, stage: Path, log=print, extra_tops=()) -> dict:
+def collect_third_party(closure, site_packages, stage: Path, log=print, extra_tops=(), project_root=None) -> dict:
     """第三方依赖进包（§2.2「纯 Python 包 zipimport 直读 ✅」/ §5.2 ext3rd ✅）。
 
     范围 = 闭包里 import 到的第三方顶层包 ✅（closure.top_level ✅），
@@ -1320,7 +1358,13 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
     for top in sorted(_requested_tops):
         if top in _sys.stdlib_module_names:
             continue
-        if top in defaults.PROJECT_TOPS or defaults.is_excluded_package(top) or defaults.is_excluded_module(top):
+        if top in defaults.PROJECT_TOPS:
+            # **项目自有顶层包** ✅：站点里的同名包不能收 ✅；但第三方 import 了它时 ✅
+            # 项目版本可能不在闭包里 ✅ -> 这里按需补收 ✅（实测：depmod import mytop ✅）。
+            if project_root is not None and not collect_project_top(top, project_root, stage, entries, log):
+                log(f"[payload] 警告：{top} 声明为项目顶层包，但项目根下找不到同名包/模块（第三方 import 会被跳过）")
+            continue
+        if defaults.is_excluded_package(top) or defaults.is_excluded_module(top):
             continue
         pkg_dir, _owner = _find_dir(top)
         _mod_file, _mod_owner = _find_module(top)
@@ -1362,7 +1406,11 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
             queue.extend(sorted(_imports(pkg_dir)))
     while queue:
         top = queue.pop(0)
-        if top in tops or top in _sys.stdlib_module_names or top in defaults.PROJECT_TOPS:
+        if top in tops or top in _sys.stdlib_module_names:
+            continue
+        if top in defaults.PROJECT_TOPS:
+            if project_root is not None:
+                collect_project_top(top, project_root, stage, entries, log)
             continue
         if defaults.is_excluded_package(top) or defaults.is_excluded_module(top):
             continue

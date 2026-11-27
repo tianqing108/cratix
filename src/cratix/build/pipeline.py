@@ -409,6 +409,23 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     log(f"[cratix] 依赖闭包：{len(closure.modules)} 个模块 / {len(closure.files)} 个文件")
     timer.mark("依赖闭包")
 
+    # **项目顶层包自动登记** ✅：`project_tops` 的语义是“这个名字归项目，别去 site-packages 收” ✅。
+    # 以前只认配置 ✅ -> 第三方包 `import mytop` 且站点里也有同名包时 ✅，站点版本会被收进来 ✅
+    # 并**覆盖**项目自己的 mytop ✅（实测：产物打印 `dep-site` ✅，应为 `dep-project` ✅）。
+    # 项目根下的包（有 __init__.py 的目录）与单文件模块自动并入 ✅；配置仍可追加 ✅。
+    _auto_tops: set[str] = set()
+    try:
+        for _child in cfg.project_root.iterdir():
+            if _child.is_dir() and (_child / "__init__.py").is_file():
+                _auto_tops.add(_child.name)
+            elif _child.is_file() and _child.suffix == ".py":
+                _auto_tops.add(_child.stem)
+    except OSError:
+        pass
+    _merged_tops = frozenset(set(defaults.PROJECT_TOPS) | _auto_tops)
+    if _merged_tops != defaults.PROJECT_TOPS:
+        defaults.PROJECT_TOPS = _merged_tops
+
     # **项目模块不能与标准库同名** ✅：产物里两者共用同一个导入命名空间 ✅ ——
     # 实测两种坏法 ✅：`json.py` 被标准库包 `json/` 盖住（项目模块永远用不上 ✅）；
     # `json/` 包则**覆盖**标准库条目 ✅ -> 连 bootstrap 的 json.loads 都没了 ✅ ->
@@ -436,6 +453,7 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
         f_third = pool.submit(
             payload.collect_third_party, closure, site_packages, stage, print,
             extra_tops=getattr(cfg, "include_modules", None) or (),
+            project_root=cfg.project_root,
         )
         stdlib_entries = f_std.result()
         project_entries = f_proj.result()

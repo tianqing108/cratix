@@ -23,11 +23,13 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：266 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：267 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **`exclude_modules` 的子模块前缀不生效**：`is_excluded_module` 支持 `pkg.tests` 前缀，但收集器
+- **项目顶层包被站点同名包覆盖**：第三方包 `import mytop`、站点里也有 `mytop` 时，站点版本会被收进
+  载荷并覆盖项目条目 -> 产物打印站点版本（实测 `dep-site`，应为 `dep-project`）。现在项目根下的
+  包/模块自动登记为 `project_tops`：站点同名包跳过，第三方引用时按需补收项目版本（.pyc 回退）。- **`exclude_modules` 的子模块前缀不生效**：`is_excluded_module` 支持 `pkg.tests` 前缀，但收集器
   只拿**顶层包名**去比 -> 写 `exclude_modules = ["pkg.tests"]` 时整个 `pkg` 照收（或整包被裁），
   子模块裁不掉。现在 `_collect_package_dir` 按文件/目录的模块路径判定，子模块与包数据一起跳过。- **`native_in_package` 覆盖能把解释器本体甩掉**：用户只写 `["zlib1.dll"]` 时，载荷缺
   `python3xx.dll` / `python3.dll` -> 产物直接起不来（没有任何提示）。现在覆盖是**追加**语义：
