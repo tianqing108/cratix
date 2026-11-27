@@ -2265,6 +2265,30 @@ proj/app/main.py          -> import depmod; print(depmod.VALUE)
 `tests/e2e/test_project_tops.py` 守住 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1246.3 s** ✅ / **267 项测试** ✅）。
+## 追加：#264 构建摘要：每个产物单独给体积 ✅（人类可读）
+
+**问题** ✅：摘要里只有聚合的 `产物大小：<exe_bytes> 字节` ✅ ——
+同时构建 onefile + onedir 时分不清谁大 ✅；裸字节数也不直观 ✅。
+
+**改动** ✅：
+
+| 位置 | 变化 |
+| --- | --- |
+| `_print_summary` | 每个产物一行：`产物：<path>  14.8 MB（15537865 字节）` ✅（`_human_bytes` ✅） |
+| `report.json` | 新增 `artifacts: [{path, bytes}]` ✅（onedir 是目录 ✅ 体积取文件之和 ✅） |
+| `sha256` 行 | 保持只在有文件产物时输出 ✅ |
+
+**实测** ✅：`targets = ["onefile", "onedir"]` ->
+
+```
+  产物：...\q_0.1.0.exe  14.8 MB（15537865 字节）
+  产物：...\q_0.1.0  14.8 MB（15537833 字节）
+  sha256：b93f1f36da04600e
+```
+
+`tests/test_summary.py` 2 条单元 ✅；`test_onedir_extras` 补断言 `artifacts` ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1238.2 s** ✅ / **269 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

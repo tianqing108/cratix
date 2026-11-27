@@ -335,6 +335,21 @@ def _retry_on_lock(fn, attempts: int = 30, label: str = "产物写入"):
     raise SystemExit(f"[cratix] {label} 失败（文件被占用 ✅）：{last}")
 
 
+def _human_bytes(n: int) -> str:
+    """字节数转人话（1.5 MB / 812 KB / 37 B）✅ —— 摘要里比裸字节数好读 ✅。"""
+    try:
+        value = float(n)
+    except (TypeError, ValueError):
+        return "?"
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024 or unit == "GB":
+            if unit == "B":
+                return str(int(value)) + " B"
+            return ("%.1f" % value).rstrip("0").rstrip(".") + " " + unit
+        value /= 1024.0
+    return str(n) + " B"
+
+
 def _print_summary(report, log):
     """控制台摘要：分类 + 各阶段耗时 + 总耗时（构建结束必须输出 ✅）。"""
     cls = report.get("compiler_class", {})
@@ -342,10 +357,17 @@ def _print_summary(report, log):
     log("构建完成 ✅")
     log("  模块分类：" + " / ".join(f"{k} {v}" for k, v in sorted(cls.items())))
     log("  载荷条目：" + str(report.get("entry_count", 0)))
-    for path in report.get("targets", []):
-        log("  产物：" + path)
-    log("  产物大小：" + str(report.get("exe_bytes", 0)) + " 字节")
-    log("  sha256：" + str(report.get("exe_sha256", ""))[:16])
+    _artifacts = report.get("artifacts") or []
+    if _artifacts:
+        for item in _artifacts:
+            log("  产物：" + str(item.get("path", "")) + "  " + _human_bytes(int(item.get("bytes") or 0))
+                + "（" + str(int(item.get("bytes") or 0)) + " 字节）")
+    else:
+        for path in report.get("targets", []):
+            log("  产物：" + path)
+        log("  产物大小：" + _human_bytes(int(report.get("exe_bytes") or 0)))
+    if report.get("exe_sha256"):
+        log("  sha256：" + str(report.get("exe_sha256", ""))[:16])
     log("  阶段耗时：")
     for name, seconds in report.get("timings", {}).items():
         log("    " + name.ljust(24) + str(seconds) + " s")
@@ -739,6 +761,8 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
         "exe_bytes": _artifact_bytes(produced[0]) if produced else 0,
         "exe_sha256": sha256_file(produced[0]) if produced and produced[0].is_file() else "",
         "targets": [str(p) for p in produced],
+        # **每个产物自己的大小** ✅：多目标（onefile + onedir）时只看聚合值分不清谁大 ✅。
+        "artifacts": [{"path": str(p), "bytes": _artifact_bytes(p)} for p in produced],
         "planned_modules": len(closure.modules),
         "compiled_modules": len(compiled_modules),
         "fallback_modules": len(fallback_modules),

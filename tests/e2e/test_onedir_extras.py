@@ -80,6 +80,14 @@ class OnedirExtrasTest(unittest.TestCase):
             self.assertIsNotNone(onedir, "没找到 onedir 目录")
             self.assertTrue((onedir / "odx.exe").is_file())
             self.assertTrue((onedir / "payload.zip").is_file())
+            # **onedir 也要在 report 里给出自己的体积**（以前只有聚合的 exe_bytes）
+            import json as _json
+
+            _rep = _json.loads((proj / "build" / "cratix" / "report.json").read_text(encoding="utf-8"))
+            _arts = _rep.get("artifacts") or []
+            self.assertEqual(len(_arts), 1)
+            self.assertEqual(_arts[0]["path"], str(onedir))
+            self.assertGreater(_arts[0]["bytes"], 0)
 
             run_env = dict(env)
             run_env.pop("PYTHONPATH", None)
