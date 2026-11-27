@@ -51,6 +51,17 @@ _NATIVE_IN_PACKAGE_DEFAULT = (
 NATIVE_IN_PACKAGE = _NATIVE_IN_PACKAGE_DEFAULT
 
 
+def merge_required_native(names):
+    """`native_in_package` 覆盖是**追加**语义：解释器本体/前向器/zlib1 永远不能少。
+
+    返回 (合并后的清单, 用户漏掉的必需项)；漏掉时调用方负责提示（否则产物根本起不来）。
+    """
+    requested = tuple(str(n) for n in (names or ()))
+    merged = list(dict.fromkeys(requested + _NATIVE_IN_PACKAGE_DEFAULT))
+    missing = [n for n in _NATIVE_IN_PACKAGE_DEFAULT if n not in requested]
+    return merged, missing
+
+
 def is_excluded_module(name):
     for prefix in EXCLUDED_MODULES:
         if name == prefix or name.startswith(prefix + "."):

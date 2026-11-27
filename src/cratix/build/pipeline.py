@@ -489,7 +489,17 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     except Exception:
         pass
     # --- 3. 原生二进制 + PE 导入闭包校验 ---
-    entries.update(payload.collect_native(site_packages, prefix, list(defaults.NATIVE_IN_PACKAGE)))
+    _native_list = list(defaults.NATIVE_IN_PACKAGE)
+    if policy.get("native_in_package"):
+        # **覆盖不能把解释器本体甩掉**：缺 python3xx.dll/python3.dll/zlib1.dll 产物直接起不来。
+        _native_list, _native_missing = defaults.merge_required_native(_native_list)
+        if _native_missing:
+            log(
+                "[cratix] 警告：native_in_package 缺少必需的原生库："
+                + ", ".join(_native_missing)
+                + "（否则产物无法启动）—— 已自动补回"
+            )
+    entries.update(payload.collect_native(site_packages, prefix, _native_list))
     stdlib_ext = payload.collect_stdlib_extensions(prefix)
     entries.update(stdlib_ext["entries"])
     extensions.extend(stdlib_ext["extensions"])

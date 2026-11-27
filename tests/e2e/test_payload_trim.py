@@ -145,5 +145,49 @@ class PayloadTrimTest(unittest.TestCase):
             self.assertIn("_ssl", second.stderr or "")
 
 
+    def test_native_in_package_override_auto_adds_interpreter(self):
+        """`native_in_package` 覆盖不能把解释器本体甩掉（否则产物起不来）：自动补回 + 警告。"""
+        with tempfile.TemporaryDirectory(prefix="cratix_native_") as tmp:
+            proj = Path(tmp) / "proj"
+            (proj / "app").mkdir(parents=True)
+            (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
+            (proj / "app" / "main.py").write_text(
+                "def main():\n    print('native-ok')\n    return 0\n", encoding="utf-8"
+            )
+            (proj / "cratix.toml").write_text(
+                '[project]\nname = "nat"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
+                '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
+                '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
+                '[payload]\nnative_in_package = ["zlib1.dll"]\n',
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
+            env.pop("CRATIX_ENTRY", None)
+            proc = subprocess.run(
+                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                cwd=str(proj), env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=1800,
+            )
+            out = (proc.stdout or "") + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 0, out[-1500:])
+            self.assertIn("native_in_package 缺少必需的原生库", out)
+            exe = next((proj / "build").rglob("nat_0.1.0.exe"), None)
+            self.assertIsNotNone(exe, "没找到产物")
+            ver = f"python{sys.version_info.major}{sys.version_info.minor}.dll"
+            with zipfile.ZipFile(exe) as zf:
+                names = zf.namelist()
+            self.assertIn(f"native/{ver}", names, "解释器本体必须被自动补回")
+            self.assertIn("native/python3.dll", names)
+            self.assertIn("native/zlib1.dll", names)
+
+            run_env = dict(env)
+            run_env.pop("PYTHONPATH", None)
+            run = subprocess.run([str(exe)], env=run_env, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=120)
+            self.assertEqual(run.returncode, 0, (run.stdout or "") + (run.stderr or ""))
+            self.assertIn("native-ok", run.stdout or "")
+
+
 if __name__ == "__main__":
     unittest.main()

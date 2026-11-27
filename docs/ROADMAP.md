@@ -2200,6 +2200,23 @@ stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_outp
 变量/拼接出来的模块名才算真动态 ✅。README 已改成这个口径 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1158.4 s** ✅ / **264 项测试** ✅）。
+## 追加：#261 `native_in_package` 覆盖不能甩掉解释器本体 ✅（自动补回 + 警告）
+
+**问题** ✅：文档说 `native_in_package` “覆盖默认的（python3xx.dll / python3.dll / zlib1.dll）” ✅ ——
+用户只写 `native_in_package = ["zlib1.dll"]` 时 ✅，载荷里就真的没有解释器 DLL ✅ -> 产物**起不来** ✅
+（而且构建全程 0 提示 ✅，问题要到运行期才炸 ✅）。
+
+**修法** ✅：覆盖改成**追加**语义 ✅（`defaults.merge_required_native` ✅）——
+缺 `python3xx.dll` / `python3.dll` / `zlib1.dll` 时自动补回 ✅，并打印：
+
+```
+[cratix] 警告：native_in_package 缺少必需的原生库：python314.dll, python3.dll（否则产物无法启动）—— 已自动补回
+```
+
+**实测** ✅：`native_in_package = ["zlib1.dll"]` -> 载荷含 `native/python314.dll` / `native/python3.dll` / `native/zlib1.dll` ✅，
+产物打印 `native-ok`、退出码 0 ✅。`tests/e2e/test_payload_trim.py` 第 3 条守住 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1181.9 s** ✅ / **265 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
