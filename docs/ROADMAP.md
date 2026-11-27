@@ -1476,6 +1476,26 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**901.7 s** ✅ / **161 项测试** ✅ /
 三个示例严格 AOT ✅ / 零落盘 ✅ / 产物真实入口 ✅）。
 
+## 追加：#227 三个“真实使用形态”的坑 ✅
+
+**背景** ✅：不再只看示例工程 ✅，按“用户会怎么用”逐条试 ✅（发行/CI 机器 ✅、手写配置 ✅、项目根的文件名 ✅）。
+
+| # | 现象 | 根因 | 修法 |
+| --- | --- | --- | --- |
+| 1 | `build --icon x.txt` -> `RC2175 ... is not in 3.00 format` ✅ | 配置文件的 icon 校验齐全 ✅，CLI 覆盖只查 `is_file` ✅ | 抽出 `_validated_icon` ✅，两条路共用（存在 / `.ico` / 非空 ✅） |
+| 2 | 发行机器只有 exe ✅，`verify --exe ...` 报“找不到 cratix.toml” ✅ | `_cmd_verify` 无条件 `load_config` ✅ | 给了 `--exe` 就允许没有配置 ✅；两者都没有 -> 用法错误（3）✅ |
+| 3 | 项目根 `json.py` -> **构建工具自己崩** ✅（`AttributeError: module 'json' has no attribute 'loads'`） | `python -m cratix` 把 cwd 放进 `sys.path[0]` ✅ -> 项目 json.py 抢在标准库前面 ✅ | `__main__.py` 启动时把 cwd 从 `sys.path` 摘掉 ✅（构建工具不需要导入项目代码 ✅） |
+| 4 | 项目根 `json/` 包 -> 产物 `bootstrap 装载失败` ✅（退出码 2 ✅） | 载荷里项目条目**后合并** ✅ -> 覆盖标准库 `json/__init__.pyc` ✅ -> 引导模块的 `json.loads` 没了 ✅ | 构建期检测“项目顶层名 ∩ `sys.stdlib_module_names`” ✅ -> **直接失败** + 改名建议 ✅；包内同名（`mypkg/json.py`）不冲突 ✅ |
+
+**为什么 #4 要硬失败** ✅：同名不可能“两边都生效” ✅ —— 只有两种结局 ✅：
+标准库赢（项目模块是死代码 ✅）或项目赢（引导模块启动即崩 ✅）。
+**构建期说清楚** ✅ 比产物启动崩好 ✅；包内同名仍可用 ✅，所以不是把路堵死 ✅。
+
+**实测** ✅：`tests/e2e/test_stdlib_shadow.py` 2 条 ✅（同名 module / package 构建失败 ✅ +
+包内同名可构建可运行 ✅）、`tests/test_config.py` 4 条图标校验 ✅、
+`tests/e2e/test_verify_entry.py` 2 条无配置 verify ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**868.5 s** ✅ / **169 项测试** ✅）。
 ## 下一步
 
 1. 继续用**真实应用形态**找 bug ✅（本轮就是“入口返回码” ✅ —— 打包工具必须像解释器一样交代退出码 ✅）；

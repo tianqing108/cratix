@@ -299,6 +299,24 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     log(f"[cratix] 依赖闭包：{len(closure.modules)} 个模块 / {len(closure.files)} 个文件")
     timer.mark("依赖闭包")
 
+    # **项目模块不能与标准库同名** ✅：产物里两者共用同一个导入命名空间 ✅ ——
+    # 实测两种坏法 ✅：`json.py` 被标准库包 `json/` 盖住（项目模块永远用不上 ✅）；
+    # `json/` 包则**覆盖**标准库条目 ✅ -> 连 bootstrap 的 json.loads 都没了 ✅ ->
+    # 产物 "bootstrap 装载失败" ✅（启动即崩 ✅，退出码 2 ✅）。
+    # 构建期直接失败 ✅ 比产物运行期崩好 ✅（也让 "同名模块" 的语义不再含糊 ✅）。
+    _stdlib_names = getattr(sys, "stdlib_module_names", frozenset())
+    _shadow = sorted({name.split(".", 1)[0] for name in closure.modules} & set(_stdlib_names))
+    if _shadow:
+        raise SystemExit(
+            "[cratix] 项目模块与标准库同名（运行时无法共存）：" + ", ".join(_shadow)
+            + chr(10)
+            + "  为什么会崩：产物里项目模块与标准库共用一个导入命名空间 —— 同名会互相覆盖；"
+            + "标准库被覆盖时连引导模块都会加载失败。"
+            + chr(10)
+            + "  下一步：把 " + ", ".join(_shadow) + " 改名；如果确实要这个文件名，"
+            + "把它放进包内（例如 mypkg/json.py —— 导入名 mypkg.json 就不冲突）。"
+        )
+
     # --- 2. 收集（3 线程并行：标准库 / 项目 / 第三方）---
     entries: dict[str, bytes] = {}
     extensions: list[dict] = []

@@ -82,6 +82,53 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(cfg.targets, ["onedir"])
             self.assertEqual(cfg.entry_attr, "other")
 
+    # **`--icon` 以前只检查“文件存在”** ✅：非 .ico 一路进到 rc.exe ✅ ->
+    # `RC2175 ... is not in 3.00 format` ✅（用户看不懂 ✅，还发生在构建后半段 ✅）。
+    def test_icon_override_must_be_ico(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, """[project]\nentry = "pkg:main"\n""")
+            bad = root / "bad.txt"
+            bad.write_text("not an icon", encoding="utf-8")
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path, {"icon": str(bad)})
+            self.assertIn("必须是 .ico", str(ctx.exception))
+
+    def test_icon_override_must_exist(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, """[project]\nentry = "pkg:main"\n""")
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path, {"icon": str(root / "missing.ico")})
+            self.assertIn("不存在", str(ctx.exception))
+
+    def test_icon_override_must_not_be_empty(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, """[project]\nentry = "pkg:main"\n""")
+            empty = root / "empty.ico"
+            empty.write_bytes(b"")
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path, {"icon": str(empty)})
+            self.assertIn("为空", str(ctx.exception))
+
+    def test_config_icon_also_validated(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "bad.txt").write_text("not an icon", encoding="utf-8")
+            path = self._write(
+                root,
+                """
+                [project]
+                entry = "pkg:main"
+                [build]
+                icon = "bad.txt"
+                """
+            )
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("必须是 .ico", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

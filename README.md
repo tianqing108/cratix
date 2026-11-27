@@ -38,8 +38,8 @@
 - **语言子集**：类（含属性槽位 / 原生方法描述符 / 元类 / 枚举 / `Generic[T]`）、闭包与 `nonlocal`、`try/except/else/finally`、`with`、推导式与生成器表达式、`match`（常用形态）、装饰器跳板、模块级注解。
 - **性能**：全部用例几何平均 **1.31–1.38×**（**基准必须在干净状态下跑** —— 排在一长串重活后面量到的是负载：门里实测末尾 1.30× vs 最前 1.35–1.38×，所以质量门把基准放在**第一步**）（`loop_num` 3.7–4.4× / `add` 1.58–1.64× / `control` 1.55× / `loop_str` 1.55–1.6×）；
   数字是 `--repeat 5` 的多次实测**区间**（同一份代码在不同机器负载下会差 10%+，所以不写单点值）；方法调用 **1.08–1.10×**（直调 + 元组，见 ROADMAP #191~#193 的取舍记录）。
-- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **161 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
-  零落盘冒烟 + **产物真实入口运行**（本轮实测 **901.7 s / PASS**，其中 161 项测试 846.3 s ——
+- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **169 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
+  零落盘冒烟 + **产物真实入口运行**（本轮实测 **868.5 s / PASS**，其中 169 项测试 853.7 s ——
   端到端测试会**真打包真运行**，所以它占大头）；
   加 **`--full`** 额外跑**四个**第三方包探针（pip / pytest / openpyxl / pluggy）+ **克隆自检** + 性能基准（约 +5 分钟，适合夜间/发版前，一条命令覆盖全部）。
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
@@ -199,6 +199,8 @@ native_in_package = []   # 覆盖默认的（python3xx.dll / python3.dll / zlib1
 | 回退原因写「函数体过大」 | 单个函数生成的 C 超过上限（120 KB）会自动回退；**把大函数拆小**即可重新 AOT |
 | 想强制每个函数都 AOT | `cratix build --strict-aot` —— 只要还有回退就构建失败（CI 用） |
 | 严格模式下有"已知可接受"的回退 | 用白名单：`--strict-aot-allow 生成器`（按**原因子串**匹配，可重复）；也可写进 `cratix.toml` 的 `[compiler] strict_aot_allow = ["生成器"]`。被放行的会打印「严格 AOT 白名单：放行 N 处回退」，其余照旧失败 |
+| `项目模块与标准库同名（运行时无法共存）：json` | 改名；确实要这个文件名就放进包内（`mypkg/json.py`，导入名变成 `mypkg.json` 就不冲突）。产物里项目模块与标准库共用一个导入命名空间，同名必定互相覆盖（`json/` 包会覆盖标准库，连引导模块都启动不了） |
+| `--icon` 报 `图标必须是 .ico` | 图标只支持 `.ico`；配置文件与 `--icon` 现在都在**配置阶段**校验（以前要拖到 rc.exe 才报 `RC2175`） |
 
 ### 运行期（打包产物）
 
@@ -209,6 +211,7 @@ native_in_package = []   # 覆盖默认的（python3xx.dll / python3.dll / zlib1
 | 相对路径找不到文件 | 产物**默认保留调用者的工作目录**；需要「锚定到 exe 旁边」时设 `CRATIX_CHDIR_EXE_DIR=1`（exe 目录也能从 `CRATIX_EXE_DIR` 读） |
 | 报错只有一行、没有调用栈 | 入口是 **AOT 编译的 C 代码**，没有 Python 帧；用 `raise X from Y` 或把上下文拼进消息（见 ROADMAP #205） |
 | 想确认产物没在盘上写东西 | `cratix verify --config cratix.toml --zero-disk` |
+| 手上只有产物、没有项目配置 | `cratix verify --exe <exe>` —— 不需要 `cratix.toml`（发行/CI 机器常用）；`--zero-disk` / `--no-console` 也能一起用 |
 | 想验证应用**真实入口**能不能起来 | `cratix verify --entry` —— 不覆盖入口，直接跑你配置的 `entry`；退出码非 0 即 FAIL（入口返回非 0 / `SystemExit` 也算，默认跑的是内置冒烟入口） |
 | 想确认无控制台启动正常 | `cratix verify --config cratix.toml --no-console` |
 

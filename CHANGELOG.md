@@ -23,11 +23,17 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：161 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：169 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **入口退出码恒为 0**：`def main(): return 1` 或 `sys.exit(2)` 的打包产物以前都以 0 退出，
+- **`--icon` 非 `.ico` 会拖到 rc.exe 才报错**：配置文件早就校验，CLI 覆盖却只查“文件存在”，
+  于是一路进到 `RC2175 ... is not in 3.00 format`；现在两条路共用同一份校验（存在 / `.ico` / 非空）。
+- **`cratix verify --exe` 也要求 cratix.toml**：发行/CI 机器上只有产物时被“找不到 cratix.toml”挡住；
+  现在只给 `--exe` 就不需要配置（两者都没有时才报用法错误）。
+- **项目模块与标准库同名**：`json.py` 会被标准库包盖住、`json/` 包会覆盖标准库条目——
+  实测后者让产物 `bootstrap 装载失败`（启动即崩）；现在构建期直接失败并给出改名建议。
+  同时 `python -m cratix` 从项目根运行时不再被项目里的 `json.py` 搞崩（启动时把 cwd 从 `sys.path` 摘掉）。- **入口退出码恒为 0**：`def main(): return 1` 或 `sys.exit(2)` 的打包产物以前都以 0 退出，
   `verify --entry` 因此对“业务失败”判 PASS；现在入口返回 `int` 就是进程退出码、
   `SystemExit` 按 CPython 顶层语义翻译（None→0 / int→N / 其他打印后 1），其他异常仍是 4；
 - 类里同名方法（`@property` + `@x.setter`）导致 C 重定义；

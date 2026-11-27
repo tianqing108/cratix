@@ -273,11 +273,20 @@ def _pick_exe(cfg, explicit: str):
 def _cmd_verify(args) -> int:
     from .packaging import verify
 
+    # **`--exe` 是“验一个已经打好的产物”** ✅：发行/CI 机器上不必有 cratix.toml ✅。
+    # 以前无条件 `load_config` ✅ -> 拿着 exe 也被“找不到 cratix.toml”挡住 ✅。
     config_path = Path(args.config).resolve() if args.config else find_config()
-    cfg = load_config(config_path)
+    cfg = load_config(config_path) if config_path is not None else None
+    if cfg is None and not args.exe:
+        print("[cratix] 没有 cratix.toml（用 --config 指定），也没给 --exe <产物路径>；"
+              "只验一个现成产物时用 --exe 就够了", file=sys.stderr)
+        return EXIT_USAGE
     exe = _pick_exe(cfg, args.exe)
     if exe is None:
-        print("[cratix] 找不到产物（先跑 cratix build）", file=sys.stderr)
+        if args.exe:
+            print("[cratix] 指定的产物不存在：" + str(Path(args.exe).resolve()), file=sys.stderr)
+        else:
+            print("[cratix] 找不到产物（先跑 cratix build）", file=sys.stderr)
         return EXIT_RUNTIME_FAIL
     print(f"[cratix] 验证：{exe}")
     # **平台接口** ✅（M6 ✅ —— 零落盘/无句柄启动都由平台实现 ✅）

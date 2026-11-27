@@ -68,6 +68,21 @@ def _split_entry(entry: str) -> tuple[str, str]:
     return module, attr
 
 
+def _validated_icon(icon: Path) -> Path:
+    """图标校验（配置文件与 `--icon` 走同一条路 ✅）。
+
+    **以前只有配置文件的图标会校验** ✅：`--icon foo.txt` 一路进到 rc.exe ✅ ->
+    `RC2175 ... is not in 3.00 format` ✅（用户看不懂 ✅，还发生在构建后半段 ✅）。
+    """
+    if not icon.is_file():
+        raise ConfigError(f"图标文件不存在：{icon}")
+    if icon.suffix.lower() != ".ico":
+        raise ConfigError(f"图标必须是 .ico：{icon}")
+    if icon.stat().st_size == 0:
+        raise ConfigError(f"图标文件为空：{icon}")
+    return icon
+
+
 def find_config(start: Path | None = None) -> Path | None:
     """从当前目录向上找 cratix.toml（最多 5 层）。"""
     cur = (start or Path.cwd()).resolve()
@@ -115,15 +130,7 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
             raise ConfigError(f"未知构建目标：{target}（可选 onefile / onedir）")
 
     icon_raw = str(build.get("icon") or "")
-    icon = None
-    if icon_raw:
-        icon = (path.parent / icon_raw).resolve()
-        if not icon.is_file():
-            raise ConfigError(f"图标文件不存在：{icon}")
-        if icon.suffix.lower() != ".ico":
-            raise ConfigError(f"图标必须是 .ico：{icon}")
-        if icon.stat().st_size == 0:
-            raise ConfigError(f"图标文件为空：{icon}")
+    icon = _validated_icon((path.parent / icon_raw).resolve()) if icon_raw else None
 
     backend = str(compiler.get("backend") or "pyc")
     if backend not in ("pyc", "aot"):
@@ -169,10 +176,7 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     if overrides.get("console") is not None:
         cfg.console = bool(overrides["console"])
     if overrides.get("icon"):
-        icon = Path(str(overrides["icon"])).resolve()
-        if not icon.is_file():
-            raise ConfigError(f"图标文件不存在：{icon}")
-        cfg.icon = icon
+        cfg.icon = _validated_icon(Path(str(overrides["icon"])).resolve())
     if overrides.get("probe"):
         cfg.probe = str(overrides["probe"])
     if overrides.get("backend"):

@@ -102,5 +102,36 @@ class VerifyEntryTest(unittest.TestCase):
         self.assertIn("boom-from-entry", out)
 
 
+    # **发行/CI 场景** ✅：拿到一个现成 exe ✅（没有 cratix.toml）也要能验 ✅。
+    # 以前无条件 load_config ✅ -> 被“找不到 cratix.toml”挡住 ✅。
+    def test_03_explicit_exe_without_config(self):
+        exe = next((self.proj / "build").rglob("ventry_0.1.0.exe"), None)
+        self.assertIsNotNone(exe, "没找到 onefile 产物")
+        with tempfile.TemporaryDirectory(prefix="cratix_nocfg_") as tmp:
+            env = dict(self.env)
+            env.pop("CRATIX_ENTRY", None)
+            proc = subprocess.run(
+                [sys.executable, "-m", "cratix", "verify", "--exe", str(exe)],
+                cwd=tmp, env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=600,
+            )
+        out = (proc.stdout or "") + (proc.stderr or "")
+        self.assertEqual(proc.returncode, 0, out[-1200:])
+        self.assertIn("PASS", out)
+
+    def test_04_no_config_and_no_exe_is_usage_error(self):
+        with tempfile.TemporaryDirectory(prefix="cratix_nocfg2_") as tmp:
+            env = dict(self.env)
+            env.pop("CRATIX_ENTRY", None)
+            proc = subprocess.run(
+                [sys.executable, "-m", "cratix", "verify"],
+                cwd=tmp, env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=300,
+            )
+        out = (proc.stdout or "") + (proc.stderr or "")
+        self.assertEqual(proc.returncode, 3, out[-1200:])
+        self.assertIn("cratix.toml", out)
+
+
 if __name__ == "__main__":
     unittest.main()
