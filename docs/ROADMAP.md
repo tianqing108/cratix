@@ -2289,6 +2289,30 @@ proj/app/main.py          -> import depmod; print(depmod.VALUE)
 `tests/test_summary.py` 2 条单元 ✅；`test_onedir_extras` 补断言 `artifacts` ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1238.2 s** ✅ / **269 项测试** ✅）。
+## 追加：#265 `build --quiet` ✅（CI 友好的输出）
+
+**动机** ✅：构建输出有二十多行进度/阶段日志 ✅ —— CI 里滚动得看不见真正重要的东西 ✅
+（产物路径、体积、失败原因 ✅）。
+
+**实现** ✅：
+
+| 层 | 改动 |
+| --- | --- |
+| CLI | `build --quiet` ✅；项目/目标行与覆盖率摘要行静默 ✅ |
+| `build()` | `quiet=True` 时用过滤 log ✅：只放行含“警告/错误/失败”的行 ✅ |
+| 摘要 | `compact_summary=True`：不打阶段耗时表 ✅，保留产物/体积/sha256/总耗时 ✅ |
+| 收集器 | 把 `log` 一路传进 stdlib/项目/第三方/原生/扩展收集 ✅（它们以前各自默认 `print` ✅，quiet 漏日志 ✅） |
+
+**实测** ✅（`tests/e2e/test_build_quiet.py` ✅）：
+
+| 断言 | 结果 |
+| --- | --- |
+| `--quiet` 输出含 `构建完成` / `产物：` / include_files 警告 ✅ | **PASS** ✅ |
+| `--quiet` 输出**不含** `阶段耗时` / `[payload] 标准库条目` ✅ | **PASS** ✅ |
+| 不带 `--quiet` 仍有 `阶段耗时` / `[payload]` 行 ✅ | **PASS** ✅ |
+| 失败路径（入口属性拼错） | 错误消息照常输出 ✅、退出码 1 ✅ |
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1265.1 s** ✅ / **270 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

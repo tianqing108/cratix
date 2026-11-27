@@ -350,7 +350,7 @@ def _human_bytes(n: int) -> str:
     return str(n) + " B"
 
 
-def _print_summary(report, log):
+def _print_summary(report, log, compact=False):
     """控制台摘要：分类 + 各阶段耗时 + 总耗时（构建结束必须输出 ✅）。"""
     cls = report.get("compiler_class", {})
     log("")
@@ -368,9 +368,10 @@ def _print_summary(report, log):
         log("  产物大小：" + _human_bytes(int(report.get("exe_bytes") or 0)))
     if report.get("exe_sha256"):
         log("  sha256：" + str(report.get("exe_sha256", ""))[:16])
-    log("  阶段耗时：")
-    for name, seconds in report.get("timings", {}).items():
-        log("    " + name.ljust(24) + str(seconds) + " s")
+    if not compact:
+        log("  阶段耗时：")
+        for name, seconds in report.get("timings", {}).items():
+            log("    " + name.ljust(24) + str(seconds) + " s")
     log("  总耗时：" + str(report.get("total_seconds", 0)) + " s")
 
 
@@ -385,8 +386,12 @@ def _ensure_utf8_streams() -> None:
             pass
 
 
-def build(cfg: Config, log=print) -> BuildOutcome:
-    """执行一次完整构建。返回 BuildOutcome（失败时 error 非空）。"""
+def build(cfg: Config, log=print, quiet: bool = False) -> BuildOutcome:
+    """执行一次完整构建。返回 BuildOutcome（失败时 error 非空）。
+
+    `quiet=True` ✅：只保留**警告/错误**（进度行全部静默）✅ —— 最终摘要仍然打印 ✅
+    （CI 里要的是一行产物路径 + 体积 ✅，不是几十行阶段日志 ✅）。
+    """
     _ensure_utf8_streams()
     timer = _Timer()
     build_dir = cfg.build_dir
@@ -406,8 +411,19 @@ def build(cfg: Config, log=print) -> BuildOutcome:
     build_dir.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     lock = _lock_build_dir(build_dir)
+    progress_log = log
+    if quiet:
+        _base = log
+
+        def progress_log(msg, *a, **k):  # noqa: F811 - 有意遮蔽
+            text = str(msg)
+            if any(word in text for word in ("警告", "错误", "失败")):
+                _base(msg, *a, **k)
+
     try:
-        return _build_locked(cfg, timer, prefix, site_packages, stage, out, log)
+        return _build_locked(
+        cfg, timer, prefix, site_packages, stage, out, progress_log, summary_log=log, compact_summary=quiet
+    )
     finally:
         try:
             lock.close()
@@ -415,7 +431,7 @@ def build(cfg: Config, log=print) -> BuildOutcome:
             pass
 
 
-def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOutcome:
+def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_log=None, compact_summary=False) -> BuildOutcome:
     from .. import __version__ as cratix_version
 
     # **裁剪表必须在“收集”之前生效** ✅：以前 apply_policy 在收集完之后才调 ✅ ->
@@ -470,10 +486,10 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     entries: dict[str, bytes] = {}
     extensions: list[dict] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        f_std = pool.submit(payload.collect_stdlib, prefix, stage)
-        f_proj = pool.submit(payload.collect_project, closure, cfg.project_root, stage)
+        f_std = pool.submit(payload.collect_stdlib, prefix, stage, log)
+        f_proj = pool.submit(payload.collect_project, closure, cfg.project_root, stage, log)
         f_third = pool.submit(
-            payload.collect_third_party, closure, site_packages, stage, print,
+            payload.collect_third_party, closure, site_packages, stage, log,
             extra_tops=getattr(cfg, "include_modules", None) or (),
             project_root=cfg.project_root,
         )
@@ -539,8 +555,8 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
                 + ", ".join(_native_missing)
                 + "（否则产物无法启动）—— 已自动补回"
             )
-    entries.update(payload.collect_native(site_packages, prefix, _native_list))
-    stdlib_ext = payload.collect_stdlib_extensions(prefix)
+    entries.update(payload.collect_native(site_packages, prefix, _native_list, log))
+    stdlib_ext = payload.collect_stdlib_extensions(prefix, log)
     entries.update(stdlib_ext["entries"])
     extensions.extend(stdlib_ext["extensions"])
     _fill_extension_dlls(entries, prefix, site_packages, log)
@@ -849,5 +865,5 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
             log("  下一步：cratix explain --only fallback 查看原因，或去掉 --strict-aot 先构建")
             return BuildOutcome(ok=False, targets=produced, report=report, error="strict-aot: " + detail)
     write_report(build_dir / "report.json", report)
-    _print_summary(report, log)
+    _print_summary(report, summary_log or log, compact=compact_summary)
     return BuildOutcome(ok=True, targets=produced, report=report)

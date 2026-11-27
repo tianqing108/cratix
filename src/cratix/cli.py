@@ -63,10 +63,12 @@ def _cmd_build(args) -> int:
         print("[cratix] --strict-aot / [compiler] strict_aot 需要 --backend aot（pyc 后端不会 AOT 编译任何函数，"
               "这个门禁等于没做检查）", file=sys.stderr)
         return EXIT_USAGE
-    print(f"[cratix] 项目：{cfg.name} {cfg.version}  入口：{cfg.entry}")
-    print("[cratix] 目标：" + ", ".join(cfg.targets) + "  后端：" + cfg.backend)
-    outcome = build(cfg)
-    if outcome.ok:
+    quiet = bool(getattr(args, "quiet", False))
+    if not quiet:
+        print(f"[cratix] 项目：{cfg.name} {cfg.version}  入口：{cfg.entry}")
+        print("[cratix] 目标：" + ", ".join(cfg.targets) + "  后端：" + cfg.backend)
+    outcome = build(cfg, quiet=quiet)
+    if outcome.ok and not quiet:
         # **一行覆盖率摘要**：构建完就知道 AOT 覆盖，不用再单独跑 explain
         _rep = getattr(outcome, 'report', None) or {}
         _aot = _rep.get('aot') or {}
@@ -565,6 +567,7 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--icon", default="", help="exe 图标（.ico）")
     p_build.add_argument("--backend", choices=["pyc", "aot"], help="编译后端")
     p_build.add_argument("--probe", choices=["on", "off", "strict"], help="差分探针模式")
+    p_build.add_argument("--quiet", action="store_true", help="只打印警告/错误与最终摘要")
     # **白名单**：与 --strict-aot 成对放在同一个 parser 上（p_build）——
     # 上一轮就是因为把 --strict-aot 挪到了顶层 parser 才一直报 expected one argument。
     p_build.add_argument(
