@@ -218,10 +218,11 @@ def _fill_extension_dlls(entries, prefix, site_packages, log):
     return added
 
 
-def _retry_on_lock(fn, attempts: int = 12, label: str = "产物写入"):
-    """产物可能被杀毒软件/索引服务短暂占用 ✅ → 有界重试 ✅（Windows 常态 ✅）。
+def _retry_on_lock(fn, attempts: int = 30, label: str = "产物写入"):
+    """产物可能被杀毒软件/索引服务短暂占用 → 有界重试（Windows 常态）。
 
-    失败不是"重试就行"——超过重试上限仍然抛出 ✅（权限真有问题时要暴露 ✅）。
+    失败不是"重试就行"——超过重试上限仍然抛出（权限真有问题时要暴露）。
+    上限从 12 提到 30：全量测试连跑时见过 13 秒仍被占用的情形（一次偶发失败）。
     """
     last: Exception | None = None
     for attempt in range(attempts):
