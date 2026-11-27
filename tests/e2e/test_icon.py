@@ -71,5 +71,52 @@ class IconTest(unittest.TestCase):
             self.assertIn("icon-app", run.stdout or "")
 
 
+    def test_icon_change_rebuilds_stub(self):
+        """换图标必须重编 stub（指纹覆盖图标内容），削掉的错误是“旧 stub 被复用”✅。"""
+        with tempfile.TemporaryDirectory(prefix="cratix_icon2_") as tmp:
+            proj = Path(tmp) / "proj"
+            (proj / "app").mkdir(parents=True)
+            (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
+            (proj / "app" / "main.py").write_text("def main():\n    return 0\n", encoding="utf-8")
+            ico1 = base64.b64decode(ICO_B64)
+            (proj / "a.ico").write_bytes(ico1)
+            # 第二个图标：同一容器的 PNG 数据改一个字节（ICO 结构仍合法，内容不同）
+            ico2 = bytearray(ico1)
+            ico2[-5] ^= 0xFF
+            (proj / "b.ico").write_bytes(bytes(ico2))
+
+            def build():
+                env = dict(os.environ)
+                env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
+                env.pop("CRATIX_ENTRY", None)
+                proc = subprocess.run(
+                    [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                    cwd=str(proj), env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=1800,
+                )
+                out = (proc.stdout or "") + (proc.stderr or "")
+                self.assertEqual(proc.returncode, 0, out[-1500:])
+                exe = next((proj / "build").rglob("iconapp_0.1.0.exe"), None)
+                self.assertIsNotNone(exe, "没找到产物")
+                return exe, out
+
+            (proj / "cratix.toml").write_text(
+                '[project]\nname = "iconapp"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
+                '[build]\ntargets = ["onefile"]\nconsole = true\nicon = "a.ico"\n\n'
+                '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
+                encoding="utf-8",
+            )
+            first, _ = build()
+            sha1 = __import__("hashlib").sha256(first.read_bytes()).hexdigest()
+            self.assertEqual(_icon_count(first), 1)
+
+            text = (proj / "cratix.toml").read_text(encoding="utf-8").replace('icon = "a.ico"', 'icon = "b.ico"')
+            (proj / "cratix.toml").write_text(text, encoding="utf-8")
+            second, out2 = build()
+            sha2 = __import__("hashlib").sha256(second.read_bytes()).hexdigest()
+            self.assertNotEqual(sha1, sha2, "换图标后产物必须变（旧 stub 不能复用）")
+            self.assertEqual(_icon_count(second), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
