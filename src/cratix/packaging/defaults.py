@@ -43,11 +43,12 @@ PROJECT_TOPS = frozenset()
 # 进包原生清单：解释器本体 + 前向器 + stub 自带解压器
 # python3xx.dll 由构建解释器版本推导，避免硬编码版本号。
 _PY_DLL = "python%d%d.dll" % (sys.version_info.major, sys.version_info.minor)
-NATIVE_IN_PACKAGE = (
+_NATIVE_IN_PACKAGE_DEFAULT = (
     _PY_DLL,
     "python3.dll",
     "zlib1.dll",
 )
+NATIVE_IN_PACKAGE = _NATIVE_IN_PACKAGE_DEFAULT
 
 
 def is_excluded_module(name):
@@ -92,20 +93,17 @@ def apply_policy(policy=None):
     global EXCLUDED_MODULES, EXCLUDED_STDLIB_MODULES, EXCLUDED_STDLIB_EXTENSIONS
     global EXCLUDED_PACKAGES, QT_KEEP_PLUGINS, NATIVE_IN_PACKAGE, PROJECT_TOPS
     policy = load_policy() if policy is None else policy
-    if policy.get("exclude_modules"):
-        EXCLUDED_MODULES = tuple(policy["exclude_modules"])
-    if policy.get("exclude_stdlib"):
-        EXCLUDED_STDLIB_MODULES = tuple(policy["exclude_stdlib"])
-    if policy.get("exclude_stdlib_extensions"):
-        EXCLUDED_STDLIB_EXTENSIONS = tuple(policy["exclude_stdlib_extensions"])
-    if policy.get("exclude_packages"):
-        EXCLUDED_PACKAGES = tuple(policy["exclude_packages"])
-    if policy.get("qt_keep_plugins"):
-        QT_KEEP_PLUGINS = tuple(policy["qt_keep_plugins"])
-    if policy.get("native_in_package"):
-        NATIVE_IN_PACKAGE = tuple(policy["native_in_package"])
-    if policy.get("project_tops"):
-        PROJECT_TOPS = frozenset(policy["project_tops"])
+    # **每次全量重置** ✅：同一进程里连续构建多个工程时 ✅，上一轮的裁剪表不能泄漏到下一轮 ✅
+    # （旧口径只在“键为真”时覆盖 ✅ -> `project_tops`/`exclude_*` 会粘住上一轮的值 ✅）。
+    # `native_in_package` 例外：空值继续用内置默认清单 ✅（文档口径：覆盖默认 ✅）。
+    EXCLUDED_MODULES = tuple(policy.get("exclude_modules") or ())
+    EXCLUDED_STDLIB_MODULES = tuple(policy.get("exclude_stdlib") or ())
+    EXCLUDED_STDLIB_EXTENSIONS = tuple(policy.get("exclude_stdlib_extensions") or ())
+    EXCLUDED_PACKAGES = tuple(policy.get("exclude_packages") or ())
+    QT_KEEP_PLUGINS = tuple(policy.get("qt_keep_plugins") or ())
+    PROJECT_TOPS = frozenset(policy.get("project_tops") or ())
+    # 空值 = 内置默认清单（文档口径：覆盖默认）
+    NATIVE_IN_PACKAGE = tuple(policy.get("native_in_package") or _NATIVE_IN_PACKAGE_DEFAULT)
     return {
         "exclude_modules": EXCLUDED_MODULES,
         "exclude_stdlib": EXCLUDED_STDLIB_MODULES,

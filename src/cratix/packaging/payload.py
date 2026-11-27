@@ -436,8 +436,9 @@ def native_dependencies(entries: dict[str, bytes], site_packages=None, log=print
     return deps
 
 
-# 项目自有顶层包名 ✅（第三方收集时排除 ✅ —— 它们由 collect_project / collect_native 负责 ✅）
-PROJECT_TOPS = defaults.PROJECT_TOPS  # 配置驱动（见 defaults.py）
+# 项目自有顶层包名 ✅（第三方收集时排除 ✅ —— 它们由 collect_project / collect_native 负责 ✅）。
+# **不要在这里做模块级别名** ✅：`apply_policy(cfg.policy)` 在构建期会**替换** defaults.PROJECT_TOPS ✅，
+# 别名会永远停在导入时的值 ✅ -> 用 `--config` 从别的目录构建时 project_tops 静默失效 ✅（实测）。
 
 
 # **编译管线版本** ✅：改写/编译选项变化但源码不变时 ✅
@@ -1164,7 +1165,7 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
     for top in sorted(_requested_tops):
         if top in _sys.stdlib_module_names:
             continue
-        if top in PROJECT_TOPS or defaults.is_excluded_package(top) or defaults.is_excluded_module(top):
+        if top in defaults.PROJECT_TOPS or defaults.is_excluded_package(top) or defaults.is_excluded_module(top):
             continue
         pkg_dir, _owner = _find_dir(top)
         _mod_file, _mod_owner = _find_module(top)
@@ -1205,7 +1206,7 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
             queue.extend(sorted(_imports(pkg_dir)))
     while queue:
         top = queue.pop(0)
-        if top in tops or top in _sys.stdlib_module_names or top in PROJECT_TOPS:
+        if top in tops or top in _sys.stdlib_module_names or top in defaults.PROJECT_TOPS:
             continue
         if defaults.is_excluded_package(top) or defaults.is_excluded_module(top):
             continue

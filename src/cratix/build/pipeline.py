@@ -328,6 +328,11 @@ def build(cfg: Config, log=print) -> BuildOutcome:
 def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOutcome:
     from .. import __version__ as cratix_version
 
+    # **裁剪表必须在“收集”之前生效** ✅：以前 apply_policy 在收集完之后才调 ✅ ->
+    # `cratix build --config path/to/cratix.toml` 从**别的目录**构建时，收集阶段用的还是
+    # defaults 导入时（cwd 配置）的旧表 ✅ -> exclude_* / project_tops 被**静默忽略** ✅（实测）。
+    policy = defaults.apply_policy(cfg.policy)
+
     # --- 1. 依赖闭包 ---
     build_dir = cfg.build_dir
     entry_file = _entry_file(cfg)
@@ -378,7 +383,7 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     try:
         import ast as _ast
 
-        _policy = defaults.apply_policy(cfg.policy)
+        _policy = policy
         _excluded = set(_policy.get("exclude_modules") or ()) | set(_policy.get("exclude_stdlib") or ())
         _imported = set()
         for _rel in sorted(closure.files)[:400]:

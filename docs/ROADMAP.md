@@ -1690,6 +1690,35 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 现在设置会打印“预留项”提示 ✅（与 `[compiler] scope/packages/skip` 同口径 ✅），不再假装生效 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**837.6 s** ✅ / **215 项测试** ✅）。
+## 追加：#237 从别的目录 `--config` 构建时，**裁剪表被静默忽略** ✅
+
+**发现** ✅：一直用 `cwd = 项目目录` 测 ✅，换成“从父目录 `--config proj/cratix.toml`”就露馅 ✅：
+
+| 场景 | 以前 | 现在 |
+| --- | --- | --- |
+| `[payload] project_tops = ["pluggy"]`（父目录构建） | `third_party_tops = ['pluggy']` ✅（声明无效 ✅） | `[]` ✅ |
+| `[payload] exclude_packages = ["pluggy"]`（父目录构建） | 照样收 pluggy ✅ | `[]` ✅ |
+| 同配置在项目目录构建 | 正常 ✅ | 正常 ✅ |
+
+**两个根因** ✅：
+1. `defaults.apply_policy(cfg.policy)` 在**收集之后**才调用 ✅ —— 收集阶段读的是 `defaults` 导入时
+   （`load_policy()` 读 cwd 的 cratix.toml ✅）的表 ✅；cwd 不是项目目录时就是空表 ✅。
+2. `payload.py` 里 `PROJECT_TOPS = defaults.PROJECT_TOPS` 是**模块级别名** ✅ —— `apply_policy` 替换的是
+   `defaults.PROJECT_TOPS` ✅，别名永远停在导入时的值 ✅（改 apply 时序也救不回 ✅）。
+
+**修法** ✅：`_build_locked` 开头就 `policy = defaults.apply_policy(cfg.policy)`（后面的警告块复用 ✅）；
+`payload` 改用 `defaults.PROJECT_TOPS` 动态读取 ✅（并注释“不要做模块级别名” ✅）。
+
+**实测** ✅：`tests/e2e/test_policy_cwd.py` —— 父目录构建 ✅：不裁剪时 `['pluggy']`（对照 ✅）、
+`project_tops` -> `[]` ✅、`exclude_packages` -> `[]` ✅。
+**再补一层** ✅：`apply_policy` 改成**全量重置** ✅（旧口径只在键为真时覆盖 ✅ -> 同一进程连续构建时，
+上一轮的裁剪表会粘到下一轮 ✅）；`native_in_package` 空值回到内置默认清单 ✅；
+`tests/test_policy_state.py` 2 条守住 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**799.6 s** ✅ / **219 项测试** ✅）。
+
+**顺手补测** ✅：`tests/e2e/test_console_unicode.py` —— 中文 / emoji 的 stdout、stderr、argv（宽字符命令行 ✅）、
+stdin 全部按 UTF-8 字节验证 ✅（stub 的 `PYTHONUTF8` / `PYTHONIOENCODING` 以前没有端到端覆盖 ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
