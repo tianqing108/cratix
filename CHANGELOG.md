@@ -23,10 +23,12 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：282 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：284 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 改进
 
+- **`cratix info` 显示上次构建摘要**：产物路径/体积、AOT 覆盖率、`missing_tops`、空的 `include_files` 模式、
+  `report.json` 路径 —— 报“产物不对/为什么缺模块”时不用再去翻 report。没有构建过会明说。
 - **`doctor` 补 site-packages 与 `include_modules` 检查**：site 根不可用（构建会直接失败）判 ❌；
   声明的 `include_modules` 在 site 根里找不到时判 ❌ 并列出模块名（构建只会 warning，产物运行才报错）。
 - **`cratix doctor` 也体检项目**：找到 `cratix.toml` 时额外检查项目配置能否解析、入口源码/入口属性、

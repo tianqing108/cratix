@@ -626,6 +626,38 @@ def _cmd_info(args) -> int:
     for _root in _site_packages():
         print("  - " + str(_root))
     print("项目顶层：" + (", ".join(policy["project_tops"]) or "（未声明）"))
+    # **上次构建摘要** ✅：报“为什么产物不对/为什么缺模块”时先把上一轮结果摆出来 ✅。
+    _report_path = cfg.project_root / "build" / "cratix" / "report.json"
+    from .build.pipeline import _human_bytes
+
+    print("上次构建：")
+    if not _report_path.is_file():
+        print("  （还没有构建；cratix build 之后这里会显示产物/覆盖率/缺失模块）")
+    else:
+        import json as _json
+
+        try:
+            _rep = _json.loads(_report_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            print("  report.json 读不了（可忽略；重新构建会覆盖）")
+        else:
+            for _item in _rep.get("artifacts") or []:
+                print("  产物：" + str(_item.get("path", "")) + "  "
+                      + _human_bytes(int(_item.get("bytes") or 0)))
+            if not _rep.get("artifacts"):
+                for _path in _rep.get("targets") or []:
+                    print("  产物：" + str(_path))
+            _cov = (_rep.get("aot") or {}).get("coverage") or {}
+            if _cov.get("functions_total"):
+                print("  函数：AOT " + str(_cov.get("functions_aot")) + " / 回退 "
+                      + str(_cov.get("functions_fallback")) + " = %.3f" % float(_cov.get("ratio") or 0))
+            _miss = _rep.get("missing_tops") or []
+            if _miss:
+                print("  缺失第三方模块：" + ", ".join(str(x) for x in _miss[:8]))
+            _empty = _rep.get("empty_include_patterns") or []
+            if _empty:
+                print("  空 include_files 模式：" + ", ".join(str(x) for x in _empty[:8]))
+            print("  report：" + str(_report_path))
     _print_toolchain()
     return EXIT_OK
 

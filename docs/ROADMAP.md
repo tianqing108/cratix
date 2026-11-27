@@ -2546,6 +2546,27 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 `tests/test_doctor.py` 扩到 5 条 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1456.1 s** ✅ / **282 项测试** ✅）。
+## 追加：#277 `info` 显示上次构建摘要 ✅
+
+**动机** ✅：报“产物不对/为什么缺模块”时 ✅，第一步通常是翻 `build/cratix/report.json` ✅ ——
+但用户不一定知道这个文件 ✅。`info` 已经在展示配置 ✅，顺手把**上一轮构建结果**摆出来 ✅。
+
+**展示内容** ✅（读 `report.json` ✅）：
+
+| 行 | 内容 |
+| --- | --- |
+| 产物 | 每个产物路径 + 人类可读体积 ✅ |
+| 函数 | `AOT x / 回退 y = ratio`（有覆盖率数据时 ✅） |
+| 缺失第三方模块 | `missing_tops` ✅ |
+| 空 include_files 模式 | `empty_include_patterns` ✅ |
+| report | `report.json` 绝对路径 ✅ |
+
+没有构建过 -> “（还没有构建；cratix build 之后这里会显示产物/覆盖率/缺失模块）” ✅。
+
+**实测** ✅：真实项目构建后 `info` 输出产物 + report 路径 ✅；
+`tests/test_info_summary.py` 2 条（有 report ✅ / 无 report ✅，含覆盖率与缺失模块断言 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1453.8 s** ✅ / **284 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
