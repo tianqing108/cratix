@@ -2442,6 +2442,29 @@ The current directory is invalid.
 
 **已知平台限制**（不是 cratix 能修的）✅：Windows `CreateProcess` 对**可执行文件路径**有 MAX_PATH 硬限制 ✅ ——
 把 exe 放在 >260 的目录里，就算用 `\\\\?\\` 前缀也启动不了（实测 WinError 206 ✅）。
+## 追加：#272 UNC 路径构建 ✅（`pushd` 自动映射盘符）
+
+**怎么发现的** ✅：把项目放到 `\\\\localhost\\C$\\...\\proj` 构建 ✅ ——
+前面都过 ✅，stub 编译报：
+
+```
+CMD does not support UNC paths as current directories.
+```
+
+**根因** ✅：cmd 的 `cd`（以及上一轮修的 `cd /d`）都不支持 UNC 作为当前目录 ✅。
+
+**修法** ✅：`cd /d` -> **`pushd`** ✅ —— cmd 的 `pushd` 对 UNC 会自动映射临时盘符 ✅、
+映射随 cmd 进程退出消失（无需 popd）✅；本地路径行为不变 ✅，长路径仍先走 8.3 短名 ✅。
+
+**实测** ✅（`tests/e2e/test_unc_path.py` ✅，需要管理员共享，取不到自动 skip ✅）：
+
+| 断言 | 结果 |
+| --- | --- |
+| UNC 路径构建退出码 0 ✅、产物存在 ✅ | **PASS** ✅ |
+| 用 UNC 路径启动产物 -> `unc-ok` ✅、退出码 0 ✅ | **PASS** ✅ |
+| 长路径用例（8.3 短名 + pushd）仍 PASS ✅ | **PASS** ✅ |
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1430.6 s** ✅ / **277 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

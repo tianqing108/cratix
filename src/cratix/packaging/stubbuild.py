@@ -225,11 +225,14 @@ def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None)
         link_sources += ' "tlsfix_asm.obj"'
     if icon is not None and icon.is_file():
         link_sources += f' "{res}"'
-    # **cd 用短路径** ✅：>260 字符时 cmd 的 `cd /d` 直接报
-    # “The current directory is invalid.” ✅（实测 ✅ 300 字符项目路径必踩 ✅）。
-    # 短名（8.3）可用时 cd 进同一目录 ✅，输出保持相对名 ✅（ml64/rc 都吃不下长 /Fo ✅）。
+    # **用 `pushd` 而不是 `cd /d`** ✅：
+    # ① `cd /d` 对 >260 的目录报 “The current directory is invalid.” ✅（实测 300 字符必踩 ✅）；
+    # ② `cd` 对 UNC 路径报 “CMD does not support UNC paths as current directories.” ✅
+    #    （实测 `\\\\localhost\\C$\\...` 必踩 ✅）；`pushd` 会自动映射临时盘符 ✅，
+    #    映射随 cmd 进程退出消失 ✅（不需要 popd ✅）。
+    # 长路径仍先用 8.3 短名 ✅；短名取不到（UNC/8.3 关闭）时 pushd 原样尝试 ✅。
     segs.append(f"cl /nologo /O2 /MT /W3 /utf-8 /Fe:stub.exe {link_sources} {subsystem}")
-    cmd = f'call "{vcvars}" >nul && cd /d "{_cmd_safe_dir(build_dir)}" && ' + " && ".join(segs)
+    cmd = f'call "{vcvars}" >nul && pushd "{_cmd_safe_dir(build_dir)}" && ' + " && ".join(segs)
     exe = build_dir / "stub.exe"
     marker = build_dir / "stub.kind"
     kind = "console" if console else "gui"
