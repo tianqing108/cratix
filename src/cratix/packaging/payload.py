@@ -151,6 +151,10 @@ def _collect_stdlib_zip(zpath: Path, log=print) -> dict[str, bytes]:
                 continue
             rel = name[len("Lib/") :] if name.startswith("Lib/") else name
             top = rel.split("/")[0]
+            # **顶层单文件模块的条目名带 .pyc** ✅（`wave.pyc` ✅）—— 不剥掉后缀就永远匹配不上裁剪表 ✅
+            # （实测：`exclude_stdlib = ["wave"]` 时 wave.pyc 仍进包 ✅）。
+            if top.endswith(".pyc"):
+                top = top[:-4]
             if top in STDLIB_EXCLUDE_DIRS or top in defaults.EXCLUDED_PACKAGES or top in defaults.EXCLUDED_STDLIB_MODULES:
                 continue
             blob = zf.read(name)
@@ -238,9 +242,14 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print) -> dict[str, byt
         else:
             continue
         name = "/".join(parts)
-        if name.split("/")[0] in defaults.EXCLUDED_PACKAGES:
+        # **顶层单文件模块的条目名带 .pyc** ✅（`wave.pyc` ✅）—— 不剥掉后缀就永远匹配不上裁剪表 ✅
+        # （实测：`exclude_stdlib = ["wave"]` 时 wave.pyc 仍进包 ✅、包目录却裁得掉 ✅）。
+        _top = name.split("/", 1)[0]
+        if _top.endswith(".pyc"):
+            _top = _top[:-4]
+        if _top in defaults.EXCLUDED_PACKAGES:
             continue
-        if name.split("/")[0] in defaults.EXCLUDED_STDLIB_MODULES:
+        if _top in defaults.EXCLUDED_STDLIB_MODULES:
             continue  # 用不到的标准库模块 ✅（省体积 ✅）
         # **缓存 .pyc 校验** ✅：旧口径只看 .done 标记 ✅
         # → 个别 .pyc 被截断/写坏后仍进包 ✅（zipimport 拒载 ✅）。

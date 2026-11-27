@@ -2127,6 +2127,26 @@ stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_outp
 **基线** ✅：stub 改了 ✅ -> 新基线 **`1494cfac…`** ✅（连续两次一致 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1124.3 s** ✅ / **258 项测试** ✅）。
+## 追加：#257 `exclude_stdlib` 对顶层单文件模块不生效 ✅（`wave.pyc` 裁不掉）
+
+**怎么发现的** ✅：给裁剪表补一条端到端用例 ✅（`exclude_stdlib = ["wave"]` ✅）——
+构建输出有“项目 import 了被裁掉的模块”警告 ✅，可载荷里**明明还有 `wave.pyc`** ✅，
+产物也正常跑起来了 ✅（说明裁剪根本没生效 ✅）。
+
+**根因** ✅：标准库条目名对**包**是 `json/__init__.pyc`（顶层段 `json` ✅），对**单文件模块**是
+`wave.pyc`（顶层段 `wave.pyc` ✅）—— 裁剪检查直接拿顶层段比 `wave` ✅ -> 永远不相等 ✅。
+
+**修法** ✅：比较前先剥 `.pyc` 后缀 ✅（`collect_stdlib` ✅ + embeddable 的 `_collect_stdlib_zip` ✅）。
+
+**实测** ✅（`tests/e2e/test_payload_trim.py` ✅）：
+
+| 验证点 | 修复前 | 修复后 |
+| --- | --- | --- |
+| exe（zip）里有 `wave.pyc` | 有 ✅ | 没有 ✅ |
+| 产物运行 | `wave=wave`（正常 ✅） | 退出码 3 + `No module named 'wave'` ✅ |
+| 构建警告 | 有 ✅ | 有 ✅（现在与载荷一致 ✅） |
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1134.3 s** ✅ / **259 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -23,11 +23,14 @@
 - **自检体系**：`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：258 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：259 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **入口崩溃时，之前 `print` 的缓冲内容全丢**：入口抛异常时 stub 直接 `return 4`、跳过
+- **`[payload] exclude_stdlib` 对“顶层单文件模块”不生效**：条目名是 `wave.pyc`，裁剪检查却拿
+  `wave.pyc` 去比 `wave` -> 永远匹配不上（包目录能裁掉，单文件模块裁不掉）。构建还会打印
+  “项目 import 了被裁掉的模块”警告，但载荷里明明还有 —— 现在比较前先剥掉 `.pyc` 后缀；
+  内层 `pythonXY.zip` 的收集路径同样修正。- **入口崩溃时，之前 `print` 的缓冲内容全丢**：入口抛异常时 stub 直接 `return 4`、跳过
   `Py_FinalizeEx` -> stdout 缓冲区没冲 -> 崩溃日志里看不到“崩之前发生了什么”。现在 Python 失败
   路径（入口异常 / async 入口误用）先摘下异常、flush stdout/stderr、再挂回去，然后才打印失败信息。- **GUI 产物的错误日志在只读目录静默失败**：`stub_error.log` 只写 exe 同目录，装进 Program Files
   这类位置时写不进去，弹窗却仍说“详细日志已写入同目录”。现在优先 exe 目录、失败时回退到
