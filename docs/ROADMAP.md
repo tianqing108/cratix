@@ -2002,6 +2002,30 @@ site 根：
 `tests/test_bench_guard.py` 3 条单元（0=不检查 ✅ / 低于下限 FAIL ✅ / 达到或超过 PASS ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**972.4 s** ✅ / **253 项测试** ✅）。
+## 追加：#251 冻结产物的 `multiprocessing`（Windows spawn）✅
+
+**怎么发现的** ✅：按“真实使用形态”试了一个 `Pool(1).map(worker, [3])` ✅ ——
+构建成功 ✅，产物一跑就**递归 spawn** ✅（实测差点把机器打满 ✅，赶紧杀了进程树 ✅）。
+
+**根因** ✅：`sys.frozen = True` 时 stdlib 的 `spawn.get_command_line()` 返回
+`[sys.executable, "--multiprocessing-fork", "pipe_handle=7", ...]` ✅ —— 子进程就是本 exe ✅，
+而产物**不看参数**、照样跑应用入口 ✅ -> 入口里的 Pool 又 spawn 子进程 ✅ -> 指数级 ✅。
+
+**修法** ✅：`cratix_bootstrap.cratix_boot()` 在装好 finder/argv **之后**、应用入口之前 ✅：
+
+```python
+if len(argv) > 1 and "--multiprocessing-fork" in argv:
+    import multiprocessing as _mp
+    _mp.freeze_support()   # 解析 k=v、跑 spawn_main、然后 sys.exit
+    return 0
+```
+
+**实测** ✅：`tests/e2e/test_multiprocessing.py` —— 产物里 `Pool(1).map` -> `result=9` ✅、
+退出码 0 ✅、跑完没有残留子进程 ✅。
+
+**基线** ✅：引导模块改了 ✅ -> `examples/hello` 新基线 **`54e04181…`** ✅（连续两次一致 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1000.8 s** ✅ / **254 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

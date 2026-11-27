@@ -234,4 +234,15 @@ def cratix_boot():
     if not sys.argv or sys.argv[0] != sys.executable:
         sys.argv = [sys.executable] + list(sys.argv[1:])
 
+    # **multiprocessing 的 spawn 子进程** ✅：`sys.frozen` 时 stdlib 用
+    # `[sys.executable, "--multiprocessing-fork", k=v...]` 调起本 exe ✅ ——
+    # 不拦的话子进程会**再跑一遍应用入口** ✅ -> Pool/Process 递归爆开 ✅（实测 ✅）。
+    # 这里直接交给 stdlib 的 `freeze_support()` ✅（它解析 k=v、跑 spawn_main、然后 sys.exit ✅）。
+    _argv = sys.argv or []
+    if len(_argv) > 1 and "--multiprocessing-fork" in _argv:
+        import multiprocessing as _mp
+
+        _mp.freeze_support()
+        return 0
+
     return 0
