@@ -465,6 +465,7 @@ def _cmd_doctor(args) -> int:
     import tempfile
 
     checks = []
+    advisories = []
 
     def check(name, ok, detail=""):
         checks.append((name, bool(ok), detail))
@@ -501,9 +502,59 @@ def _cmd_doctor(args) -> int:
     except OSError as exc:
         check("临时目录可写", False, str(exc))
 
+    # 6) 项目体检（找到 cratix.toml 时）：entry 源码/属性、include_files、目录可写、严格 AOT 后端
+    config_path = Path(args.config).resolve() if getattr(args, "config", "") else find_config()
+    if config_path is not None:
+        try:
+            cfg = load_config(config_path)
+        except ConfigError as exc:
+            check("项目配置", False, str(exc))
+        else:
+            check("项目配置", True, str(config_path))
+            rel = cfg.entry_module.replace(".", "/")
+            src = None
+            for cand in (cfg.project_root / (rel + ".py"), cfg.project_root / rel / "__init__.py"):
+                if cand.is_file():
+                    src = cand
+                    break
+            check("入口源码", src is not None, cfg.entry_module if src is None else str(src))
+            if src is not None:
+                try:
+                    from .build.pipeline import _validate_entry_attr
+
+                    _validate_entry_attr(cfg, src)
+                    check("入口属性", True, cfg.entry_attr)
+                except SystemExit as exc:
+                    check("入口属性", False, str(exc).splitlines()[0] if str(exc) else "入口属性缺失")
+            patterns = list(getattr(cfg, "include_files", None) or ())
+            if patterns:
+                unmatched = []
+                for pattern in patterns:
+                    try:
+                        if not any(cfg.project_root.glob(str(pattern))):
+                            unmatched.append(str(pattern))
+                    except (OSError, ValueError):
+                        unmatched.append(str(pattern))
+                # **只提醒不判失败** ✅：构建对空模式只警告 ✅（可选依赖/生成文件场景合法 ✅）。
+                if unmatched:
+                    advisories.append(("数据文件模式没匹配到文件", ", ".join(unmatched)))
+                else:
+                    check("数据文件模式", True, str(len(patterns)) + " 个模式能匹配")
+            probe = cfg.project_root / ".cratix-doctor-probe"
+            try:
+                probe.write_bytes(b"")
+                probe.unlink(missing_ok=True)
+                check("项目目录可写", True, str(cfg.project_root))
+            except OSError as exc:
+                check("项目目录可写", False, str(exc))
+            if cfg.strict_aot and cfg.backend != "aot":
+                check("严格 AOT 后端", False, "strict_aot 需要 [compiler] backend = \"aot\"（pyc 后端不会 AOT 编译）")
+
     for name, ok, detail in checks:
         mark = "✅" if ok else "❌"
         print("  " + mark + " " + name + (("  " + detail) if detail else ""))
+    for name, detail in advisories:
+        print("  ⚠️" + " " + name + (("  " + detail) if detail else ""))
     bad = [name for name, ok, _ in checks if not ok]
     print()
     if bad:
