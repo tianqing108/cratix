@@ -2313,6 +2313,33 @@ proj/app/main.py          -> import depmod; print(depmod.VALUE)
 | 失败路径（入口属性拼错） | 错误消息照常输出 ✅、退出码 1 ✅ |
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1265.1 s** ✅ / **270 项测试** ✅）。
+## 追加：#266 `.ico` 内容校验提前 ✅（不再等 `RC2175`）
+
+**怎么发现的** ✅：拿一个文本文件改名成 `bad.ico` ✅ —— 构建跑到 stub 资源编译才炸 ✅：
+
+```
+app.rc(1) : error RC2175 : resource file ...\bad.ico is not in 3.00 format
+```
+
+用户视角：错误信息看不懂 ✅、发生在构建后半段（前面十几秒白跑）✅、退出码还是 1（不是配置错误）✅。
+
+**修法** ✅：`_validated_icon` 增加 ICO 头校验 ✅ ——
+
+| 校验 | 判定 |
+| --- | --- |
+| 头 6 字节 | `struct.unpack('<HHH')`：reserved=0 / type=1 / count>=1 ✅ |
+| 目录完整 | `size >= 6 + 16*count` ✅（截断的图标）✅ |
+| 失败 | `ConfigError`（退出码 **3**）+ 中文说明 + 期望头 ✅ |
+
+**实测** ✅：`bad.ico`（文本）-> `[cratix] 配置错误：图标文件不是有效的 .ico（缺少 ICO 头）…` ✅、退出码 3 ✅；
+真实图标（`test_icon` 的 base64 ICO）仍然编进 exe（`ExtractIconExW` 数到 1 个）✅。
+
+`tests/test_config.py` 加 2 条（拒绝伪 ICO ✅ / 接受合法头 ✅）。
+
+**顺手修文档格式** ✅：`CHANGELOG.md` 的「改进」段因为多轮插入时少了行尾换行 ✅，31 处条目被拼到上一行 ✅
+（`…照样提示）。- **构建摘要…` ✅）。已按 `- **` 断行修正 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1268.4 s** ✅ / **272 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -102,6 +102,27 @@ class ConfigTest(unittest.TestCase):
                 load_config(path, {"icon": str(root / "missing.ico")})
             self.assertIn("不存在", str(ctx.exception))
 
+    # **ICO 头** ✅：PNG/文本改名成 .ico 以前一路进到 rc.exe -> RC2175（看不懂 + 构建后半段）。
+    def test_icon_override_rejects_non_ico_content(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, """[project]\nentry = "pkg:main"\n""")
+            fake = root / "fake.ico"
+            fake.write_bytes(b"not an icon")
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path, {"icon": str(fake)})
+            self.assertIn("不是有效的 .ico", str(ctx.exception))
+
+    def test_icon_override_accepts_valid_header(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, """[project]\nentry = "pkg:main"\n""")
+            good = root / "good.ico"
+            # 1 张图标的目录项（16 字节）+ 一点数据
+            good.write_bytes(bytes([0, 0, 1, 0, 1, 0]) + b"\x00" * 16 + b"\x00" * 8)
+            cfg = load_config(path, {"icon": str(good)})
+            self.assertEqual(str(cfg.icon), str(good))
+
     def test_icon_override_must_not_be_empty(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

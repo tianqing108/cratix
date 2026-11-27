@@ -23,100 +23,134 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：270 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：272 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 改进
 
+- **`.ico` 内容非法要等到 rc.exe 才炸**：把 PNG/文本改名成 `.ico` 时，以前一路进到资源编译，
+  报 `RC2175 ... is not in 3.00 format`（看不懂，还在构建后半段）。现在配置校验阶段就看 ICO 头
+  （`00 00 01 00 <数量>` + 目录项长度），给出中文错误并退出 3。
 - **`cratix build --quiet`**：只保留警告/错误 + 精简摘要（产物 + 体积 + 总耗时）；进度行、阶段耗时表、
-  `[payload]` 统计全部静默 —— CI 日志不再几十行。警告仍然必须可见（实测 include_files 拼错照样提示）。- **构建摘要按产物分别给出体积**：多目标（onefile + onedir）以前只有聚合的 `产物大小`，分不清谁大；
-  现在每个产物一行 + 人类可读单位（`14.8 MB（15537865 字节）`），`report.json` 新增 `artifacts`。- **项目顶层包被站点同名包覆盖**：第三方包 `import mytop`、站点里也有 `mytop` 时，站点版本会被收进
+  `[payload]` 统计全部静默 —— CI 日志不再几十行。警告仍然必须可见（实测 include_files 拼错照样提示）。
+- **构建摘要按产物分别给出体积**：多目标（onefile + onedir）以前只有聚合的 `产物大小`，分不清谁大；
+  现在每个产物一行 + 人类可读单位（`14.8 MB（15537865 字节）`），`report.json` 新增 `artifacts`。
+- **项目顶层包被站点同名包覆盖**：第三方包 `import mytop`、站点里也有 `mytop` 时，站点版本会被收进
   载荷并覆盖项目条目 -> 产物打印站点版本（实测 `dep-site`，应为 `dep-project`）。现在项目根下的
-  包/模块自动登记为 `project_tops`：站点同名包跳过，第三方引用时按需补收项目版本（.pyc 回退）。- **`exclude_modules` 的子模块前缀不生效**：`is_excluded_module` 支持 `pkg.tests` 前缀，但收集器
+  包/模块自动登记为 `project_tops`：站点同名包跳过，第三方引用时按需补收项目版本（.pyc 回退）。
+- **`exclude_modules` 的子模块前缀不生效**：`is_excluded_module` 支持 `pkg.tests` 前缀，但收集器
   只拿**顶层包名**去比 -> 写 `exclude_modules = ["pkg.tests"]` 时整个 `pkg` 照收（或整包被裁），
-  子模块裁不掉。现在 `_collect_package_dir` 按文件/目录的模块路径判定，子模块与包数据一起跳过。- **`native_in_package` 覆盖能把解释器本体甩掉**：用户只写 `["zlib1.dll"]` 时，载荷缺
+  子模块裁不掉。现在 `_collect_package_dir` 按文件/目录的模块路径判定，子模块与包数据一起跳过。
+- **`native_in_package` 覆盖能把解释器本体甩掉**：用户只写 `["zlib1.dll"]` 时，载荷缺
   `python3xx.dll` / `python3.dll` -> 产物直接起不来（没有任何提示）。现在覆盖是**追加**语义：
-  缺的必需项自动补回并打印警告。- **裁剪警告的判定和实际裁剪口径不一致**：警告只做集合交集 -> `exclude_modules` 的前缀写法
+  缺的必需项自动补回并打印警告。
+- **裁剪警告的判定和实际裁剪口径不一致**：警告只做集合交集 -> `exclude_modules` 的前缀写法
   永远不告警；`exclude_packages` 也不参与。现在统一成一个判定（前缀 / 精确名分清楚），
-  并在 README 里把四个裁剪键的语义写明确。- **`[payload] exclude_stdlib` 对“顶层单文件模块”不生效**：条目名是 `wave.pyc`，裁剪检查却拿
+  并在 README 里把四个裁剪键的语义写明确。
+- **`[payload] exclude_stdlib` 对“顶层单文件模块”不生效**：条目名是 `wave.pyc`，裁剪检查却拿
   `wave.pyc` 去比 `wave` -> 永远匹配不上（包目录能裁掉，单文件模块裁不掉）。构建还会打印
   “项目 import 了被裁掉的模块”警告，但载荷里明明还有 —— 现在比较前先剥掉 `.pyc` 后缀；
-  内层 `pythonXY.zip` 的收集路径同样修正。- **入口崩溃时，之前 `print` 的缓冲内容全丢**：入口抛异常时 stub 直接 `return 4`、跳过
+  内层 `pythonXY.zip` 的收集路径同样修正。
+- **入口崩溃时，之前 `print` 的缓冲内容全丢**：入口抛异常时 stub 直接 `return 4`、跳过
   `Py_FinalizeEx` -> stdout 缓冲区没冲 -> 崩溃日志里看不到“崩之前发生了什么”。现在 Python 失败
-  路径（入口异常 / async 入口误用）先摘下异常、flush stdout/stderr、再挂回去，然后才打印失败信息。- **GUI 产物的错误日志在只读目录静默失败**：`stub_error.log` 只写 exe 同目录，装进 Program Files
+  路径（入口异常 / async 入口误用）先摘下异常、flush stdout/stderr、再挂回去，然后才打印失败信息。
+- **GUI 产物的错误日志在只读目录静默失败**：`stub_error.log` 只写 exe 同目录，装进 Program Files
   这类位置时写不进去，弹窗却仍说“详细日志已写入同目录”。现在优先 exe 目录、失败时回退到
-  `%TEMP%\cratix_<exe>_stub_error.log`，弹窗显示**实际路径**；都写不了时如实提示。- **`async def main` 直接当入口会静默成功**：入口返回协程对象，以前被当成“非 int 返回值”忽略 ->
+  `%TEMP%\cratix_<exe>_stub_error.log`，弹窗显示**实际路径**；都写不了时如实提示。
+- **`async def main` 直接当入口会静默成功**：入口返回协程对象，以前被当成“非 int 返回值”忽略 ->
   进程退出 0（只在 stderr 留 `coroutine was never awaited` 警告）—— CI 假绿。现在明确报错
-  （退出码 3 + 提示用 `asyncio.run` 包一层）；同步入口里 `asyncio.run` 的返回值仍按退出码处理。- **`multiprocessing` 在产物里会递归爆进程**：`sys.frozen=True` 时 stdlib 用
+  （退出码 3 + 提示用 `asyncio.run` 包一层）；同步入口里 `asyncio.run` 的返回值仍按退出码处理。
+- **`multiprocessing` 在产物里会递归爆进程**：`sys.frozen=True` 时 stdlib 用
   `[sys.executable, "--multiprocessing-fork", k=v...]` 调起子进程，产物会**再跑一遍应用入口**
   -> Pool/Process 递归 spawn（实测差点把机器打满）。现在引导模块识别该参数并交给
-  `multiprocessing.freeze_support()`；实测 `Pool(1).map(...)` 在产物里返回 9。- **`--full` 的性能基准没有回归护栏**：跑出来多少都算 PASS。现在 `bench_aot.py` 支持 `--min-geo R`
+  `multiprocessing.freeze_support()`；实测 `Pool(1).map(...)` 在产物里返回 9。
+- **`--full` 的性能基准没有回归护栏**：跑出来多少都算 PASS。现在 `bench_aot.py` 支持 `--min-geo R`
   （GEO 低于下限即 FAIL），`check.py --full` 带 `--min-geo 1.10` —— 实测噪声 ±0.02（1.30~1.44 是
-  机器降频/缓存差异），真正的回退会掉到 1.0 附近，因此这个下限足够保守。- **`include_files` 模式拼错会静默漏包**：显式声明却匹配不到文件时以前什么都不说 -> 运行期
+  机器降频/缓存差异），真正的回退会掉到 1.0 附近，因此这个下限足够保守。
+- **`include_files` 模式拼错会静默漏包**：显式声明却匹配不到文件时以前什么都不说 -> 运行期
   `FileNotFoundError`。现在构建会警告“这些 include_files 模式没有匹配到文件”，`report.json` 新增
-  `empty_include_patterns`（只警告不拦构建，与 `missing_tops` 同口径）。- **`cratix info` 看不到“第三方包从哪里找”**：漏包时最常问的就是这个。现在 info 会列出实际使用的
-  **site 根**（用户 site / 系统 site / `CRATIX_SITE_PACKAGES`），顺序与收集一致。- **项目里的数据文件不会进载荷**：应用用 `Path(__file__).with_name("data.txt")` 读模板/词表时，
+  `empty_include_patterns`（只警告不拦构建，与 `missing_tops` 同口径）。
+- **`cratix info` 看不到“第三方包从哪里找”**：漏包时最常问的就是这个。现在 info 会列出实际使用的
+  **site 根**（用户 site / 系统 site / `CRATIX_SITE_PACKAGES`），顺序与收集一致。
+- **项目里的数据文件不会进载荷**：应用用 `Path(__file__).with_name("data.txt")` 读模板/词表时，
   产物启动就 `FileNotFoundError`（项目只收 `.py` 模块）。新增
   `[payload] include_files = ["app/*.json"]`（相对项目根的 glob），文件按相对路径进载荷，
   运行期由 VFS 读；`report.json` 的 `project_data_files` 可核对。CLI 也可用 `--include-file "app/*.txt"`
-  （可重复、与配置合并去重、同样校验）；`cratix info` 会显示「数据文件」。- **`cratix verify --exe <onedir 目录>` 报“产物不存在”**：目录明明在，只是里面才是 exe。现在给目录时
-  自动选里面唯一的 `.exe`（多个时列出候选让你指定）；`--exe <exe>` 行为不变。- **`importlib.resources` 读不了打进包的**数据文件**：包数据条目用 ZSTD 存，产物里 zipfile 解压 ZSTD
+  （可重复、与配置合并去重、同样校验）；`cratix info` 会显示「数据文件」。
+- **`cratix verify --exe <onedir 目录>` 报“产物不存在”**：目录明明在，只是里面才是 exe。现在给目录时
+  自动选里面唯一的 `.exe`（多个时列出候选让你指定）；`--exe <exe>` 行为不变。
+- **`importlib.resources` 读不了打进包的**数据文件**：包数据条目用 ZSTD 存，产物里 zipfile 解压 ZSTD
   依赖 `compression.zstd`（在 zipfile 导入那一刻尝试导入，引导模块早期导入时扩展还没装好）->
   `RuntimeError: Compression requires the (missing) compression.zstd module`。
   现在只有原生二进制（`.pyd`/`.dll`/…）用 ZSTD，其它条目一律 DEFLATE（zipfile 原生支持）；
-  实测 openpyxl 产物只增大 **+20 KB（+0.08%）**。- **产物里 `importlib.metadata` 查不到已打包的第三方包版本**：只收了代码、没收集器的
+  实测 openpyxl 产物只增大 **+20 KB（+0.08%）**。
+- **产物里 `importlib.metadata` 查不到已打包的第三方包版本**：只收了代码、没收集器的
   `*.dist-info/METADATA` -> `pluggy.__version__`（内部调 `metadata.version("pluggy")`）直接
   `PackageNotFoundError`。现在把 METADATA 一起收进载荷（自定义 site 根也认）；
   且 METADATA 用 DEFLATE 存 —— zipfile 的 ZSTD 解压依赖 `compression.zstd`，产物里不一定有。
   同时把 `entry_points.txt` 一起收进载荷：产物里 `importlib.metadata.entry_points(group=...)` 能发现插件、
-  `EntryPoint.load()` 能加载。- **`import` 了没装的第三方模块，构建期几乎没有提示**：只有一行 payload 日志，`report.json` 里看不到，
+  `EntryPoint.load()` 能加载。
+- **`import` 了没装的第三方模块，构建期几乎没有提示**：只有一行 payload 日志，`report.json` 里看不到，
   CI 只能等运行时 `ModuleNotFoundError`。现在构建末尾打印明确**警告**（不拦构建 —— 可选依赖常见），
-  `report.json` 新增 `missing_tops`；项目自己的顶层包（未解析的子模块）不会误报。- **中文 Windows 控制台下 `--full` 的探针 / 克隆自检会“假 FAIL”**：这些脚本直接 `print("… ✅")`，
+  `report.json` 新增 `missing_tops`；项目自己的顶层包（未解析的子模块）不会误报。
+- **中文 Windows 控制台下 `--full` 的探针 / 克隆自检会“假 FAIL”**：这些脚本直接 `print("… ✅")`，
   子进程 stdout 是 cp936 -> `UnicodeEncodeError` -> 门里看起来是探针/克隆失败（实际是脚本自己崩了）。
   现在 `check.py` 给所有子进程设 `PYTHONIOENCODING=utf-8`，探针/克隆自检/基准脚本自身也先切 UTF-8 输出；
   cp936 模拟下 `check_clone.py` 与探针都能正常跑完。`scripts/coverage_report.py` / `probe_frozen.py`
-  也补了同样的 UTF-8 输出切换（覆盖率报告里的 ✅ 同样会让脚本崩），并加了静态守护测试。- **`entry` 属性拼错要等产物启动才报**：`entry = "app.main:mian"` 以前能构建成功，运行期才
+  也补了同样的 UTF-8 输出切换（覆盖率报告里的 ✅ 同样会让脚本崩），并加了静态守护测试。
+- **`entry` 属性拼错要等产物启动才报**：`entry = "app.main:mian"` 以前能构建成功，运行期才
   “入口模块缺少属性”（退出码 3）。现在构建期做一次宽松的**静态检查**（模块里任何位置都没有这个
   绑定就失败）；`exec` / `globals` / 模块 `__getattr__` / `import *` 动态注入会自动跳过。
 - **`CRATIX_CONFIG` 环境变量不生效**：文档写着“优先级最高”，但只有 `defaults` 导入期认它，
   构建期 `apply_policy(cfg.policy)` 会覆盖。现在统一到 `find_config`（`--config` > `CRATIX_CONFIG` > 向上查找）；
-  指向的文件不存在会给出明确错误。- **从别的目录 `--config` 构建时裁剪表被静默忽略**：`apply_policy(cfg.policy)` 在“收集”之后才调，
+  指向的文件不存在会给出明确错误。
+- **从别的目录 `--config` 构建时裁剪表被静默忽略**：`apply_policy(cfg.policy)` 在“收集”之后才调，
   收集阶段用的还是 defaults 导入时（cwd 配置）的旧表；`payload.PROJECT_TOPS` 还有模块级别名，
   永远停在导入时的值。现在构建开始就应用策略、`project_tops` 动态读取；
   实测 `project_tops` / `exclude_packages` 在 `--config proj/cratix.toml`（cwd 是父目录）下也生效。
   `apply_policy` 同时改成**全量重置**（同一进程连续构建不会粘住上一轮的裁剪表；`native_in_package` 空值回内置默认）。
-- 顺带补了控制台 UTF-8 的端到端测试（中文/emoji 的 stdout/stderr/argv/stdin，原先只有路径测试）。- **`explain --json` 找不到“哪个模块整体回退”**：模块级回退（例如语法错误）只出现在人读输出和
+- 顺带补了控制台 UTF-8 的端到端测试（中文/emoji 的 stdout/stderr/argv/stdin，原先只有路径测试）。
+- **`explain --json` 找不到“哪个模块整体回退”**：模块级回退（例如语法错误）只出现在人读输出和
   `reasons[]` 里，CI 只能看到 `ratio=0`。现在 `modules[]` 带 `module_ok` / `module_reason`，
   并新增 `module_fallbacks[]`（模块 / 原因）。
 - `[payload] qt_keep_plugins` 一直是**未接线的预留项**（Qt 插件最小集没实现）：现在设置时会提示“预留项”，
-  不再让人误以为生效。- **动态导入的依赖没法显式声明**：静态扫描看不见 `''.join(['plug','gy'])` 这种 import，
+  不再让人误以为生效。
+- **动态导入的依赖没法显式声明**：静态扫描看不见 `''.join(['plug','gy'])` 这种 import，
   以前只能“靠宿主机器上装着”，换台机器就 `ModuleNotFoundError`。新增
   `[payload] include_modules = ["pluggy"]`（顶层模块名清单），把这类依赖收进载荷；
   写成包内路径会报错，标准库名会提示无需声明。CLI 也可用 `--include-module pluggy`（可重复）；
-  `cratix info` 与 `cratix deps --json` 都会显示这一项。- **启动期仍会执行宿主用户 site 的 `sitecustomize`**：Python 在 `Py_Initialize` 里就会 import 用户 site
+  `cratix info` 与 `cratix deps --json` 都会显示这一项。
+- **启动期仍会执行宿主用户 site 的 `sitecustomize`**：Python 在 `Py_Initialize` 里就会 import 用户 site
   的 `sitecustomize`，比引导模块早；现在 stub 在**映射解释器之前**用 `_wputenv_s` 设 `PYTHONNOUSERSITE`
-  （实测：映射之后再 `SetEnvironmentVariableW` 不生效 —— `sys.flags.no_user_site` 仍是 0）。- **运行期会悄悄用宿主用户 site 的包**：拼出来的动态 import（静态扫描看不见）会从**构建机**的
+  （实测：映射之后再 `SetEnvironmentVariableW` 不生效 —— `sys.flags.no_user_site` 仍是 0）。
+- **运行期会悄悄用宿主用户 site 的包**：拼出来的动态 import（静态扫描看不见）会从**构建机**的
   用户 site 捡到包 -> 本机可跑、换台机器 `ModuleNotFoundError`（实测 pluggy）。
   现在引导模块默认把用户 site 从 `sys.path` 摘掉（A 形态解释器不认 `PYTHONNOUSERSITE`），
-  `CRATIX_ALLOW_USER_SITE=1` 可显式放行；stub 同时设置 `PYTHONNOUSERSITE` 作为 B 形态兜底。- **`pip install --user` 的包被静默漏收**：第三方收集只认 `sysconfig` 的 purelib（系统 site），
+  `CRATIX_ALLOW_USER_SITE=1` 可显式放行；stub 同时设置 `PYTHONNOUSERSITE` 作为 B 形态兜底。
+- **`pip install --user` 的包被静默漏收**：第三方收集只认 `sysconfig` 的 purelib（系统 site），
   用户 site（Windows 非管理员 pip 的默认落点）里的包只打印一行“找不到”就继续；
   产物其实是从**构建机**的用户 site 捡到包的，换台机器就 `ModuleNotFoundError`。
-  现在系统 + 用户 site 一起收（用户 site 在前，与解释器 `sys.path` 一致），`CRATIX_SITE_PACKAGES` 支持多根。- **配置拼错不报错**：`[build] target`（少个 s）会用默认值构建、`[payload] exclude_module` 静默无效；
+  现在系统 + 用户 site 一起收（用户 site 在前，与解释器 `sys.path` 一致），`CRATIX_SITE_PACKAGES` 支持多根。
+- **配置拼错不报错**：`[build] target`（少个 s）会用默认值构建、`[payload] exclude_module` 静默无效；
   现在未知项直接报错并给最接近的名字，纯附加项（如 `[project] description`）打印“已忽略”提示；
   `targets = []` 也报错（以前静默按 onefile 构建）。
 - **`--strict-aot` 配 pyc 后端等于没检查**：以前静默 PASS；现在报用法错误（退出码 3），
   因为 pyc 后端一个函数都不 AOT。
-- `[compiler] scope / packages / skip` 是 PLAN 里的预留项：设置时打印“还没实现”，避免误以为生效。- **TOML 类型不校验导致“静默写反”**：`console = "false"`（带引号）以前走 `bool("false")` -> `True`，
+- `[compiler] scope / packages / skip` 是 PLAN 里的预留项：设置时打印“还没实现”，避免误以为生效。
+- **TOML 类型不校验导致“静默写反”**：`console = "false"`（带引号）以前走 `bool("false")` -> `True`，
   窗口/控制台形态正好相反；`targets = "onedir"` 被 `list()` 拆成字符 -> “未知构建目标：o”；
   `exclude_modules = "json"` 被 `tuple()` 拆成字符 -> 静默裁掉以 j/s/o/n 开头的模块。
-  现在 `[project]` / `[build]` / `[compiler]` / `[payload]` 的布尔、字符串、字符串数组都有类型校验并给出改法。- **`name` / `version` 里的路径字符会把产物写错地方**：实测 `name = "../evil"` 时构建成功，
+  现在 `[project]` / `[build]` / `[compiler]` / `[payload]` 的布尔、字符串、字符串数组都有类型校验并给出改法。
+- **`name` / `version` 里的路径字符会把产物写错地方**：实测 `name = "../evil"` 时构建成功，
   产物落到 `build/`（`build/public` 之外），`verify` 又按 glob 取到**旧产物**并 PASS；
-  现在配置阶段直接拒绝（文件名保留字符 / 空值），`verify` 也改为先按 `<name>_<version>` 精确找产物。- **`--icon` 非 `.ico` 会拖到 rc.exe 才报错**：配置文件早就校验，CLI 覆盖却只查“文件存在”，
+  现在配置阶段直接拒绝（文件名保留字符 / 空值），`verify` 也改为先按 `<name>_<version>` 精确找产物。
+- **`--icon` 非 `.ico` 会拖到 rc.exe 才报错**：配置文件早就校验，CLI 覆盖却只查“文件存在”，
   于是一路进到 `RC2175 ... is not in 3.00 format`；现在两条路共用同一份校验（存在 / `.ico` / 非空）。
 - **`cratix verify --exe` 也要求 cratix.toml**：发行/CI 机器上只有产物时被“找不到 cratix.toml”挡住；
   现在只给 `--exe` 就不需要配置（两者都没有时才报用法错误）。
 - **项目模块与标准库同名**：`json.py` 会被标准库包盖住、`json/` 包会覆盖标准库条目——
   实测后者让产物 `bootstrap 装载失败`（启动即崩）；现在构建期直接失败并给出改名建议。
-  同时 `python -m cratix` 从项目根运行时不再被项目里的 `json.py` 搞崩（启动时把 cwd 从 `sys.path` 摘掉）。- **入口退出码恒为 0**：`def main(): return 1` 或 `sys.exit(2)` 的打包产物以前都以 0 退出，
+  同时 `python -m cratix` 从项目根运行时不再被项目里的 `json.py` 搞崩（启动时把 cwd 从 `sys.path` 摘掉）。
+- **入口退出码恒为 0**：`def main(): return 1` 或 `sys.exit(2)` 的打包产物以前都以 0 退出，
   `verify --entry` 因此对“业务失败”判 PASS；现在入口返回 `int` 就是进程退出码、
   `SystemExit` 按 CPython 顶层语义翻译（None→0 / int→N / 其他打印后 1），其他异常仍是 4；
 - 类里同名方法（`@property` + `@x.setter`）导致 C 重定义；

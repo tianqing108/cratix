@@ -88,6 +88,27 @@ def _validated_icon(icon: Path) -> Path:
         raise ConfigError(f"图标必须是 .ico：{icon}")
     if icon.stat().st_size == 0:
         raise ConfigError(f"图标文件为空：{icon}")
+    # **ICO 头也要验** ✅：`bad.ico` 里塞文本/PNG 时 ✅，以前一路进到 rc.exe ✅ ->
+    # `RC2175 : resource file ... is not in 3.00 format` ✅（用户看不懂 ✅，还发生在构建后半段 ✅）。
+    # ICO 头：reserved=0 / type=1 / count>=1，随后是 16 字节/张的目录项 ✅。
+    import struct
+
+    try:
+        with icon.open("rb") as fh:
+            head = fh.read(6)
+            size = icon.stat().st_size
+    except OSError as exc:
+        raise ConfigError(f"图标文件读不了：{icon}（{exc}）") from exc
+    if len(head) < 6:
+        raise ConfigError(f"图标文件不是有效的 .ico（文件头太短）：{icon}")
+    reserved, kind, count = struct.unpack("<HHH", head)
+    if reserved != 0 or kind != 1 or count < 1:
+        raise ConfigError(
+            f"图标文件不是有效的 .ico（缺少 ICO 头）：{icon}\n"
+            "  期望文件头是 00 00 01 00 <图标数量>；把 PNG/文本改名成 .ico 会在这里被拦下。"
+        )
+    if size < 6 + 16 * count:
+        raise ConfigError(f"图标文件不完整（目录项缺失）：{icon}")
     return icon
 
 
