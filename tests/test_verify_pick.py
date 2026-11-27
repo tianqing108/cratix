@@ -66,6 +66,28 @@ class PickExeTest(unittest.TestCase):
             self.assertEqual(_pick_exe(None, str(exe)), exe.resolve())
             self.assertIsNone(_pick_exe(None, str(Path(tmp) / "missing.exe")))
 
+    def test_explicit_onedir_directory_picks_single_exe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "new_2.0"
+            d.mkdir()
+            exe = d / "new.exe"
+            exe.write_bytes(b"x")
+            self.assertEqual(_pick_exe(None, str(d)), exe)
+
+    def test_explicit_directory_without_exe_returns_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "empty"
+            d.mkdir()
+            self.assertIsNone(_pick_exe(None, str(d)))
+
+    def test_explicit_directory_with_multiple_exes_returns_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "multi"
+            d.mkdir()
+            (d / "a.exe").write_bytes(b"a")
+            (d / "b.exe").write_bytes(b"b")
+            self.assertIsNone(_pick_exe(None, str(d)))
+
     def test_cfg_none_without_explicit_returns_none(self):
         self.assertIsNone(_pick_exe(None, ""))
 

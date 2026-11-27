@@ -295,7 +295,21 @@ def _fallback_hints(reasons) -> list:
 def _pick_exe(cfg, explicit: str):
     if explicit:
         path = Path(explicit).resolve()
-        return path if path.is_file() else None
+        if path.is_file():
+            return path
+        # **onedir 目录** ✅：用户/CI 自然会把整个产物目录丢给 --exe ✅ ——
+        # 以前直接报“产物不存在” ✅（目录明明在 ✅）。
+        if path.is_dir():
+            exes = sorted(p for p in path.glob("*.exe") if p.is_file())
+            if len(exes) == 1:
+                print("[cratix] 提示：--exe 给的是目录，自动选里面的 " + exes[0].name, file=sys.stderr)
+                return exes[0]
+            if not exes:
+                print("[cratix] 目录里没有 .exe：" + str(path), file=sys.stderr)
+            else:
+                print("[cratix] 目录里有多个 .exe，请直接指定其中一个："
+                      + ", ".join(p.name for p in exes[:10]), file=sys.stderr)
+        return None
     if cfg is None:
         return None
     out = cfg.out_dir
@@ -337,7 +351,11 @@ def _cmd_verify(args) -> int:
     exe = _pick_exe(cfg, args.exe)
     if exe is None:
         if args.exe:
-            print("[cratix] 指定的产物不存在：" + str(Path(args.exe).resolve()), file=sys.stderr)
+            given = Path(args.exe).resolve()
+            if given.is_dir():
+                print("[cratix] 无法从目录确定产物（见上方提示）：" + str(given), file=sys.stderr)
+            else:
+                print("[cratix] 指定的产物不存在：" + str(given), file=sys.stderr)
         else:
             print("[cratix] 找不到产物（先跑 cratix build）", file=sys.stderr)
         return EXIT_RUNTIME_FAIL

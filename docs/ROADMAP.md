@@ -1857,6 +1857,30 @@ AOT+第三方+`importlib.metadata` 仍正常 ✅；两次构建 sha256 一致 �
 `tests/e2e/test_entry_points.py` 守住 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**929.1 s** ✅ / **236 项测试** ✅）。
+## 追加：#244 onedir 的元数据/资源/入口点 + `verify --exe <目录>` ✅
+
+**onedir 形态复核** ✅（前几轮只测 onefile ✅）：一个 onedir 工程同时用
+`importlib.metadata.version` + `importlib.resources` + `entry_points` ✅：
+
+| 检查 | 结果 |
+| --- | --- |
+| 构建产物 | `odx_0.1.0\odx.exe` + `payload.zip` ✅ |
+| 元数据 / 资源 / 入口点 | `version=1.0` ✅ / `data=onedir-data` ✅ / `hook=onedir-hook` ✅ |
+| **整个目录搬走**再跑 | 正常 ✅（exe 旁边的 payload.zip 相对解析 ✅） |
+| `verify --exe <onedir 目录>` | 以前报“指定的产物不存在” ✅ -> 现在自动选目录里唯一的 exe ✅ |
+
+**顺手修的 UX** ✅：`--exe` 给目录时 ✅：
+
+| 目录内容 | 行为 |
+| --- | --- |
+| 恰好 1 个 `.exe` | 自动选它 ✅（打印提示 ✅） |
+| 没有 `.exe` | “目录里没有 .exe” + “无法从目录确定产物” ✅（不再说“不存在” ✅） |
+| 多个 `.exe` | 列出候选让你直接指定 ✅ |
+
+**实测** ✅：`tests/e2e/test_onedir_extras.py`（构建 ✅ + 搬移 ✅ + 目录 verify ✅）、
+`tests/test_verify_pick.py` 新增 3 条（单 exe / 无 exe / 多 exe ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**941.8 s** ✅ / **240 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

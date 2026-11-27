@@ -20,14 +20,15 @@
   `--strict-aot`（任何回退即失败）与 `--strict-aot-allow`（按原因子串放行已知可接受的回退）。
 - **示例**：`examples/hello`（最小）、`examples/notes`（类/异常/JSON/子命令，AOT 16/16）、
   `examples/stats`（枚举/try-finally/argparse，AOT 12/12）—— 三个都进质量门做**严格 AOT 构建**。
-- **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
+- **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：236 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：240 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **`importlib.resources` 读不了打进包的**数据文件**：包数据条目用 ZSTD 存，产物里 zipfile 解压 ZSTD
+- **`cratix verify --exe <onedir 目录>` 报“产物不存在”**：目录明明在，只是里面才是 exe。现在给目录时
+  自动选里面唯一的 `.exe`（多个时列出候选让你指定）；`--exe <exe>` 行为不变。- **`importlib.resources` 读不了打进包的**数据文件**：包数据条目用 ZSTD 存，产物里 zipfile 解压 ZSTD
   依赖 `compression.zstd`（在 zipfile 导入那一刻尝试导入，引导模块早期导入时扩展还没装好）->
   `RuntimeError: Compression requires the (missing) compression.zstd module`。
   现在只有原生二进制（`.pyd`/`.dll`/…）用 ZSTD，其它条目一律 DEFLATE（zipfile 原生支持）；

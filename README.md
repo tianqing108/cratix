@@ -41,8 +41,8 @@
 - **语言子集**：类（含属性槽位 / 原生方法描述符 / 元类 / 枚举 / `Generic[T]`）、闭包与 `nonlocal`、`try/except/else/finally`、`with`、推导式与生成器表达式、`match`（常用形态）、装饰器跳板、模块级注解。
 - **性能**：全部用例几何平均 **1.31–1.38×**（**基准必须在干净状态下跑** —— 排在一长串重活后面量到的是负载：门里实测末尾 1.30× vs 最前 1.35–1.38×，所以质量门把基准放在**第一步**）（`loop_num` 3.7–4.4× / `add` 1.58–1.64× / `control` 1.55× / `loop_str` 1.55–1.6×）；
   数字是 `--repeat 5` 的多次实测**区间**（同一份代码在不同机器负载下会差 10%+，所以不写单点值）；方法调用 **1.08–1.10×**（直调 + 元组，见 ROADMAP #191~#193 的取舍记录）。
-- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **236 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
-  零落盘冒烟 + **产物真实入口运行**（本轮实测 **929.1 s / PASS**，其中 **236 项测试 917.8 s** ——
+- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **240 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
+  零落盘冒烟 + **产物真实入口运行**（本轮实测 **941.8 s / PASS**，其中 **240 项测试 930.2 s** ——
   端到端测试会**真打包真运行**，所以它占大头）；
   加 **`--full`** 额外跑**四个**第三方包探针（pip / pytest / openpyxl / pluggy）+ **克隆自检** + 性能基准（约 +5 分钟，适合夜间/发版前，一条命令覆盖全部）。
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
@@ -106,7 +106,7 @@ cratix build   [--config cratix.toml] [--target onefile|onedir] [--entry mod:att
                 [--strict-aot] [--include-module 顶层模块]
 cratix deps    [--config cratix.toml] [--entry mod:attr] [--json]  # 项目内模块 -> 文件
 cratix explain [--config cratix.toml] [--module 子串] [--only fallback] [--json] [--limit N]   # 为什么没 AOT
-cratix verify  [--config cratix.toml] [--exe path] [--zero-disk] [--no-console] [--entry]
+cratix verify  [--config cratix.toml] [--exe path|onedir目录] [--zero-disk] [--no-console] [--entry]
 cratix init    <目录> [--name 名称] [--package 包名] [--force]   # 脚手架（默认不覆盖已有文件）
 cratix info    [--config cratix.toml]                    # 生效配置 + 工具链（Python/MSVC/平台）
 cratix doctor                                            # 环境体检：逐条判定能不能构建
@@ -244,7 +244,7 @@ include_modules = []     # 动态导入/插件式依赖的显式清单（顶层�
 | 相对路径找不到文件 | 产物**默认保留调用者的工作目录**；需要「锚定到 exe 旁边」时设 `CRATIX_CHDIR_EXE_DIR=1`（exe 目录也能从 `CRATIX_EXE_DIR` 读） |
 | 报错只有一行、没有调用栈 | 入口是 **AOT 编译的 C 代码**，没有 Python 帧；用 `raise X from Y` 或把上下文拼进消息（见 ROADMAP #205） |
 | 想确认产物没在盘上写东西 | `cratix verify --config cratix.toml --zero-disk` |
-| 手上只有产物、没有项目配置 | `cratix verify --exe <exe>` —— 不需要 `cratix.toml`（发行/CI 机器常用）；`--zero-disk` / `--no-console` 也能一起用 |
+| 手上只有产物、没有项目配置 | `cratix verify --exe <exe 或 onedir 目录>` —— 不需要 `cratix.toml`（发行/CI 机器常用）；onedir 目录里只有一个 `.exe` 时会自动选；`--zero-disk` / `--no-console` 也能一起用 |
 | 想验证应用**真实入口**能不能起来 | `cratix verify --entry` —— 不覆盖入口，直接跑你配置的 `entry`；退出码非 0 即 FAIL（入口返回非 0 / `SystemExit` 也算，默认跑的是内置冒烟入口） |
 | 想确认无控制台启动正常 | `cratix verify --config cratix.toml --no-console` |
 
