@@ -221,7 +221,11 @@ def _lock_build_dir(build_dir: Path):
     except OSError as exc:
         if handle is not None:
             handle.close()
-        raise SystemExit(f"[cratix] 另一个构建正在使用 {build_dir}（锁失败：{exc}）")
+        raise SystemExit(
+            f"[cratix] 另一个构建正在使用 {build_dir}（同一项目不支持并发构建）"
+            + chr(10)
+            + "  等它结束后重试；锁会随构建进程退出自动释放（不需要手工删锁文件）。"
+        )
     return handle
 
 
@@ -326,13 +330,22 @@ def _retry_on_lock(fn, attempts: int = 30, label: str = "产物写入"):
     上限从 12 提到 30：全量测试连跑时见过 13 秒仍被占用的情形（一次偶发失败）。
     """
     last: Exception | None = None
+    warned = False
     for attempt in range(attempts):
         try:
             return fn()
         except PermissionError as exc:
             last = exc
+            if not warned:
+                # **静默等待 30 秒很吓人** ✅：产物在跑/杀毒扫描时明说在等什么 ✅。
+                print(
+                    f"[cratix] 等待文件释放（{label}）：产物可能正在运行或被杀毒软件扫描；"
+                    "如长时间不结束请关闭正在运行的产物",
+                    file=sys.stderr,
+                )
+                warned = True
             time.sleep(min(0.2 * (attempt + 1), 2.0))
-    raise SystemExit(f"[cratix] {label} 失败（文件被占用 ✅）：{last}")
+    raise SystemExit(f"[cratix] {label} 失败（文件被占用）：{last}")
 
 
 def _ensure_writable_dir(path: Path) -> None:
