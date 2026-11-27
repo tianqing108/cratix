@@ -40,6 +40,18 @@ from .report import sha256_file, write_report
 SMOKE_MODULE = "cratix_smoke"
 
 
+def _artifact_bytes(path: Path) -> int:
+    """产物大小：文件取 stat；目录（onedir）取其中所有文件之和。"""
+    try:
+        if path.is_file():
+            return path.stat().st_size
+        if path.is_dir():
+            return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+    except OSError:
+        pass
+    return 0
+
+
 @dataclass
 class BuildOutcome:
     ok: bool = False
@@ -521,8 +533,10 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
         "version": cfg.version,
         "product": cfg.name,
         "exe": str(produced[0]) if produced else "",
-        "exe_bytes": produced[0].stat().st_size if produced else 0,
-        "exe_sha256": sha256_file(produced[0]) if produced else "",
+        # **onedir 产物是目录**：不能再当文件算 stat/sha256（实测踩过：只出 onedir 时构建末尾
+        # 直接抛 PermissionError 崩掉）
+        "exe_bytes": _artifact_bytes(produced[0]) if produced else 0,
+        "exe_sha256": sha256_file(produced[0]) if produced and produced[0].is_file() else "",
         "targets": [str(p) for p in produced],
         "planned_modules": len(closure.modules),
         "compiled_modules": len(compiled_modules),
