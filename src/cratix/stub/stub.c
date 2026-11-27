@@ -149,6 +149,7 @@ static fn_PyErr_Restore p_PyErr_Restore = NULL;
 static PyObject *p_PyExc_SystemExit = NULL;    /* 数据导出：指向 PyExc_SystemExit 变量 */
 static void *p_PyExc_SystemExit_addr = NULL;
 static PyObject *p_Py_None = NULL;             /* 数据导出：_Py_NoneStruct 本身就是对象 ✅ */
+static void *p_PyCoro_Type = NULL;             /* 数据导出：PyCoro_Type（判断入口返回了协程 ✅） */
 
 /* ---- 归档上下文 ---- */
 static zipidx_t g_zip;
@@ -2518,6 +2519,7 @@ int main(void) {
             p_PyExc_SystemExit_addr = (void *)GetProcAddress(hpy_disk, "PyExc_SystemExit");
             p_PyExc_SystemExit = p_PyExc_SystemExit_addr ? *(PyObject **)p_PyExc_SystemExit_addr : NULL;
             p_Py_None = (PyObject *)GetProcAddress(hpy_disk, "_Py_NoneStruct");
+            p_PyCoro_Type = (void *)GetProcAddress(hpy_disk, "PyCoro_Type");
         } else {
             p_Py_InitializeEx = (fn_Py_InitializeEx)mem_get_export(py, "Py_InitializeEx");
             p_Py_IsInitialized = (fn_Py_IsInitialized)mem_get_export(py, "Py_IsInitialized");
@@ -2561,6 +2563,7 @@ int main(void) {
             p_PyExc_SystemExit_addr = (void *)mem_get_export(py, "PyExc_SystemExit");
             p_PyExc_SystemExit = p_PyExc_SystemExit_addr ? *(PyObject **)p_PyExc_SystemExit_addr : NULL;
             p_Py_None = (PyObject *)mem_get_export(py, "_Py_NoneStruct");
+            p_PyCoro_Type = (void *)mem_get_export(py, "PyCoro_Type");
         }
         cy_log("[stub] api: init=%p isinit=%p finalize=%p run=%p errprint=%p\n",
                (void *)p_Py_InitializeEx, (void *)p_Py_IsInitialized, (void *)p_Py_FinalizeEx,
@@ -2844,6 +2847,15 @@ int main(void) {
                 return 4;
             }
         } else {
+            /* **async def 不能直接当入口** ✅：返回的是协程对象 ✅ —— 旧口径静默退出 0 ✅
+             * （只在 stderr 留 "coroutine ... was never awaited" ✅）-> CI 假绿 ✅。
+             * 这里**明确报错**（退出码 3）✅，与“入口配置错误”同口径 ✅。 */
+            if (p_PyCoro_Type && result && ((CpyObjectHead *)result)->ob_type == p_PyCoro_Type) {
+                cy_warn("[cratix] 入口返回了协程（async def 不能直接作为入口）：%s:%s\n", mod_name, attr);
+                cy_warn("  改成 def main(): return asyncio.run(_main())，或把入口换成同步函数\n");
+                if (p_Py_DecRef) p_Py_DecRef(result);
+                return 3;
+            }
             /* **入口返回 int 就是进程退出码** ✅（verify --entry / CI 靠它判成败 ✅）。
              * 其他返回值一律忽略 ✅ —— 避免把 `return {...}` 之类误当成错误码 ✅。 */
             if (p_PyLong_AsLongLong) {

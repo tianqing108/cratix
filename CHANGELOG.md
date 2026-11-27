@@ -23,11 +23,13 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：254 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：255 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **`multiprocessing` 在产物里会递归爆进程**：`sys.frozen=True` 时 stdlib 用
+- **`async def main` 直接当入口会静默成功**：入口返回协程对象，以前被当成“非 int 返回值”忽略 ->
+  进程退出 0（只在 stderr 留 `coroutine was never awaited` 警告）—— CI 假绿。现在明确报错
+  （退出码 3 + 提示用 `asyncio.run` 包一层）；同步入口里 `asyncio.run` 的返回值仍按退出码处理。- **`multiprocessing` 在产物里会递归爆进程**：`sys.frozen=True` 时 stdlib 用
   `[sys.executable, "--multiprocessing-fork", k=v...]` 调起子进程，产物会**再跑一遍应用入口**
   -> Pool/Process 递归 spawn（实测差点把机器打满）。现在引导模块识别该参数并交给
   `multiprocessing.freeze_support()`；实测 `Pool(1).map(...)` 在产物里返回 9。- **`--full` 的性能基准没有回归护栏**：跑出来多少都算 PASS。现在 `bench_aot.py` 支持 `--min-geo R`

@@ -2026,6 +2026,27 @@ if len(argv) > 1 and "--multiprocessing-fork" in argv:
 **基线** ✅：引导模块改了 ✅ -> `examples/hello` 新基线 **`54e04181…`** ✅（连续两次一致 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1000.8 s** ✅ / **254 项测试** ✅）。
+## 追加：#252 `async def main` 直接当入口：**明确报错** ✅（不再静默退出 0）
+
+**问题** ✅：入口 `entry = "app.main:main"` 写着 `async def main()` ✅ —— 产物启动后：
+
+| 观察 | 旧行为 |
+| --- | --- |
+| 退出码 | **0** ✅（协程对象被当成“非 int 返回值”忽略 ✅） |
+| stderr | 只有 `RuntimeWarning: coroutine 'main' was never awaited` ✅ |
+| CI | **假绿** ✅（`verify --entry` 也 PASS ✅） |
+
+**修法** ✅：stub 在入口调用之后 ✅、解析退出码之前 ✅，判返回对象的类型 ✅（新增数据导出
+`PyCoro_Type` ✅，磁盘/内存两条解释器路径都补 ✅）：命中协程 -> 打印
+“入口返回了协程（async def 不能直接作为入口）” + 提示 `asyncio.run` ✅，返回 **3** ✅。
+
+**实测** ✅：`tests/e2e/test_async_entry.py` —— 同一个产物 ✅：
+同步入口 `def main(): return asyncio.run(_run())` -> 打印 `async-work-done`、退出码 **7** ✅；
+`CRATIX_ENTRY=app.main:main_async` 切到协程入口 -> 退出码 **3** + 明确提示 ✅。
+
+**基线** ✅：stub 改了 ✅ -> `examples/hello` 新基线 **`eb3cb8f1…`** ✅（连续两次一致 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1031.9 s** ✅ / **255 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
