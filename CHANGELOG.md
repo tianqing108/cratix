@@ -23,10 +23,12 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：273 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：274 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 改进
 
+- **增量构建 correctness 有端到端断言**：改一个模块重编 -> 产物反映新值；并且**增量产物与全量重建逐字节一致**
+  （缓存命中最容易出的错是“旧字节被复用”，这条不变量直接把它钉住）。
 - **`report.json` 字段在 README 文档化**（CI 契约）：产品/产物/体积/sha256、模块分类、覆盖率明细、
   `missing_tops`、`empty_include_patterns`、`project_data_files`、`third_party_tops`、耗时等 25 个字段；
   `test_onedir_extras` 增加 key 集合断言，字段被误删会直接让门禁失败。

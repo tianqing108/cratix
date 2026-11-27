@@ -2377,6 +2377,23 @@ app.rc(1) : error RC2175 : resource file ...\bad.ico is not in 3.00 format
 **实测** ✅：`test_onedir_extras` PASS ✅（onedir 的 `artifacts[0].bytes` 也覆盖到 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1287.2 s** ✅ / **273 项测试** ✅）。
+## 追加：#269 增量构建 correctness 端到端断言 ✅
+
+**动机** ✅：构建里有大量按内容缓存的环节（项目 .pyc、第三方 .pyc、载荷条目、stub 复用）✅ ——
+最危险的错误是“命中了旧缓存 ✅ -> 产物悄悄用旧字节”✅，而现有门禁只验证**同一次构建**可复现 ✅。
+
+**用例** ✅（`tests/e2e/test_incremental_rebuild.py` ✅）：
+
+| 步骤 | 断言 |
+| --- | --- |
+| 构建 -> 运行 | `value=one` ✅ |
+| 改 `app/helper.py` -> 重编 -> 运行 | `value=two` ✅（缓存没把旧 pyc 复用回来 ✅） |
+| 记录增量产物 sha256 -> 删 `build/` -> 全量重建 | **sha256 完全一致** ✅ |
+
+最后一条是关键不变量 ✅：增量命中的产物必须与 clean build 逐字节相同 ✅
+（等价于“缓存的唯一作用 = 省时间，不改变字节” ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1339.3 s** ✅ / **274 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
