@@ -502,6 +502,20 @@ def _cmd_doctor(args) -> int:
     except OSError as exc:
         check("临时目录可写", False, str(exc))
 
+    # 5.5) site-packages（第三方依赖的来源；构建缺它会直接失败）
+    try:
+        from .build.pipeline import _site_packages
+
+        site_roots = list(_site_packages() or ())
+        check(
+            "site-packages",
+            bool(site_roots),
+            str(len(site_roots)) + " 个根" if site_roots else "系统/用户 site 都不存在；设 CRATIX_SITE_PACKAGES",
+        )
+    except Exception as exc:  # noqa: BLE001 - 体检项失败不影响其它项
+        site_roots = []
+        check("site-packages", False, type(exc).__name__ + "：" + str(exc))
+
     # 6) 项目体检（找到 cratix.toml 时）：entry 源码/属性、include_files、目录可写、严格 AOT 后端
     config_path = Path(args.config).resolve() if getattr(args, "config", "") else find_config()
     if config_path is not None:
@@ -547,6 +561,19 @@ def _cmd_doctor(args) -> int:
                 check("项目目录可写", True, str(cfg.project_root))
             except OSError as exc:
                 check("项目目录可写", False, str(exc))
+            declared = list(getattr(cfg, "include_modules", None) or ())
+            if declared:
+                missing_mods = []
+                for top in declared:
+                    found = False
+                    for root in site_roots:
+                        if (root / top / "__init__.py").is_file() or (root / (top + ".py")).is_file():
+                            found = True
+                            break
+                    if not found:
+                        missing_mods.append(str(top))
+                check("include_modules", not missing_mods,
+                      ", ".join(missing_mods) if missing_mods else str(len(declared)) + " 个模块能找到")
             if cfg.strict_aot and cfg.backend != "aot":
                 check("严格 AOT 后端", False, "strict_aot 需要 [compiler] backend = \"aot\"（pyc 后端不会 AOT 编译）")
 

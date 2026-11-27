@@ -25,7 +25,7 @@ class DoctorTest(unittest.TestCase):
             encoding='utf-8', errors='replace', timeout=300,
         )
         out = (proc.stdout or '') + (proc.stderr or '')
-        for name in ('Python 3.12+', 'Python 头文件', 'MSVC 生成工具', 'stub 源码', '临时目录可写'):
+        for name in ('Python 3.12+', 'Python 头文件', 'MSVC 生成工具', 'stub 源码', '临时目录可写', 'site-packages'):
             self.assertIn(name, out)
         # 全过 -> 0；有不过 -> 非 0，且明确说出是哪几条
         if proc.returncode == 0:
@@ -71,6 +71,7 @@ class DoctorTest(unittest.TestCase):
             self.assertIn('项目配置', out)
             self.assertIn('入口属性', out)
             self.assertIn('项目目录可写', out)
+            self.assertIn('site-packages', out)
 
     def test_unmatched_include_files_is_advisory_only(self):
         import tempfile
@@ -87,6 +88,22 @@ class DoctorTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, out)
             self.assertIn('数据文件模式没匹配到文件', out)
             self.assertIn('⚠️', out)
+
+    def test_include_modules_missing_is_flagged(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix='cratix_doc4_') as tmp:
+            root = Path(tmp) / 'proj'
+            root.mkdir()
+            cfg_path = self._project(root)
+            text = cfg_path.read_text(encoding='utf-8').replace(
+                '[payload]\n', '[payload]\ninclude_modules = ["definitely_missing_pkg_xyz"]\n'
+            )
+            cfg_path.write_text(text, encoding='utf-8')
+            proc, out = self._run(root, cfg_path)
+            self.assertNotEqual(proc.returncode, 0, out)
+            self.assertIn('include_modules', out)
+            self.assertIn('definitely_missing_pkg_xyz', out)
 
     def test_project_checks_flag_bad_entry_attr(self):
         import tempfile

@@ -2524,6 +2524,28 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 `include_files` 空模式 -> `⚠️` 提示但退出码 0 ✅。`tests/test_doctor.py` 扩到 4 条 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1442.3 s** ✅ / **281 项测试** ✅）。
+## 追加：#276 `doctor` 补 site-packages / include_modules 检查 ✅
+
+**动机** ✅：上一轮的项目体检漏了两个最常见的“第三方依赖”坑 ✅：
+
+| 坑 | 旧行为 |
+| --- | --- |
+| 系统/用户 site 都不存在 | 构建直接 `SystemExit`（“找不到 site-packages”） |
+| `include_modules` 写了不存在的包 | 构建只 warning，**产物运行期**才 ModuleNotFoundError |
+
+**改动** ✅：
+
+| 检查 | 判定 |
+| --- | --- |
+| `site-packages` | 根数量 > 0 ✅；为 0 判 ❌（提示可设 CRATIX_SITE_PACKAGES） |
+| `include_modules` | 每个顶层模块在 site 根里能找到 `pkg/__init__.py` 或 `pkg.py` ✅；缺失判 ❌ 并列出名字 |
+
+**实测** ✅：`include_modules = ["definitely_missing_pkg_xyz"]` ->
+`❌ include_modules  definitely_missing_pkg_xyz` ✅、体检未通过、退出码 1 ✅；正常项目 ✅ 退出码 0 ✅。
+
+`tests/test_doctor.py` 扩到 5 条 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1456.1 s** ✅ / **282 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
