@@ -11,6 +11,13 @@
 import collections
 import sys
 import sysconfig
+
+# **中文 Windows 控制台是 GBK**：报告里的 ✅ 会 UnicodeEncodeError ✅ -> 先切 UTF-8 输出 ✅。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
 from datetime import datetime
 from pathlib import Path
 

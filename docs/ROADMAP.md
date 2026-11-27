@@ -1915,6 +1915,34 @@ AOT+第三方+`importlib.metadata` 仍正常 ✅；两次构建 sha256 一致 �
 `tests/test_config.py` 2 条（覆盖合并 ✅ / 覆盖校验 ✅）+ `tests/test_config_gates.py` 1 条（info 显示 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**966.3 s** ✅ / **247 项测试** ✅）。
+## 追加：#247 覆盖率报告脚本的 GBK 崩溃 + AOT 覆盖率检查点 ✅
+
+**发现** ✅：跑 `python scripts/coverage_report.py`（中文控制台 ✅）直接崩 ✅：
+
+```
+UnicodeEncodeError: 'gbk' codec can't encode character '\u2705'
+```
+
+报告正文里满是 ✅ ✅ —— `print(text)` 一打就炸 ✅（#239 修了探针/克隆 ✅，漏了这个 ✅；
+`scripts/probe_frozen.py` 同样漏 ✅）。**修法** ✅：#239 同一套（脚本开头 `reconfigure(encoding="utf-8")`）✅；
+`tests/test_scripts_console.py` 加**静态守护**：会打印 ✅ 的脚本必须含 reconfigure ✅。
+
+**覆盖率检查点** ✅（`coverage_report.py` 现在能跑 ✅，本机 3.14.7 ✅）：
+
+| 范围 | 模块 | 编译成功 | 模块级回退 | 崩溃 | 函数 AOT 比例 |
+| --- | --- | --- | --- | --- | --- |
+| 标准库 | 642 | **633** ✅ | 9 ✅ | **0** ✅ | **0.968** ✅ |
+| 真实包 pip | 404 | **401** ✅ | 3 ✅ | **0** ✅ | **0.918** ✅ |
+
+**回退原因排行** ✅（标准库 ✅）：生成器 178 ✅ / async 方法 132 ✅ / yield 28 ✅ /
+类定义带关键字参数 16 ✅ / 嵌套定义 13 ✅ / 类属性赋值目标 12 ✅ / YieldFrom 6 ✅ /
+函数体过大 5 ✅ / `__iter__` 5 ✅ / match 模式 7 ✅ —— **生成器与 async 仍是绝对大头** ✅。
+模块级回退只剩 9 个：yield 3 ✅ / TypeAlias 2 ✅ / TemplateStr 2 ✅ / AsyncFunctionDef 1 ✅ / YieldFrom 1 ✅。
+
+**顺手核对** ✅：`python scripts/coverage_report.py --write` 重写 `docs/aot-coverage.md` ✅ ——
+**只有时间戳变化** ✅（数字与仓库里的报告完全一致 ✅），文档没有漂移 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**965.7 s** ✅ / **248 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

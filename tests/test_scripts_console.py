@@ -26,6 +26,12 @@ class ScriptsConsoleTest(unittest.TestCase):
         spec.loader.exec_module(module)
         self.assertEqual(module._env().get("PYTHONIOENCODING"), "utf-8")
 
+    def test_emoji_scripts_switch_stream_to_utf8(self):
+        """会**打印** ✅/❌ 的脚本必须先 reconfigure 成 UTF-8（否则 cp936 控制台崩）。"""
+        for name in ("check.py", "check_clone.py", "probe_package.py", "coverage_report.py"):
+            text = (ROOT / "scripts" / name).read_text(encoding="utf-8", errors="replace")
+            self.assertIn("reconfigure", text, name)
+
     def test_probe_survives_gbk_console(self):
         """探针在 cp936 控制台下也要跑完并正常打印汇总行（不是 UnicodeEncodeError）。"""
         env = dict(os.environ)
