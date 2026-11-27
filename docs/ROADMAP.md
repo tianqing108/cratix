@@ -2047,6 +2047,25 @@ if len(argv) > 1 and "--multiprocessing-fork" in argv:
 **基线** ✅：stub 改了 ✅ -> `examples/hello` 新基线 **`eb3cb8f1…`** ✅（连续两次一致 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1031.9 s** ✅ / **255 项测试** ✅）。
+## 追加：#253 完整门检查点 ✅（含新的 `--min-geo` 护栏）+ multiprocessing 测试防呆
+
+**为什么这轮跑 `--full`** ✅：#27 加了 multiprocessing 拦截 ✅、#28 改了 stub 的协程检测 ✅ ——
+这些都在**产物运行期** ✅，快速门覆盖了 ✅，但完整门（探针 + 克隆 + 基准）还得再确认一次 ✅。
+
+| 检查 | 结果 |
+| --- | --- |
+| 性能基准（`--min-geo 1.10`） | **PASS** ✅：TOTAL 1.35x ✅ / GEO **1.33x** ✅（30.8 s ✅） |
+| 单元 + 端到端 | **PASS** ✅：**255 项测试 1011.2 s** ✅ |
+| 探针 pip（10 模块） | **PASS** ✅：差异 0 / 失败 0 ✅（235.5 s ✅） |
+| 探针 _pytest（7 模块） | **PASS** ✅：差异 0 / 失败 0 ✅（197.2 s ✅） |
+| 探针 openpyxl（8 模块） | **PASS** ✅：差异 0 / 失败 0 ✅（114.3 s ✅） |
+| 探针 pluggy（7 模块） | **PASS** ✅：差异 0 / 失败 0 ✅（73.6 s ✅） |
+| 干净克隆自检 | **PASS** ✅（47.9 s ✅） |
+
+**总耗时** ✅：**1336.6 s 墙钟** ✅（各步骤之和 1721.5 s ✅ —— 探针并行 ✅）。
+
+**顺手防呆** ✅：`test_multiprocessing.py` 改用 `Popen + communicate(timeout)` ✅ —— 超时时
+`taskkill /F /T` **杀进程树** ✅（`subprocess.run` 超时只杀父进程 ✅ -> CI 会留残留 ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

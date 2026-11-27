@@ -66,10 +66,19 @@ class MultiprocessingTest(unittest.TestCase):
             self.assertIsNotNone(exe, "没找到产物")
             run_env = dict(env)
             run_env.pop("PYTHONPATH", None)
-            run = subprocess.run([str(exe)], env=run_env, capture_output=True,
-                                 text=True, encoding="utf-8", errors="replace", timeout=180)
-            stdout = run.stdout or ""
-            self.assertEqual(run.returncode, 0, stdout + (run.stderr or ""))
+            # **超时也要杀进程树** ✅：multiprocessing 的子进程不是直接子进程 ✅，
+            # subprocess.run 的超时只杀父进程 ✅ -> CI 里会留下 `/T` 都没杀的残留 ✅。
+            proc = subprocess.Popen([str(exe)], env=run_env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True,
+                                    encoding="utf-8", errors="replace")
+            try:
+                stdout, stderr = proc.communicate(timeout=180)
+            except subprocess.TimeoutExpired:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                               capture_output=True, check=False)
+                stdout, stderr = proc.communicate(timeout=30)
+                self.fail("产物超时（已杀进程树）：" + (stdout or "") + (stderr or ""))
+            self.assertEqual(proc.returncode, 0, (stdout or "") + (stderr or ""))
             self.assertIn("parent-start", stdout)
             self.assertIn("result=9", stdout)
 
