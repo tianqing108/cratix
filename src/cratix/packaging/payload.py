@@ -362,17 +362,32 @@ _COMPAT_DLLS: frozenset[str] = frozenset(
 )
 
 
-def collect_native(site_packages: Path, python_prefix: Path, wanted: list[str], log=print) -> dict[str, bytes]:
-    """收集要进包的原生二进制。"""
+def _site_roots(site_packages) -> list[Path]:
+    """**site-packages 可能有多个根** ✅：系统 site（purelib/platlib ✅）+ 用户 site ✅。
+
+    `pip install --user` 是 Windows 非管理员用户的**默认落点** ✅ —— 旧口径只认
+    `sysconfig.get_path("purelib")` ✅ -> 用户 site 里的包被静默漏收 ✅ ->
+    产物只能在**构建机上**跑（运行时从宿主的用户 site 捡到）✅，换台机器就 ModuleNotFoundError ✅（实测 ✅）。
+    兼容单个 Path 与列表 ✅。
+    """
+    if site_packages is None:
+        return []
+    if isinstance(site_packages, (str, os.PathLike)):
+        return [Path(site_packages)]
+    return [Path(root) for root in site_packages]
+
+
+def collect_native(site_packages, python_prefix: Path, wanted: list[str], log=print) -> dict[str, bytes]:
+    """收集要进包的原生二进制（site 根可能有多个：系统 + 用户 ✅）。"""
+    roots = _site_roots(site_packages)
     entries: dict[str, bytes] = {}
     missing: list[str] = []
     for item in wanted:
         rel = item.replace("\\", "/")
-        candidates = [
-            site_packages / rel,
+        candidates = [root / rel for root in roots] + [
             python_prefix / rel,
-            site_packages / "PySide6" / Path(item).name,
-            site_packages / "shiboken6" / Path(item).name,
+            *[root / "PySide6" / Path(item).name for root in roots],
+            *[root / "shiboken6" / Path(item).name for root in roots],
             python_prefix / "DLLs" / Path(item).name,
         ]
         # **embeddable 前缀缺构建期兼容 DLL**（zlib1/msvcp/vcruntime）：
@@ -403,7 +418,7 @@ def collect_native(site_packages: Path, python_prefix: Path, wanted: list[str], 
     return entries
 
 
-def native_dependencies(entries: dict[str, bytes], site_packages: Path, log=print) -> dict[str, list[str]]:
+def native_dependencies(entries: dict[str, bytes], site_packages=None, log=print) -> dict[str, list[str]]:
     """用 PE 导入表推导原生文件的 DLL 依赖（用于校验清单是否完整）。
 
     **从内存字节解析** ✅：blob 本来就在 entries 里 ✅ —— 旧口径逐个写临时文件
@@ -667,7 +682,9 @@ def _collect_top_level_pyd(top: str, site_packages: Path, entries: dict[str, byt
 
     顶层 .pyd 不在包目录里 ✅ → 按包收集时看不见 ✅ → import 时 ModuleNotFoundError ✅（实测 ✅）。
     """
-    cands = sorted(site_packages.glob(f"{top}.*.pyd")) + sorted(site_packages.glob(f"{top}.pyd"))
+    cands: list[Path] = []
+    for _root in _site_roots(site_packages):
+        cands += sorted(_root.glob(f"{top}.*.pyd")) + sorted(_root.glob(f"{top}.pyd"))
     _bad: list[str] = []
     for pyd in cands:
         # **模块名 / init 必须用「导入名」top** ✅：文件名大小写可能与导入名不同 ✅
@@ -1023,12 +1040,16 @@ def _collect_companion_libs(top: str, site_packages: Path, entries: dict[str, by
     **递归发现的包也必须收** ✅：旧口径只在第一层循环里收 ✅ →
     foo import bar、bar 带 bar.libs 时，bar 的原生依赖不进包 ✅ → 运行期加载失败 ✅。
     """
-    libs_dir = site_packages / f"{top}.libs"
-    if not libs_dir.is_dir():
-        return
-    for path in sorted(libs_dir.rglob("*")):
-        if path.is_file():
-            rel = path.relative_to(site_packages).as_posix()
+    for _root in _site_roots(site_packages):
+        libs_dir = _root / f"{top}.libs"
+        if not libs_dir.is_dir():
+            continue
+        for path in sorted(libs_dir.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(_root).as_posix()
+            if rel in entries:
+                continue  # 根顺序优先（用户 site 在前，与解释器 sys.path 一致）
             # **.libs 里的 DLL/pyd 也要校验 PE** ✅：截断占位文件 ✅
             # 进包后加载不了 ✅。
             if path.suffix.lower() in {".dll", ".pyd"}:
@@ -1037,7 +1058,7 @@ def _collect_companion_libs(top: str, site_packages: Path, entries: dict[str, by
                 entries[rel] = path.read_bytes()
 
 
-def collect_third_party(closure, site_packages: Path, stage: Path, log=print) -> dict:
+def collect_third_party(closure, site_packages, stage: Path, log=print) -> dict:
     """第三方依赖进包（§2.2「纯 Python 包 zipimport 直读 ✅」/ §5.2 ext3rd ✅）。
 
     范围 = 闭包里 import 到的第三方顶层包 ✅（closure.top_level ✅），
@@ -1120,34 +1141,53 @@ def collect_third_party(closure, site_packages: Path, stage: Path, log=print) ->
             _imports_cache[path] = hit
         return hit
 
+    # **多个 site 根**（用户 site 在前 ✅ 与解释器 sys.path 顺序一致 ✅）：
+    # 同一个包只装在其中一个根里也要能找到 ✅。
+    _roots = _site_roots(site_packages)
+
+    def _find_dir(top: str):
+        for root in _roots:
+            cand = root / top
+            if cand.is_dir():
+                return cand, root
+        return None, None
+
+    def _find_module(top: str):
+        for root in _roots:
+            cand = root / (top + ".py")
+            if cand.is_file():
+                return cand, root
+        return None, None
+
     for top in sorted(closure.top_level):
         if top in _sys.stdlib_module_names:
             continue
         if top in PROJECT_TOPS or defaults.is_excluded_package(top) or defaults.is_excluded_module(top):
             continue
-        pkg_dir = site_packages / top
-        if pkg_dir.is_dir():
+        pkg_dir, _owner = _find_dir(top)
+        _mod_file, _mod_owner = _find_module(top)
+        if pkg_dir is not None:
             if top == "PySide6":
-                _collect_pyside6(site_packages, stage, entries, extensions)
+                _collect_pyside6(_owner, stage, entries, extensions)
             elif top == "shiboken6":
-                _collect_shiboken6(site_packages, stage, entries, extensions)
+                _collect_shiboken6(_owner, stage, entries, extensions)
             else:
-                _collect_package_dir(top, pkg_dir, site_packages, stage, entries, extensions)
-        elif (site_packages / f"{top}.py").is_file():
-            _collect_single_module(top, site_packages / f"{top}.py", site_packages, stage, entries, extensions)
+                _collect_package_dir(top, pkg_dir, _owner, stage, entries, extensions)
+        elif _mod_file is not None:
+            _collect_single_module(top, _mod_file, _mod_owner, stage, entries, extensions)
             # **单文件模块自己的依赖也要进闭包**（旧口径只扫包目录 —— 实测 foo.py import bar 时只收 foo）。
-            _imps = _imports(site_packages / f"{top}.py")
+            _imps = _imports(_mod_file)
             imported_tops |= _imps
             queue.extend(sorted(_imps))
         else:
             # **带版本标签的顶层 pyd 也要认**：旧口径只查精确 foo.pyd →
             # foo.cp314-win_amd64.pyd（二进制 wheel 的默认形态）直接「找不到」。
-            if not _collect_top_level_pyd(top, site_packages, entries, extensions):
-                log(f"[payload] 第三方包在 site-packages 里找不到：{top}")
+            if not _collect_top_level_pyd(top, _roots, entries, extensions):
+                log(f"[payload] 第三方包在 site-packages 里找不到：{top}（已查 {len(_roots)} 个 site 根）")
                 continue
         # 伴生目录：<top>.libs（原生扩展按相对路径加载的 DLL ✅）
-        _collect_companion_libs(top, site_packages, entries)
-        if pkg_dir.is_dir():
+        _collect_companion_libs(top, _roots, entries)
+        if pkg_dir is not None:
             imported_tops |= _imports(pkg_dir)
         tops.append(top)
     # 第三方包**自己**的依赖 ✅（闭包只扫项目代码 ✅ → loguru 的 win32_setctime ✅ 看不见 ✅
@@ -1158,8 +1198,8 @@ def collect_third_party(closure, site_packages: Path, stage: Path, log=print) ->
     # → `tops` 顺序漂移 ✅ → meta.json/third_party_tops/qt_native 漂移 ✅
     # → **载荷字节不可复现** ✅（实测两次构建 sha256 不同 ✅ 唯一根因 ✅）。
     for top in sorted(tops):
-        pkg_dir = site_packages / top
-        if pkg_dir.is_dir():
+        pkg_dir, _ = _find_dir(top)
+        if pkg_dir is not None:
             queue.extend(sorted(_imports(pkg_dir)))
     while queue:
         top = queue.pop(0)
@@ -1167,30 +1207,31 @@ def collect_third_party(closure, site_packages: Path, stage: Path, log=print) ->
             continue
         if defaults.is_excluded_package(top) or defaults.is_excluded_module(top):
             continue
-        pkg_dir = site_packages / top
+        pkg_dir, _owner = _find_dir(top)
+        _mod_file, _mod_owner = _find_module(top)
         found = False
-        if pkg_dir.is_dir():
+        if pkg_dir is not None:
             # **特例在递归发现路径上同样生效** ✅（PySide6 会 import shiboken6 ✅ → 走这里 ✅）
             if top == "PySide6":
-                _collect_pyside6(site_packages, stage, entries, extensions)
+                _collect_pyside6(_owner, stage, entries, extensions)
             elif top == "shiboken6":
-                _collect_shiboken6(site_packages, stage, entries, extensions)
+                _collect_shiboken6(_owner, stage, entries, extensions)
             else:
-                _collect_package_dir(top, pkg_dir, site_packages, stage, entries, extensions)
+                _collect_package_dir(top, pkg_dir, _owner, stage, entries, extensions)
             imported_tops |= _imports(pkg_dir)
             queue.extend(sorted(_imports(pkg_dir)))
             found = True
-        elif (site_packages / f"{top}.py").is_file():
-            _collect_single_module(top, site_packages / f"{top}.py", site_packages, stage, entries, extensions)
-            _imps = _imports(site_packages / f"{top}.py")
+        elif _mod_file is not None:
+            _collect_single_module(top, _mod_file, _mod_owner, stage, entries, extensions)
+            _imps = _imports(_mod_file)
             imported_tops |= _imps
             queue.extend(sorted(_imps))
             found = True
-        elif _collect_top_level_pyd(top, site_packages, entries, extensions):
+        elif _collect_top_level_pyd(top, _roots, entries, extensions):
             found = True
         if found:
             # **递归发现路径也要收伴生 .libs** ✅（旧口径只在第一层收 ✅）。
-            _collect_companion_libs(top, site_packages, entries)
+            _collect_companion_libs(top, _roots, entries)
             tops.append(top)
 
     # **顶层 .pyd 只收「被用到的」** ✅ —— 原口径是**全收** ✅：
@@ -1201,7 +1242,10 @@ def collect_third_party(closure, site_packages: Path, stage: Path, log=print) ->
     # 口径 ✅：被已收集的包 import 到 ✅（AST ✅）+ 链接期依赖白名单 ✅。
     link_time_deps = {"_cffi_backend"}
     _bad_top: list[tuple[str, str]] = []
-    for pyd in sorted(site_packages.glob("*.pyd")):
+    _top_pyds: list[Path] = []
+    for _root in _roots:
+        _top_pyds += sorted(_root.glob("*.pyd"))
+    for pyd in _top_pyds:
         stem = pyd.name.split(".")[0]
         # **大小写不敏感匹配导入名** ✅：Windows 允许 Foo.pyd 被 import foo ✅ ——
         # 旧口径字符串精确比较 ✅ → 整个扩展被当成「不被引用」跳过 ✅。
@@ -1231,7 +1275,7 @@ def collect_third_party(closure, site_packages: Path, stage: Path, log=print) ->
         )
         tops.append(mod)
         # **顶层 pyd 的伴生 .libs 也收** ✅（与其它发现路径同口径）。
-        _collect_companion_libs(mod, site_packages, entries)
+        _collect_companion_libs(mod, _roots, entries)
     _really_bad = [n for mod, n in _bad_top if f"ext3rd/{mod}.pyd" not in entries]
     if _really_bad:
         raise SystemExit(f"[payload] 顶层 .pyd 非 PE（构建失败）：{', '.join(_really_bad)}")
@@ -1239,9 +1283,9 @@ def collect_third_party(closure, site_packages: Path, stage: Path, log=print) ->
     # shiboken6 是 PySide6 硬依赖 ✅（PySide6/__init__.py: from shiboken6 import Shiboken ✅）
     # 但项目代码不直接 import 它 ✅ → 闭包顶层看不到 ✅ → 跟着 PySide6 一起收 ✅
     if "PySide6" in tops and "shiboken6" not in tops:
-        shib_dir = site_packages / "shiboken6"
-        if shib_dir.is_dir():
-            _collect_shiboken6(site_packages, stage, entries, extensions)
+        shib_dir, _shib_owner = _find_dir("shiboken6")
+        if shib_dir is not None:
+            _collect_shiboken6(_shib_owner, stage, entries, extensions)
             tops.append("shiboken6")
     log(f"[payload] 第三方包 {len(tops)} 个 / 条目 {len(entries)}")
     # **陈旧 .pyc 缓存清理** ✅：当前条目已读入内存 ✅ → 删掉 30 天未用的旧文件不影响本轮 ✅。

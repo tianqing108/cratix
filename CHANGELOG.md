@@ -23,11 +23,14 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：193 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：199 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **配置拼错不报错**：`[build] target`（少个 s）会用默认值构建、`[payload] exclude_module` 静默无效；
+- **`pip install --user` 的包被静默漏收**：第三方收集只认 `sysconfig` 的 purelib（系统 site），
+  用户 site（Windows 非管理员 pip 的默认落点）里的包只打印一行“找不到”就继续；
+  产物其实是从**构建机**的用户 site 捡到包的，换台机器就 `ModuleNotFoundError`。
+  现在系统 + 用户 site 一起收（用户 site 在前，与解释器 `sys.path` 一致），`CRATIX_SITE_PACKAGES` 支持多根。- **配置拼错不报错**：`[build] target`（少个 s）会用默认值构建、`[payload] exclude_module` 静默无效；
   现在未知项直接报错并给最接近的名字，纯附加项（如 `[project] description`）打印“已忽略”提示；
   `targets = []` 也报错（以前静默按 onefile 构建）。
 - **`--strict-aot` 配 pyc 后端等于没检查**：以前静默 PASS；现在报用法错误（退出码 3），

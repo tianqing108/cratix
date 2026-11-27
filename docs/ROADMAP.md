@@ -1556,6 +1556,32 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 `tests/test_config_gates.py` 3 条 CLI（strict-aot+pyc 退出码 3 ✅、拼错键在构建前失败 ✅、warning 真的打印 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**861.7 s** ✅ / **193 项测试** ✅）。
+## 追加：#231 `pip install --user` 的包进不了载荷 ✅
+
+**发现** ✅：拿“最普通的用户装法”试 ✅ —— 本机 openpyxl 在
+`%APPDATA%\Python\Python314\site-packages`（**用户 site** ✅），而 cratix 只认
+`sysconfig.get_path("purelib")`（系统 site ✅）：
+
+| 现象 | 以前 | 现在 |
+| --- | --- | --- |
+| 构建日志 | `第三方包在 site-packages 里找不到：openpyxl` ✅（**不失败** ✅） | 正常收进载荷 ✅ |
+| 启动报告 | `third_party_tops: []` ✅、载荷 600 条（0 个 openpyxl ✅） | `['PIL','et_xmlfile','lxml','openpyxl']` ✅、载荷 1071 条 ✅ |
+| 本机运行 | **能跑** ✅ —— 其实是运行期从构建机的用户 site 捡到包 ✅ | 能跑 ✅（用的是载荷 ✅） |
+| 换台机器 / `PYTHONNOUSERSITE=1` | `ModuleNotFoundError: No module named 'openpyxl'` ✅ | 正常运行 ✅（实测 cell=hello-xlsx ✅） |
+
+**根因** ✅：`_site_packages()` 返回单个 Path ✅；用户 site 根本不在候选里 ✅。
+"漏收不报错" 让问题更难发现 ✅ —— 构建成功 ✅、同一台机器上产物还能跑 ✅。
+
+**修法** ✅：site 根改成**列表**（用户 site 在前 ✅ 与 `sys.path` 顺序一致 ✅ + purelib/platlib ✅），
+`collect_third_party` / `collect_native` / `_collect_top_level_pyd` / `_collect_companion_libs` /
+`_fill_extension_dlls` 全部按根查找 ✅；`CRATIX_SITE_PACKAGES` 支持用 `os.pathsep` 指定多个根 ✅。
+**同名包两边都装**时按根顺序取 ✅（= 解释器会 import 的那份 ✅）。
+
+**实测** ✅：`tests/e2e/test_user_site_package.py` 3 条（报告/载荷/关闭宿主用户 site 后仍能读写 xlsx ✅）、
+`tests/test_site_packages.py` 3 条（purelib 在根里 ✅ / 用户 site 在根里 ✅ / 兼容单 Path 与列表 ✅）。
+同一工程连续两次构建 sha256 一致 ✅（`f12bdc21…` ✅），没有因为多根破坏可复现 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**829.9 s** ✅ / **199 项测试** ✅）。
 ## 下一步
 
 1. 继续用**真实应用形态**找 bug ✅（本轮就是“入口返回码” ✅ —— 打包工具必须像解释器一样交代退出码 ✅）；

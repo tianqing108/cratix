@@ -89,12 +89,44 @@ def _python_prefix() -> Path:
     return Path(sys.base_prefix).resolve()
 
 
-def _site_packages() -> Path:
-    """第三方依赖来源（构建解释器的 site-packages）。"""
+def _site_packages() -> list[Path]:
+    """第三方依赖来源：**所有** site-packages 根（用户 site 在前，与解释器 sys.path 一致）。
+
+    **只认 purelib 会漏掉 `pip install --user` 的包** ✅（Windows 非管理员默认装到
+    `%APPDATA%\\Python\\PythonXY\\site-packages` ✅）—— 实测 openpyxl：构建日志“找不到”✅、
+    产物照样能跑（从**构建机**的用户 site 捡到 ✅），换台机器就 ModuleNotFoundError ✅。
+    """
     env = os.environ.get("CRATIX_SITE_PACKAGES")
     if env:
-        return Path(env).resolve()
-    return Path(sysconfig.get_path("purelib")).resolve()
+        candidates = [Path(part) for part in env.split(os.pathsep) if part.strip()]
+    else:
+        import site as _site
+
+        candidates = []
+        try:
+            user_site = _site.getusersitepackages()
+        except Exception:  # noqa: BLE001 - 某些嵌入环境没有用户 site
+            user_site = ""
+        if user_site:
+            candidates.append(Path(user_site))
+        for key in ("purelib", "platlib"):
+            try:
+                candidates.append(Path(sysconfig.get_path(key)))
+            except (KeyError, OSError):
+                continue
+    roots: list[Path] = []
+    seen: set[Path] = set()
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if resolved.is_dir():
+            roots.append(resolved)
+    return roots
 
 
 def _entry_file(cfg: Config) -> Path:
@@ -203,7 +235,8 @@ def _fill_extension_dlls(entries, prefix, site_packages, log):
             low = dll.lower()
             if low.startswith(("api-ms-", "ext-ms-")) or low in present:
                 continue
-            for cand in (prefix / "DLLs" / dll, prefix / dll, site_packages / dll):
+            _roots = site_packages if isinstance(site_packages, (list, tuple)) else [site_packages]
+            for cand in [prefix / "DLLs" / dll, prefix / dll, *[Path(root) / dll for root in _roots]]:
                 if not cand.is_file() or cand.stat().st_size == 0:
                     continue
                 blob = cand.read_bytes()
@@ -274,8 +307,11 @@ def build(cfg: Config, log=print) -> BuildOutcome:
     site_packages = _site_packages()
     if not prefix.is_dir():
         raise SystemExit(f"[cratix] 解释器前缀不存在：{prefix}")
-    if not site_packages.is_dir():
-        raise SystemExit(f"[cratix] site-packages 不存在：{site_packages}")
+    if not site_packages:
+        raise SystemExit(
+            "[cratix] 找不到 site-packages（系统与用户 site 都不存在）；"
+            "可用 CRATIX_SITE_PACKAGES 指定（多个根用 os.pathsep 分隔）"
+        )
     _check_plain_dirs([(build_dir, "build/cratix"), (out, "build/public"), (stage, "stage")])
     build_dir.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
