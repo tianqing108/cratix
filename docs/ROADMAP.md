@@ -1582,10 +1582,38 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 同一工程连续两次构建 sha256 一致 ✅（`f12bdc21…` ✅），没有因为多根破坏可复现 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**829.9 s** ✅ / **199 项测试** ✅）。
+## 追加：#232 运行期**默认不捡宿主用户 site** ✅（自包含的最后一块）✅
+
+**发现** ✅：上一轮把“用户 site 的包收进载荷”补上了 ✅，但**没声明**的依赖呢？
+拿 `name = ''.join(['plug','gy']); importlib.import_module(name)` 试 ✅（静态扫描看不见 ✅）：
+
+| 场景 | 以前 | 现在 |
+| --- | --- | --- |
+| 构建产物 | 构建成功 ✅、载荷里**没有** pluggy ✅ | 一样（动态依赖本来就收不到 ✅） |
+| 在构建机上跑 | **成功** ✅ —— 从 `%APPDATA%\...\site-packages` 捡到 ✅ | `ModuleNotFoundError`（退出码 5，应用自己捕获 ✅） |
+| 换台机器 | `ModuleNotFoundError` ✅ | 一样 ✅（但**本机就能提前发现** ✅） |
+| 插件式加载（确实要从宿主用户 site 拿） | 隐式可用 ✅ | `CRATIX_ALLOW_USER_SITE=1` 显式放行 ✅ |
+
+**根因（两层）** ✅：
+1. 引导模块把 **用户 site** 留在 `sys.path` 里 ✅（`site` 启动时自动加 ✅）；
+2. `PYTHONNOUSERSITE=1` 在**内存映射解释器（A 形态）里不生效** ✅ —— 实测 env 已在 `os.environ` ✅、
+   但 `sys.flags.no_user_site` 仍是 0 ✅、`site.ENABLE_USER_SITE` 仍是 True ✅。
+   -> stub 里设置 env 只能当 B 形态兜底 ✅，真正生效的是引导模块直接摘 `sys.path` ✅。
+
+**修法** ✅：`cratix_bootstrap._disable_host_user_site()` —— 按 `site.USER_SITE` 归一化比较 ✅、
+从 `sys.path` 摘掉 ✅、`site.ENABLE_USER_SITE=False` ✅；`CRATIX_ALLOW_USER_SITE=1` 跳过 ✅。
+
+**实测** ✅：`tests/e2e/test_runtime_hermetic.py` 2 条（默认 -> missing + 退出码 5 ✅；
+放行 -> `pluggy-from=` + 退出码 0 ✅）；打包了 openpyxl 的工程仍然自带依赖运行 ✅。
+**基线变化** ✅：stub/引导模块改了 -> `examples/hello` 新基线 **`bed93893…`** ✅，
+连续两次构建 sha256 一致 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**698.9 s** ✅ / **201 项测试** ✅）。
+
 ## 下一步
 
-1. 继续用**真实应用形态**找 bug ✅（本轮就是“入口返回码” ✅ —— 打包工具必须像解释器一样交代退出码 ✅）；
-2. 性能（M5）与覆盖率（生成器 ✅ / async ✅）仍是长期项 ✅；
-3. Linux/macOS 引导器（M6）需要目标机器验证 ⬜。
+1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
+2. 运行期自包含的边界：`sitecustomize` ✅、动态导入的显式声明 ✅、可选依赖的体积 ✅；
+3. 性能（M5）与覆盖率（生成器 ✅ / async ✅）长期项 ✅；Linux/macOS 引导器（M6）需要目标机器验证 ⬜。
 
 详细设计见 [PLAN.md](PLAN.md)。

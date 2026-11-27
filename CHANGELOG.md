@@ -23,11 +23,14 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：199 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：201 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **`pip install --user` 的包被静默漏收**：第三方收集只认 `sysconfig` 的 purelib（系统 site），
+- **运行期会悄悄用宿主用户 site 的包**：拼出来的动态 import（静态扫描看不见）会从**构建机**的
+  用户 site 捡到包 -> 本机可跑、换台机器 `ModuleNotFoundError`（实测 pluggy）。
+  现在引导模块默认把用户 site 从 `sys.path` 摘掉（A 形态解释器不认 `PYTHONNOUSERSITE`），
+  `CRATIX_ALLOW_USER_SITE=1` 可显式放行；stub 同时设置 `PYTHONNOUSERSITE` 作为 B 形态兜底。- **`pip install --user` 的包被静默漏收**：第三方收集只认 `sysconfig` 的 purelib（系统 site），
   用户 site（Windows 非管理员 pip 的默认落点）里的包只打印一行“找不到”就继续；
   产物其实是从**构建机**的用户 site 捡到包的，换台机器就 `ModuleNotFoundError`。
   现在系统 + 用户 site 一起收（用户 site 在前，与解释器 `sys.path` 一致），`CRATIX_SITE_PACKAGES` 支持多根。- **配置拼错不报错**：`[build] target`（少个 s）会用默认值构建、`[payload] exclude_module` 静默无效；

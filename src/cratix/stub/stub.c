@@ -2616,6 +2616,18 @@ int main(void) {
         MultiByteToWideChar(CP_UTF8, 0, narrow, -1, homew, MAX_PATH);
         SetEnvironmentVariableW(L"PYTHONHOME", homew);
     }
+    /* **运行期默认不启用用户 site** ✅ —— 产物必须自包含 ✅。
+     * 否则漏收的依赖（典型：拼出来的动态 import ✅）会从**构建机的用户 site** 捡到 ✅
+     * -> 本机可跑、换台机器 ModuleNotFoundError ✅（实测 pluggy ✅）。
+     * CRATIX_ALLOW_USER_SITE=1 ✅ 显式放行（插件式加载等场景 ✅）。 */
+    {
+        const char *allow_user_site = getenv("CRATIX_ALLOW_USER_SITE");
+        if (!(allow_user_site && allow_user_site[0] == '1')) {
+            SetEnvironmentVariableW(L"PYTHONNOUSERSITE", L"1");
+        }
+        cy_log("[stub] user site: %s\n",
+               (allow_user_site && allow_user_site[0] == '1') ? "allowed (CRATIX_ALLOW_USER_SITE=1)" : "disabled");
+    }
     {
         WCHAR dirw[MAX_PATH];
         MultiByteToWideChar(CP_UTF8, 0, g_exe_dir, -1, dirw, MAX_PATH);

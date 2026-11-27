@@ -85,6 +85,41 @@ def _ensure_std_streams():
             pass
 
 
+def _disable_host_user_site():
+    """**产物必须自包含** —— 把宿主机用户 site 从 sys.path 摘掉。
+
+    `PYTHONNOUSERSITE` 在内存映射解释器（A 形态）里**不可靠**（实测：env 已在
+    os.environ 里、`sys.flags.no_user_site` 仍是 0）—— 所以引导模块直接动手。
+    不摘掉的后果：漏收的依赖（典型是拼出来的动态 import）会从**构建机**的用户 site
+    捡到 -> 本机可跑、换台机器 ModuleNotFoundError（实测 pluggy）。
+    `CRATIX_ALLOW_USER_SITE=1` 显式放行（插件式加载等场景）。
+    """
+    try:
+        import site
+    except Exception:  # noqa: BLE001 - 没有 site 模块就没什么可摘的
+        return
+    user_site = getattr(site, "USER_SITE", None)
+    if not user_site:
+        return
+    try:
+        target = os.path.normcase(os.path.abspath(user_site))
+    except (OSError, ValueError):
+        return
+    kept = []
+    for entry in sys.path:
+        try:
+            if entry and os.path.normcase(os.path.abspath(entry)) == target:
+                continue
+        except (OSError, ValueError):
+            pass
+        kept.append(entry)
+    sys.path[:] = kept
+    try:
+        site.ENABLE_USER_SITE = False
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _compiled_marker():
     """__compiled__ 标记（冻结形态的兼容元数据）。"""
     import types
@@ -178,6 +213,8 @@ def cratix_boot():
 
     _ensure_std_streams()
     _apply_compat(meta)
+    if os.environ.get("CRATIX_ALLOW_USER_SITE") != "1":
+        _disable_host_user_site()
 
     # **诊断开关** ✅：CRATIX_NO_FINDER=1 ✅ -> 不装 AOT finder ✅（模块回退 .pyc ✅）
     if _TABLE and not os.environ.get("CRATIX_NO_FINDER"):
