@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +43,8 @@ class Config:
     packages: list[str] = field(default_factory=list)
     skip: list[str] = field(default_factory=list)
     policy: dict = field(default_factory=dict)
+    # **动态导入/插件式依赖的显式清单**（顶层模块名）—— 静态扫描看不见的第三方依赖
+    include_modules: list = field(default_factory=list)
     # 配置里的“非致命但容易踩”的信息（未知项 / 预留项），由 CLI 打印
     warnings: list = field(default_factory=list)
 
@@ -153,6 +156,7 @@ _KNOWN_SECTIONS = {
     "payload": {
         "exclude_modules", "exclude_stdlib", "exclude_stdlib_extensions",
         "exclude_packages", "qt_keep_plugins", "native_in_package", "project_tops",
+        "include_modules",
     },
 }
 # **预留但还没实现** ✅：先响亮地提示 ✅，别让用户以为设了就生效 ✅（PLAN 里有、代码里没接 ✅）。
@@ -280,6 +284,23 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         if _key in payload:
             _expect_str_list(payload[_key], "[payload] " + _key, '["json"]')
 
+    # **动态导入/插件式依赖的显式清单** ✅：静态扫描看不见的第三方包靠它进载荷 ✅
+    # （以前只能“靠宿主机器上装着” ✅ —— 换台机器就 ModuleNotFoundError ✅）。
+    _include_modules = _expect_str_list(
+        payload.get("include_modules"), "[payload] include_modules", '["pluggy"]'
+    )
+    _bad_include = [name for name in _include_modules if not name.isidentifier()]
+    if _bad_include:
+        raise ConfigError(
+            "[payload] include_modules 只能写顶层模块名（例如 \"pluggy\"；不要写包内路径）："
+            + ", ".join(repr(name) for name in _bad_include)
+        )
+    _stdlib_include = [name for name in _include_modules if name in getattr(sys, "stdlib_module_names", ())]
+    if _stdlib_include:
+        _warnings.append(
+            "[payload] include_modules 里的标准库模块无需声明（已经自带）：" + ", ".join(_stdlib_include)
+        )
+
     cfg = Config(
         path=path,
         project_root=project_root,
@@ -297,6 +318,7 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         packages=_expect_str_list(compiler.get("packages"), "[compiler] packages", '["requests"]'),
         skip=_expect_str_list(compiler.get("skip"), "[compiler] skip", '["模块名"]'),
         policy=payload,
+        include_modules=_include_modules,
         warnings=_warnings,
     )
 

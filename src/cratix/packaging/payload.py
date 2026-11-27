@@ -1058,7 +1058,7 @@ def _collect_companion_libs(top: str, site_packages: Path, entries: dict[str, by
                 entries[rel] = path.read_bytes()
 
 
-def collect_third_party(closure, site_packages, stage: Path, log=print) -> dict:
+def collect_third_party(closure, site_packages, stage: Path, log=print, extra_tops=()) -> dict:
     """第三方依赖进包（§2.2「纯 Python 包 zipimport 直读 ✅」/ §5.2 ext3rd ✅）。
 
     范围 = 闭包里 import 到的第三方顶层包 ✅（closure.top_level ✅），
@@ -1159,7 +1159,9 @@ def collect_third_party(closure, site_packages, stage: Path, log=print) -> dict:
                 return cand, root
         return None, None
 
-    for top in sorted(closure.top_level):
+    # **显式声明的顶层包也要收** ✅（`[payload] include_modules` ✅ —— 动态导入/插件式依赖 ✅）。
+    _requested_tops = set(closure.top_level) | {str(name) for name in (extra_tops or ())}
+    for top in sorted(_requested_tops):
         if top in _sys.stdlib_module_names:
             continue
         if top in PROJECT_TOPS or defaults.is_excluded_package(top) or defaults.is_excluded_module(top):

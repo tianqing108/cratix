@@ -41,8 +41,8 @@
 - **语言子集**：类（含属性槽位 / 原生方法描述符 / 元类 / 枚举 / `Generic[T]`）、闭包与 `nonlocal`、`try/except/else/finally`、`with`、推导式与生成器表达式、`match`（常用形态）、装饰器跳板、模块级注解。
 - **性能**：全部用例几何平均 **1.31–1.38×**（**基准必须在干净状态下跑** —— 排在一长串重活后面量到的是负载：门里实测末尾 1.30× vs 最前 1.35–1.38×，所以质量门把基准放在**第一步**）（`loop_num` 3.7–4.4× / `add` 1.58–1.64× / `control` 1.55× / `loop_str` 1.55–1.6×）；
   数字是 `--repeat 5` 的多次实测**区间**（同一份代码在不同机器负载下会差 10%+，所以不写单点值）；方法调用 **1.08–1.10×**（直调 + 元组，见 ROADMAP #191~#193 的取舍记录）。
-- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **203 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
-  零落盘冒烟 + **产物真实入口运行**（本轮实测 **739.8 s / PASS**，其中 **203 项测试 712.0 s** ——
+- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **210 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
+  零落盘冒烟 + **产物真实入口运行**（本轮实测 **804.5 s / PASS**，其中 **210 项测试 791.7 s** ——
   端到端测试会**真打包真运行**，所以它占大头）；
   加 **`--full`** 额外跑**四个**第三方包探针（pip / pytest / openpyxl / pluggy）+ **克隆自检** + 性能基准（约 +5 分钟，适合夜间/发版前，一条命令覆盖全部）。
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
@@ -192,6 +192,7 @@ exclude_packages = []
 qt_keep_plugins = []
 native_in_package = []   # 覆盖默认的（python3xx.dll / python3.dll / zlib1.dll）
 project_tops = []
+include_modules = []     # 动态导入/插件式依赖的显式清单（顶层模块名，例如 ["pluggy"]）
 ```
 
 未知配置项会**报错并给出建议**（拼错 `target` 会提示 `targets`）；纯附加信息
@@ -229,7 +230,7 @@ project_tops = []
 | 现象 | 处理 |
 | --- | --- |
 | 双击没反应 | 设 `CRATIX_DEBUG=1` 再跑，看控制台日志；GUI 形态失败会**弹窗 + 写错误日志**（`CRATIX_NO_ERRORBOX=1` 可关弹窗，自动化里用） |
-| `ModuleNotFoundError` | 先看是不是**裁剪表**裁掉了（`[payload]` 的 `exclude_modules` / `exclude_stdlib`）—— 构建时会**扫项目源码的 import**，命中就警告：`警告：这些模块被裁剪表排除，但项目源码里 import 了：json`（只警告不拦，因为裁剪常用于可选依赖）。其次用 `cratix deps --config cratix.toml` 看依赖闭包；**动态导入**（`importlib`、插件式加载）需要显式声明进包。产物运行期默认**不会**从宿主用户 site 捡包（所以漏声明会明确报错，而不是“本机能跑、换机崩”）；确实要从宿主用户 site 加载（插件场景）时设 `CRATIX_ALLOW_USER_SITE=1` |
+| `ModuleNotFoundError` | 先看是不是**裁剪表**裁掉了（`[payload]` 的 `exclude_modules` / `exclude_stdlib`）—— 构建时会**扫项目源码的 import**，命中就警告：`警告：这些模块被裁剪表排除，但项目源码里 import 了：json`（只警告不拦，因为裁剪常用于可选依赖）。其次用 `cratix deps --config cratix.toml` 看依赖闭包；**动态导入**（`importlib`、插件式加载）用 `[payload] include_modules = ["pluggy"]` 显式声明进包（只写顶层模块名）。产物运行期默认**不会**从宿主用户 site 捡包（所以漏声明会明确报错，而不是“本机能跑、换机崩”）；确实要从宿主用户 site 加载（插件场景）时设 `CRATIX_ALLOW_USER_SITE=1` |
 | 本机能跑、**换台机器 `ModuleNotFoundError`** | 依赖是不是装在**用户 site**（`pip install --user`）？0.1 起系统 + 用户 site 都会进载荷；已打进包仍报错，用 `cratix deps` 看闭包，并确认没被 `[payload]` 裁剪表排除 |
 | 相对路径找不到文件 | 产物**默认保留调用者的工作目录**；需要「锚定到 exe 旁边」时设 `CRATIX_CHDIR_EXE_DIR=1`（exe 目录也能从 `CRATIX_EXE_DIR` 读） |
 | 报错只有一行、没有调用栈 | 入口是 **AOT 编译的 C 代码**，没有 Python 帧；用 `raise X from Y` 或把上下文拼进消息（见 ROADMAP #205） |

@@ -262,5 +262,36 @@ class ConfigTest(unittest.TestCase):
             self.assertIn("空数组", str(ctx.exception))
 
 
+    # **动态导入的显式清单**（`[payload] include_modules`）。
+    def test_include_modules_accepted(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\ninclude_modules = ["pluggy"]\n')
+            self.assertEqual(load_config(path).include_modules, ["pluggy"])
+
+    def test_include_modules_must_be_list(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\ninclude_modules = "pluggy"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("字符串数组", str(ctx.exception))
+
+    def test_include_modules_must_be_top_level_names(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\ninclude_modules = ["pluggy._hooks"]\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("顶层模块名", str(ctx.exception))
+
+    def test_include_modules_stdlib_is_warned(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\ninclude_modules = ["json"]\n')
+            cfg = load_config(path)
+            self.assertTrue(any("标准库" in line for line in cfg.warnings), cfg.warnings)
+
+
 if __name__ == "__main__":
     unittest.main()

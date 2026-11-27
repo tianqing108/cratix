@@ -23,11 +23,14 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：203 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：210 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **启动期仍会执行宿主用户 site 的 `sitecustomize`**：Python 在 `Py_Initialize` 里就会 import 用户 site
+- **动态导入的依赖没法显式声明**：静态扫描看不见 `''.join(['plug','gy'])` 这种 import，
+  以前只能“靠宿主机器上装着”，换台机器就 `ModuleNotFoundError`。新增
+  `[payload] include_modules = ["pluggy"]`（顶层模块名清单），把这类依赖收进载荷；
+  写成包内路径会报错，标准库名会提示无需声明。- **启动期仍会执行宿主用户 site 的 `sitecustomize`**：Python 在 `Py_Initialize` 里就会 import 用户 site
   的 `sitecustomize`，比引导模块早；现在 stub 在**映射解释器之前**用 `_wputenv_s` 设 `PYTHONNOUSERSITE`
   （实测：映射之后再 `SetEnvironmentVariableW` 不生效 —— `sys.flags.no_user_site` 仍是 0）。- **运行期会悄悄用宿主用户 site 的包**：拼出来的动态 import（静态扫描看不见）会从**构建机**的
   用户 site 捡到包 -> 本机可跑、换台机器 `ModuleNotFoundError`（实测 pluggy）。

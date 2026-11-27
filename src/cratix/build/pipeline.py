@@ -359,7 +359,10 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         f_std = pool.submit(payload.collect_stdlib, prefix, stage)
         f_proj = pool.submit(payload.collect_project, closure, cfg.project_root, stage)
-        f_third = pool.submit(payload.collect_third_party, closure, site_packages, stage)
+        f_third = pool.submit(
+            payload.collect_third_party, closure, site_packages, stage, print,
+            extra_tops=getattr(cfg, "include_modules", None) or (),
+        )
         stdlib_entries = f_std.result()
         project_entries = f_proj.result()
         third = f_third.result()
