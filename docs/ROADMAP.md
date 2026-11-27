@@ -1719,6 +1719,30 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 
 **顺手补测** ✅：`tests/e2e/test_console_unicode.py` —— 中文 / emoji 的 stdout、stderr、argv（宽字符命令行 ✅）、
 stdin 全部按 UTF-8 字节验证 ✅（stub 的 `PYTHONUTF8` / `PYTHONIOENCODING` 以前没有端到端覆盖 ✅）。
+## 追加：#238 上下文相关的两个坑 ✅（`CRATIX_CONFIG` / 入口属性拼错）
+
+**1. `CRATIX_CONFIG` 环境变量是“假优先级”** ✅
+
+| 场景 | 以前 | 现在 |
+| --- | --- | --- |
+| 设 `CRATIX_CONFIG=.../cratix.toml`，从任意目录跑 `cratix build` / `info` | **不生效** ✅ -> “找不到 cratix.toml” ✅ | 生效 ✅ |
+| 同上但文件不存在 | 无提示 ✅ | 配置错误：`CRATIX_CONFIG 指向的文件不存在` ✅ |
+
+**根因** ✅：`defaults.load_policy()` 导入期读 env ✅，但构建期 `apply_policy(cfg.policy)` 覆盖它 ✅；
+`find_config()` 只看目录 ✅。**修法** ✅：`find_config` 统一按 `--config` > `CRATIX_CONFIG` > 向上查找 ✅。
+
+**2. `entry` 属性拼错 -> 构建成功、启动才炸** ✅
+
+实测 `entry = "app.main:mian"`：构建退出码 0 ✅、产物启动报“入口模块缺少属性”（退出码 3）✅。
+**修法** ✅：`_validate_entry_attr()` 构建期静态扫一遍 —— 只要模块里**任何位置**出现过这个绑定就放行 ✅
+（def / async def / class / 赋值 / import 别名 / with 里的赋值 / 函数参数名的宽松口径 ✅）；
+`import *` / `exec` / `globals` / `vars` / `setattr` / 模块 `__getattr__` 等动态注入直接跳过 ✅。
+实测：`mian` / 缺失属性 -> 构建失败（退出码 1）+ 明确提示 ✅；动态入口不受影响 ✅。
+
+**实测** ✅：`tests/test_config.py` 2 条（env 命中 / env 指向不存在 ✅）、
+`tests/test_config_gates.py` 1 条（任意 cwd 下 env 生效 ✅）、`tests/test_entry_attr.py` 4 条 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**785.8 s** ✅ / **226 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

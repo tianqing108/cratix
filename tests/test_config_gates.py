@@ -68,6 +68,24 @@ class ConfigGateTest(unittest.TestCase):
         self.assertIn("你是不是想写", out)
         self.assertIn("targets", out)
 
+    def test_cratix_config_env_works_from_any_cwd(self):
+        self._config(
+            '[project]\nname = "envg"\nversion = "0.1.0"\nentry = "pkg.app:main"\n\n'
+            '[build]\ntargets = ["onefile"]\nconsole = true\n'
+        )
+        env = _env()
+        env['CRATIX_CONFIG'] = str(self.proj / 'cratix.toml')
+        with tempfile.TemporaryDirectory(prefix='cratix_elsewhere_') as tmp:
+            proc = subprocess.run(
+                [sys.executable, '-m', 'cratix', 'info'],
+                cwd=tmp, env=env, capture_output=True, text=True,
+                encoding='utf-8', errors='replace', timeout=300,
+            )
+        out = (proc.stdout or '') + (proc.stderr or '')
+        self.assertEqual(proc.returncode, 0, out[-800:])
+        self.assertIn('配置文件', out)
+        self.assertIn('envg', out)
+
     def test_unknown_key_warning_is_printed(self):
         self._config(
             '[project]\nname = "g"\nversion = "0.1.0"\ndescription = "hello"\nentry = "pkg.app:main"\n'

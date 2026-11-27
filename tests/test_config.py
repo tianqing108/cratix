@@ -270,6 +270,41 @@ class ConfigTest(unittest.TestCase):
 
 
     # **动态导入的显式清单**（`[payload] include_modules`）。
+    # **CRATIX_CONFIG 环境变量**：文档写着优先级最高，但以前构建期会被 cfg.policy 覆盖掉。
+    def test_cratix_config_env_is_honored(self):
+        import os
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'proj'
+            root.mkdir()
+            path = self._write(root, '[project]\nname = "envcfg"\nversion = "1.2.3"\nentry = "pkg:main"\n')
+            old = os.environ.get('CRATIX_CONFIG')
+            os.environ['CRATIX_CONFIG'] = str(path)
+            try:
+                from cratix.config import find_config
+                self.assertEqual(find_config(), path.resolve())
+                self.assertEqual(load_config().name, 'envcfg')
+            finally:
+                if old is None:
+                    os.environ.pop('CRATIX_CONFIG', None)
+                else:
+                    os.environ['CRATIX_CONFIG'] = old
+
+    def test_cratix_config_env_missing_is_error(self):
+        import os
+        with TemporaryDirectory() as tmp:
+            old = os.environ.get('CRATIX_CONFIG')
+            os.environ['CRATIX_CONFIG'] = str(Path(tmp) / 'nope.toml')
+            try:
+                from cratix.config import find_config
+                with self.assertRaises(ConfigError) as ctx:
+                    find_config()
+                self.assertIn('CRATIX_CONFIG', str(ctx.exception))
+            finally:
+                if old is None:
+                    os.environ.pop('CRATIX_CONFIG', None)
+                else:
+                    os.environ['CRATIX_CONFIG'] = old
+
     def test_include_modules_accepted(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

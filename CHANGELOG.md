@@ -23,11 +23,16 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：219 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：226 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **从别的目录 `--config` 构建时裁剪表被静默忽略**：`apply_policy(cfg.policy)` 在“收集”之后才调，
+- **`entry` 属性拼错要等产物启动才报**：`entry = "app.main:mian"` 以前能构建成功，运行期才
+  “入口模块缺少属性”（退出码 3）。现在构建期做一次宽松的**静态检查**（模块里任何位置都没有这个
+  绑定就失败）；`exec` / `globals` / 模块 `__getattr__` / `import *` 动态注入会自动跳过。
+- **`CRATIX_CONFIG` 环境变量不生效**：文档写着“优先级最高”，但只有 `defaults` 导入期认它，
+  构建期 `apply_policy(cfg.policy)` 会覆盖。现在统一到 `find_config`（`--config` > `CRATIX_CONFIG` > 向上查找）；
+  指向的文件不存在会给出明确错误。- **从别的目录 `--config` 构建时裁剪表被静默忽略**：`apply_policy(cfg.policy)` 在“收集”之后才调，
   收集阶段用的还是 defaults 导入时（cwd 配置）的旧表；`payload.PROJECT_TOPS` 还有模块级别名，
   永远停在导入时的值。现在构建开始就应用策略、`project_tops` 动态读取；
   实测 `project_tops` / `exclude_packages` 在 `--config proj/cratix.toml`（cwd 是父目录）下也生效。

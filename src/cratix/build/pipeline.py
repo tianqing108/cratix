@@ -139,6 +139,58 @@ def _entry_file(cfg: Config) -> Path:
     raise SystemExit(f"[cratix] 找不到入口模块源码：{cfg.entry_module}（检查 cratix.toml 的 entry 是否拼错；模块必须在项目根下，或先跑 cratix deps 看依赖清单）")
 
 
+def _validate_entry_attr(cfg: Config, entry_file: Path) -> None:
+    """**构建期**静态检查入口属性存在（只抓明显的拼写错误 ✅）。
+
+    以前 `entry = "app.main:mian"` 也能构建成功 ✅ -> 产物启动才报“入口模块缺少属性” ✅（退出码 3 ✅）。
+    检查口径故意宽松 ✅：模块里**任何地方**出现过这个绑定就算通过 ✅（with/try/match 里的赋值 ✅、
+    嵌套包里的 def ✅ 都算 ✅）—— 只拦“整份源码里根本没有这个名字” ✅。
+    动态注入（`import *` / `exec` / `globals` / `__getattr__` / `setattr`）直接跳过 ✅。
+    """
+    import ast
+
+    try:
+        tree = ast.parse(entry_file.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, SyntaxError):
+        return  # 语法错误在编译阶段报（信息更细）
+    attr = cfg.entry_attr
+    names: set = set()
+    dynamic = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+            if node.name == "__getattr__" and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                dynamic = True
+        elif isinstance(node, ast.arg):
+            names.add(node.arg)
+        elif isinstance(node, ast.alias):
+            names.add(node.asname or node.name.split(".", 1)[0])
+            if node.name == "*":
+                dynamic = True
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            names.add(node.name)
+        elif isinstance(node, ast.Call):
+            fname = (
+                node.func.id
+                if isinstance(node.func, ast.Name)
+                else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
+            )
+            if fname in {"exec", "globals", "vars", "setattr", "__import__"}:
+                dynamic = True
+        elif isinstance(node, ast.Global):
+            names.update(node.names)
+    if attr in names or dynamic:
+        return
+    raise SystemExit(
+        "[cratix] 入口属性在源码里找不到：" + cfg.entry + "（" + entry_file.name + " 里没有叫 "
+        + repr(attr) + " 的绑定）"
+        + chr(10) + "  检查 cratix.toml 的 entry 拼写；入口必须是模块级 def/class/赋值/导入。"
+        + chr(10) + "  属性若是运行期动态注入（exec/globals/模块 __getattr__/import *），此检查会自动跳过。"
+    )
+
+
 def _lock_build_dir(build_dir: Path):
     """构建目录锁（msvcrt 字节锁；失败即退出 —— 不排队，避免并发构建互踩缓存）。"""
     import msvcrt
@@ -336,6 +388,7 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     # --- 1. 依赖闭包 ---
     build_dir = cfg.build_dir
     entry_file = _entry_file(cfg)
+    _validate_entry_attr(cfg, entry_file)
     closure = deps.collect(cfg.project_root, entry_file)
     log(f"[cratix] 依赖闭包：{len(closure.modules)} 个模块 / {len(closure.files)} 个文件")
     timer.mark("依赖闭包")

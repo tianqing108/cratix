@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import tomllib
 from dataclasses import dataclass, field
@@ -224,7 +225,20 @@ def _validated_include_modules(names, warnings: list, label: str) -> list:
 
 
 def find_config(start: Path | None = None) -> Path | None:
-    """从当前目录向上找 cratix.toml（最多 5 层）。"""
+    """找配置：**CRATIX_CONFIG 环境变量优先**，否则从当前目录向上找 cratix.toml（最多 5 层）。
+
+    环境变量以前只有 `defaults.load_policy()`（导入期）认 ✅ —— 构建期的 `apply_policy(cfg.policy)`
+    会覆盖它 ✅ -> 设了 `CRATIX_CONFIG` 也不生效 ✅（文档却写着“优先级最高” ✅）。现在统一到这里 ✅。
+    """
+    env_path = os.environ.get("CRATIX_CONFIG")
+    if env_path and env_path.strip():
+        candidate = Path(env_path.strip()).expanduser()
+        if not candidate.is_absolute():
+            candidate = Path.cwd() / candidate
+        candidate = candidate.resolve()
+        if not candidate.is_file():
+            raise ConfigError(f"CRATIX_CONFIG 指向的文件不存在：{candidate}")
+        return candidate
     cur = (start or Path.cwd()).resolve()
     for _ in range(5):
         candidate = cur / DEFAULT_CONFIG_NAME
