@@ -2361,6 +2361,22 @@ app.rc(1) : error RC2175 : resource file ...\bad.ico is not in 3.00 format
 **实测** ✅：`tests/e2e/test_build_syntax_error.py` —— 退出码 1 ✅、信息含行号 ✅、hint 仍在 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1280.2 s** ✅ / **273 项测试** ✅）。
+## 追加：#268 `report.json` 字段文档化 ✅（CI 契约 + 防误删断言）
+
+**背景** ✅：README 只说“有 report.json” ✅，CI 要读 `missing_tops` / `aot.ratio` / `artifacts` 时得翻代码 ✅；
+而且字段被误删没有任何保护 ✅（CI 会在升级后莫名 KeyError ✅）。
+
+**改动** ✅：
+
+| 位置 | 内容 |
+| --- | --- |
+| README（CI 集成节） | 25 个字段的表格：产品/产物/体积/sha256/artifacts/模块分类/覆盖率/`strict_aot`/`bootstrap_backend`/失败详情/`missing_tops`/`empty_include_patterns`/`project_data_files`/`third_party_tops`/耗时 ✅ |
+| `test_onedir_extras` | 断言 `required - set(report)` 为空 ✅（字段被删 -> 门禁直接失败 ✅） |
+| 说明 | 报告本身已经是**原子写**（`os.replace`）+ `sort_keys`（可复现）✅ |
+
+**实测** ✅：`test_onedir_extras` PASS ✅（onedir 的 `artifacts[0].bytes` 也覆盖到 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1287.2 s** ✅ / **273 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

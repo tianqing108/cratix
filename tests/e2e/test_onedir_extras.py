@@ -88,6 +88,16 @@ class OnedirExtrasTest(unittest.TestCase):
             self.assertEqual(len(_arts), 1)
             self.assertEqual(_arts[0]["path"], str(onedir))
             self.assertGreater(_arts[0]["bytes"], 0)
+            # **report.json 的字段是 CI 契约**：README 里文档化过的 key 不能悄悄消失
+            required = {
+                "product", "version", "exe", "exe_bytes", "exe_sha256", "targets", "artifacts",
+                "entry_count", "planned_modules", "compiled_modules", "fallback_modules",
+                "compiler_class", "aot_modules", "pyc_modules", "aot", "strict_aot",
+                "bootstrap_backend", "compile_failures", "probe_failures", "missing_tops",
+                "empty_include_patterns", "project_data_files", "third_party_tops",
+                "timings", "total_seconds",
+            }
+            self.assertEqual(required - set(_rep), set())
 
             run_env = dict(env)
             run_env.pop("PYTHONPATH", None)

@@ -42,7 +42,7 @@
 - **性能**：全部用例几何平均 **1.31–1.38×**（**基准必须在干净状态下跑** —— 排在一长串重活后面量到的是负载：门里实测末尾 1.30× vs 最前 1.35–1.38×，所以质量门把基准放在**第一步**）（`loop_num` 3.7–4.4× / `add` 1.58–1.64× / `control` 1.55× / `loop_str` 1.55–1.6×）；
   数字是 `--repeat 5` 的多次实测**区间**（同一份代码在不同机器负载下会差 10%+，所以不写单点值）；方法调用 **1.08–1.10×**（直调 + 元组，见 ROADMAP #191~#193 的取舍记录）。
 - **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **273 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
-  零落盘冒烟 + **产物真实入口运行**（本轮实测 **1280.2 s / PASS**，其中 **273 项测试 1268.7 s** ——
+  零落盘冒烟 + **产物真实入口运行**（本轮实测 **1287.2 s / PASS**，其中 **273 项测试 1275.6 s** ——
   端到端测试会**真打包真运行**，所以它占大头）；
   加 **`--full`** 额外跑**四个**第三方包探针（pip / pytest / openpyxl / pluggy）+ **克隆自检** + 性能基准（带 `--min-geo 1.10` 回归护栏，约 +5 分钟，适合夜间/发版前，一条命令覆盖全部）。
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
@@ -135,6 +135,27 @@ cratix doctor                                            # 环境体检：逐条
 # 2) 覆盖率门禁：结构化的 explain --json
 - cratix explain --config cratix.toml --json > coverage.json
 ```
+
+`build/cratix/report.json`（构建报告，CI 可直接读；字段稳定，新增字段只做向后兼容扩展）：
+
+| 字段 | 含义 |
+| --- | --- |
+| `product` / `version` | 产品名与版本（产物文件名由它们拼出） |
+| `exe` / `exe_bytes` / `exe_sha256` | 第一个产物路径 / 体积 / sha256（onedir 时 sha256 为空） |
+| `targets` / `artifacts` | 产物路径列表 / 每个产物的 `{path, bytes}`（含 onedir 目录体积） |
+| `entry_count` | 载荷条目数 |
+| `planned_modules` / `compiled_modules` / `fallback_modules` | 计划 / AOT 成功 / 回退模块数 |
+| `compiler_class` | `{aot, pyc}` 分类计数 |
+| `aot_modules` / `pyc_modules` | 具体模块名列表 |
+| `aot` | 覆盖率明细（`functions_total/aot/fallback/ratio`） |
+| `strict_aot` / `bootstrap_backend` | 严格 AOT 是否开启 / 引导后端（`pyc`/`native`） |
+| `compile_failures` / `probe_failures` | AOT 编译失败 / 差分探针失败详情 |
+| `missing_tops` | 静态 import 了但站点里找不到的第三方顶层模块 |
+| `empty_include_patterns` | 没匹配到文件的 `include_files` 模式 |
+| `project_data_files` | 通过 `include_files` 进载荷的项目数据文件 |
+| `third_party_tops` | 实际收进载荷的第三方顶层包 |
+| `native_deps_missing` | 原生依赖闭包里找不到的 DLL（诊断用） |
+| `timings` / `total_seconds` | 各阶段耗时 / 总耗时 |
 
 `build --quiet`：只保留**警告/错误**与精简摘要（产物路径 + 体积 + 总耗时），进度行与阶段耗时表静默，适合 CI 日志。
 

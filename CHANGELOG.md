@@ -27,6 +27,9 @@
 
 ### 改进
 
+- **`report.json` 字段在 README 文档化**（CI 契约）：产品/产物/体积/sha256、模块分类、覆盖率明细、
+  `missing_tops`、`empty_include_patterns`、`project_data_files`、`third_party_tops`、耗时等 25 个字段；
+  `test_onedir_extras` 增加 key 集合断言，字段被误删会直接让门禁失败。
 - **项目模块语法错误的行号直接进构建失败信息**：以前只报 `项目 .py 编译失败：app/bad.py`，
   还要再跑 `cratix explain` 才知道第几行。现在解析失败会带 `（第 1 行：invalid syntax）`。
 - **`.ico` 内容非法要等到 rc.exe 才炸**：把 PNG/文本改名成 `.ico` 时，以前一路进到资源编译，
