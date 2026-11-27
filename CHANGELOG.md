@@ -23,11 +23,14 @@
 - **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：177 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：183 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **`name` / `version` 里的路径字符会把产物写错地方**：实测 `name = "../evil"` 时构建成功，
+- **TOML 类型不校验导致“静默写反”**：`console = "false"`（带引号）以前走 `bool("false")` -> `True`，
+  窗口/控制台形态正好相反；`targets = "onedir"` 被 `list()` 拆成字符 -> “未知构建目标：o”；
+  `exclude_modules = "json"` 被 `tuple()` 拆成字符 -> 静默裁掉以 j/s/o/n 开头的模块。
+  现在 `[project]` / `[build]` / `[compiler]` / `[payload]` 的布尔、字符串、字符串数组都有类型校验并给出改法。- **`name` / `version` 里的路径字符会把产物写错地方**：实测 `name = "../evil"` 时构建成功，
   产物落到 `build/`（`build/public` 之外），`verify` 又按 glob 取到**旧产物**并 PASS；
   现在配置阶段直接拒绝（文件名保留字符 / 空值），`verify` 也改为先按 `<name>_<version>` 精确找产物。- **`--icon` 非 `.ico` 会拖到 rc.exe 才报错**：配置文件早就校验，CLI 覆盖却只查“文件存在”，
   于是一路进到 `RC2175 ... is not in 3.00 format`；现在两条路共用同一份校验（存在 / `.ico` / 非空）。

@@ -103,6 +103,45 @@ def _validated_product_part(value: str, label: str) -> str:
     return value
 
 
+# **TOML 类型必须校验** ✅ —— 引号写错是最常见的配置事故 ✅：
+# `console = "false"` 以前走 `bool("false")` -> **True**（窗口形态刚好写反 ✅，还没有任何提示 ✅）；
+# `targets = "onedir"` 被 `list()` 拆成字符 -> 报 "未知构建目标：o" ✅；
+# `exclude_modules = "json"` 被 `tuple()` 拆成字符 -> 静默裁掉 j/s/o/n 开头的模块 ✅。
+def _expect_table(value, label: str) -> dict:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ConfigError(f"[{label}] 必须是 TOML 表（[section] 表头）：收到 {value!r}")
+    return value
+
+
+def _expect_str(value, label: str, default: str = "") -> str:
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise ConfigError(f"{label} 必须是字符串（TOML 里要加引号）：收到 {value!r}")
+    return value
+
+
+def _expect_bool(value, label: str, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise ConfigError(f"{label} 必须是 true / false（TOML 布尔值，不要加引号）：收到 {value!r}")
+    return value
+
+
+def _expect_str_list(value, label: str, example: str = '["onefile"]') -> list:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ConfigError(f"{label} 必须是字符串数组（例如 {example}）：收到 {value!r}")
+    bad = [item for item in value if not isinstance(item, str)]
+    if bad:
+        raise ConfigError(f"{label} 里只能是字符串：收到 {bad[0]!r}")
+    return list(value)
+
+
 def find_config(start: Path | None = None) -> Path | None:
     """从当前目录向上找 cratix.toml（最多 5 层）。"""
     cur = (start or Path.cwd()).resolve()
@@ -129,35 +168,50 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     except Exception as exc:  # noqa: BLE001 - 配置错误统一转成 ConfigError
         raise ConfigError(f"配置解析失败：{path}：{exc}（TOML 语法错误；对照 README 配置一节，或 cratix init 生成模板照抄）") from exc
 
-    project = data.get("project") or {}
-    build = data.get("build") or {}
-    compiler = data.get("compiler") or {}
-    payload = data.get("payload") or {}
+    project = _expect_table(data.get("project"), "project")
+    build = _expect_table(data.get("build"), "build")
+    compiler = _expect_table(data.get("compiler"), "compiler")
+    payload = _expect_table(data.get("payload"), "payload")
 
-    name = _validated_product_part(str(project.get("name") or path.parent.name), "项目名（[project] name）")
-    version = _validated_product_part(str(project.get("version") or "0.0.0"), "版本号（[project] version）")
-    entry = str(project.get("entry") or "")
+    _name_raw = _expect_str(project.get("name"), "[project] name")
+    _version_raw = _expect_str(project.get("version"), "[project] version")
+    name = _validated_product_part(_name_raw or path.parent.name, "项目名（[project] name）")
+    version = _validated_product_part(_version_raw or "0.0.0", "版本号（[project] version）")
+    entry = _expect_str(project.get("entry"), "[project] entry")
     entry_module, entry_attr = _split_entry(entry)
 
-    root = Path(str(build.get("root") or "."))
+    root = Path(_expect_str(build.get("root"), "[build] root", "."))
     project_root = (path.parent / root).resolve()
     if not project_root.is_dir():
         raise ConfigError(f"项目根不存在：{project_root}")
 
-    targets = list(build.get("targets") or ["onefile"])
+    targets = _expect_str_list(build.get("targets"), "[build] targets") or ["onefile"]
     for target in targets:
         if target not in ("onefile", "onedir"):
             raise ConfigError(f"未知构建目标：{target}（可选 onefile / onedir）")
 
-    icon_raw = str(build.get("icon") or "")
+    icon_raw = _expect_str(build.get("icon"), "[build] icon")
     icon = _validated_icon((path.parent / icon_raw).resolve()) if icon_raw else None
 
-    backend = str(compiler.get("backend") or "pyc")
+    console = _expect_bool(build.get("console"), "[build] console", False)
+
+    backend = _expect_str(compiler.get("backend"), "[compiler] backend", "pyc")
     if backend not in ("pyc", "aot"):
         raise ConfigError(f"未知编译后端：{backend}（可选 pyc / aot）")
-    probe = str(compiler.get("probe") or "on")
+    probe = _expect_str(compiler.get("probe"), "[compiler] probe", "on")
     if probe not in ("on", "off", "strict"):
         raise ConfigError(f"未知 probe 模式：{probe}（可选 on / off / strict）")
+    _strict_aot = _expect_bool(compiler.get("strict_aot"), "[compiler] strict_aot", False)
+    _strict_allow = _expect_str_list(compiler.get("strict_aot_allow"), "[compiler] strict_aot_allow", '["生成器"]')
+
+    # **[payload] 的裁剪表必须是字符串数组** ✅：写成字符串会被 tuple("json") 拆成字符 ✅
+    # -> 以 j/s/o/n 开头的模块被静默裁掉 ✅（实测 ✅）。
+    for _key in (
+        "exclude_modules", "exclude_stdlib", "exclude_stdlib_extensions",
+        "exclude_packages", "qt_keep_plugins", "native_in_package", "project_tops",
+    ):
+        if _key in payload:
+            _expect_str_list(payload[_key], "[payload] " + _key, '["json"]')
 
     cfg = Config(
         path=path,
@@ -168,13 +222,13 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         entry_module=entry_module,
         entry_attr=entry_attr,
         targets=targets,
-        console=bool(build.get("console", False)),
+        console=console,
         icon=icon,
         backend=backend,
         probe=probe,
-        scope=str(compiler.get("scope") or "project"),
-        packages=[str(x) for x in (compiler.get("packages") or [])],
-        skip=[str(x) for x in (compiler.get("skip") or [])],
+        scope=_expect_str(compiler.get("scope"), "[compiler] scope", "project"),
+        packages=_expect_str_list(compiler.get("packages"), "[compiler] packages", '["requests"]'),
+        skip=_expect_str_list(compiler.get("skip"), "[compiler] skip", '["模块名"]'),
         policy=payload,
     )
 
@@ -185,8 +239,8 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         cfg.entry = str(overrides["entry"])
         cfg.entry_module, cfg.entry_attr = _split_entry(cfg.entry)
     if cfg.backend == "aot":
-        cfg.strict_aot = bool(compiler.get("strict_aot", False))
-        cfg.strict_aot_allow = [str(item) for item in (compiler.get("strict_aot_allow") or [])]
+        cfg.strict_aot = _strict_aot
+        cfg.strict_aot_allow = list(_strict_allow)
     if overrides.get("strict_aot") is not None:
         cfg.strict_aot = bool(overrides["strict_aot"])
         if overrides.get("strict_aot_allow"):

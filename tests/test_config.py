@@ -157,5 +157,53 @@ class ConfigTest(unittest.TestCase):
             self.assertIn("必须是 .ico", str(ctx.exception))
 
 
+    # **TOML 类型**：引号写错是最常见的配置事故 —— `console = "false"` 以前会变成 True（正好写反）。
+    def test_console_must_be_bool(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[build]\nconsole = "false"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("true / false", str(ctx.exception))
+
+    def test_console_false_is_accepted(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[build]\nconsole = false\n')
+            self.assertFalse(load_config(path).console)
+
+    def test_targets_must_be_str_list(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[build]\ntargets = "onedir"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("字符串数组", str(ctx.exception))
+
+    def test_payload_lists_must_be_str_lists(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\nexclude_modules = "json"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("[payload] exclude_modules", str(ctx.exception))
+
+    def test_compiler_lists_must_be_str_lists(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[compiler]\npackages = "requests"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("[compiler] packages", str(ctx.exception))
+
+    def test_sections_must_be_tables(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, 'project = "x"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("TOML 表", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

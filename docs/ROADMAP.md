@@ -1516,6 +1516,24 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产出错位的 exe ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**811.9 s** ✅ / **177 项测试** ✅）。
+## 追加：#229 TOML 类型校验 ✅（“引号写错”会静默改变行为 ✅）
+
+**发现** ✅：配置里的类型错误以前全是**静默**的 ✅：
+
+| 写法 | 以前 | 现在 |
+| --- | --- | --- |
+| `console = "false"` | `bool("false")` -> **True** ✅（形态正好写反，没提示 ✅） | 配置错误：必须是 true / false ✅ |
+| `targets = "onedir"` | `list("onedir")` -> 逐字符 ✅ -> “未知构建目标：o” ✅ | 配置错误：必须是字符串数组 ✅ |
+| `exclude_modules = "json"` | `tuple("json")` -> `('j','s','o','n')` ✅ -> 静默裁掉 j/s/o/n 开头的模块 ✅ | 配置错误：必须是字符串数组 ✅ |
+| `project = "x"` | `.get` 抛 AttributeError ✅ -> “未预期的错误” + traceback ✅ | 配置错误：必须是 TOML 表 ✅ |
+
+**修法** ✅：`load_config` 统一走 `_expect_table` / `_expect_str` / `_expect_bool` / `_expect_str_list` ✅，
+覆盖 `[project]` / `[build]` / `[compiler]` / `[payload]` 的已知键 ✅；报错都带“怎么改”的例子 ✅。
+
+**实测** ✅：`tests/test_config.py` 新增 6 条（console ✅ / targets ✅ / payload ✅ / compiler ✅ /
+非表 section ✅ / `console = false` 正常放行 ✅）；CLI 实测三种写法都退出码 3 + 一行可读提示 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**785.7 s** ✅ / **183 项测试** ✅）。
 ## 下一步
 
 1. 继续用**真实应用形态**找 bug ✅（本轮就是“入口返回码” ✅ —— 打包工具必须像解释器一样交代退出码 ✅）；
