@@ -1412,7 +1412,8 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
 #   - **entry.txt / meta.json 保持 STORED** ✅ —— 极小 ✅（stub 早期就要读 ✅）；
 #   - **.pyc 保持 DEFLATE** ✅ —— zipimport 只认 STORED/DEFLATE ✅（标准库/回退集/第三方
 #     纯 Python 都经 zipimport 读 ✅）；
-#   - **其余二进制（.pyd/.dll/包数据 ✅）走 ZIP_ZSTANDARD（level 19）** ✅（M7 压缩换代 ✅）：
+#   - **原生二进制（.pyd/.dll/... ✅）走 ZIP_ZSTANDARD（level 19）** ✅（M7 压缩换代 ✅）；
+#     包数据/文本走 DEFLATE ✅ —— 产物里 zipfile（importlib.metadata/resources）要能直接读 ✅：
 #     同头部条目实测 23.4 MB（DEFLATE）→ 19.2 MB（-18% ✅ exe 62.3 → ~58 MB），
 #     解压快 ~70 倍于 LZMA（0.02s vs 1.43s ✅ §14）→ 启动期几乎零惩罚 ✅；
 #     备选 ZIP_LZMA（17.6 MB / -25% 但启动 +1.7s ✅ 实测 3.43 → 5.11 s ✅）——
@@ -1429,11 +1430,14 @@ def entry_compress_type(name: str) -> int:
     lname = name.lower()
     if lname in ("native/zlib1.dll", "entry.txt", "meta.json"):
         return zipfile.ZIP_STORED
-    # **`.dist-info/METADATA` 走 DEFLATE** ✅：产物里的 `importlib.metadata` 用 `zipfile` 读它 ✅，
-    # 而 zipfile 的 ZSTD 解压依赖 `compression.zstd` 模块 ✅（产物里不一定有 ✅ -> 实测
-    # `pluggy.__version__` 报 "Compression requires the (missing) compression.zstd module" ✅）。
-    # METADATA 极小 ✅，DEFLATE 足够 ✅。
-    if lname.endswith(".dist-info/metadata") or ".dist-info/metadata" in lname:
+    # **Python 侧要读的条目走 DEFLATE** ✅：产物里 `zipfile`（`importlib.metadata` /
+    # `importlib.resources` ✅）解压 ZSTD 依赖 `compression.zstd` 模块 ✅ —— 它是在 zipfile
+    # **导入那一刻**尝试导入的 ✅，引导模块早期导入 zipfile 时可能还没装好扩展 ✅ ->
+    # 实测 `pluggy.__version__` 与 `importlib.resources` 都报
+    # "Compression requires the (missing) compression.zstd module" ✅。
+    # 口径 ✅：**只有原生二进制**（.pyd/.dll/... ✅）用 ZSTD ✅（体积大头 ✅、由 stub VFS 读 ✅）；
+    # 其它（包数据 / 文本 / 元数据 ✅）一律 DEFLATE ✅ —— zipfile 原生支持 ✅。
+    if not lname.endswith((".pyd", ".dll", ".so", ".dylib", ".lib", ".a", ".exe")):
         return zipfile.ZIP_DEFLATED
     if (
         lname.startswith("extstd/")

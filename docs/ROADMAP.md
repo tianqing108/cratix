@@ -1811,6 +1811,33 @@ importlib.metadata.PackageNotFoundError: No package metadata was found for plugg
 `tests/e2e/test_aot_third_party.py`（AOT 严格 + 第三方 + 元数据）✅、`tests/test_payload_compress.py` 3 条 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**915.9 s** ✅ / **234 项测试** ✅）。
+## 追加：#242 `importlib.resources` 读不了打进包的**数据文件** ✅（压缩口径修正）
+
+**怎么发现的** ✅：给自定义 site 根补 `importlib.resources` 用例 ✅ —— 构建成功 ✅，产物运行：
+
+```
+RuntimeError: Compression requires the (missing) compression.zstd module
+```
+
+**根因** ✅：包数据条目统一走 **ZSTD** ✅；产物里 `zipfile` 解压 ZSTD 需要 `compression.zstd` ✅，
+而 zipfile 是在**导入那一刻** `from compression import zstd` 的 ✅ —— 引导模块（`cratix_bootstrap`）
+早期就 `import zipfile` ✅，那时扩展 finder 还没装好 ✅ -> `zipfile.zstd = None` 永久定格 ✅
+（实测：app 里后导入 `compression.zstd` 成功 ✅、`importlib.reload(zipfile)` 后就好了 ✅）。
+
+**修法** ✅（不碰引导顺序 ✅，改压缩口径 ✅）：
+
+| 条目 | 压缩 | 理由 |
+| --- | --- | --- |
+| `.pyd` / `.dll` / `.so` / `.dylib` / `.lib` / `.a` / `.exe` | **ZSTD**（19）✅ | 体积大头 ✅，stub VFS 自己解 ✅ |
+| 其它（`.pyc` / 包数据 / 文本 / `dist-info/METADATA` ✅） | **DEFLATE** ✅ | 产物里 zipfile 原生支持 ✅（metadata/resources 都靠它 ✅） |
+
+**体积代价实测** ✅：openpyxl 应用 24,395,419 -> 24,415,451 B ✅（**+20 KB ✅ +0.08%** ✅）。
+
+**实测** ✅：`importlib.resources.files(...).read_text()/read_bytes()` 在产物里正常 ✅；
+AOT+第三方+`importlib.metadata` 仍正常 ✅；两次构建 sha256 一致 ✅。
+`tests/e2e/test_importlib_resources.py` + `tests/test_payload_compress.py`（3 条 ✅）守住 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1048.3 s** ✅ / **235 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
