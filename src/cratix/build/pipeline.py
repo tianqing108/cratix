@@ -314,6 +314,37 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     extensions.extend(third["extensions"])
     third_tops = sorted(third["tops"])
     timer.mark("标准库 + 项目 + 第三方")
+    # **裁剪提示**：项目源码 import 了被裁掉的模块时给一行警告（不拦构建）
+    # 实测：exclude_stdlib=["json"] 而代码 import json -> 构建成功、运行时 ModuleNotFoundError。
+    # 只看**项目自己**的 import（stdlib 闭包不在这里暴露）；裁剪表常用于可选依赖，所以只警告。
+    try:
+        import ast as _ast
+
+        _policy = defaults.apply_policy(cfg.policy)
+        _excluded = set(_policy.get("exclude_modules") or ()) | set(_policy.get("exclude_stdlib") or ())
+        _imported = set()
+        for _rel in sorted(closure.files)[:400]:
+            _src = cfg.project_root / _rel
+            if not _src.is_file():
+                continue
+            try:
+                _tree = _ast.parse(_src.read_text(encoding="utf-8", errors="replace"))
+            except SyntaxError:
+                continue
+            for _node in _ast.walk(_tree):
+                if isinstance(_node, _ast.Import):
+                    _imported.update(_a.name.split(".")[0] for _a in _node.names)
+                elif isinstance(_node, _ast.ImportFrom) and _node.module:
+                    _imported.add(_node.module.split(".")[0])
+        _hits = sorted(_imported & _excluded)
+        if _hits:
+            log(
+                "[cratix] 警告：这些模块被裁剪表排除，但项目源码里 import 了："
+                + ", ".join(_hits[:8])
+                + "（运行时会 ModuleNotFoundError；若确认是可选依赖请忽略）"
+            )
+    except Exception:
+        pass
     # --- 3. 原生二进制 + PE 导入闭包校验 ---
     entries.update(payload.collect_native(site_packages, prefix, list(defaults.NATIVE_IN_PACKAGE)))
     stdlib_ext = payload.collect_stdlib_extensions(prefix)
