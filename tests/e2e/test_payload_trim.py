@@ -13,6 +13,12 @@ import unittest
 import zipfile
 from pathlib import Path
 
+try:
+    import pluggy  # noqa: F401
+    HAVE_PLUGGY = True
+except Exception:  # noqa: BLE001
+    HAVE_PLUGGY = False
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 
@@ -71,6 +77,72 @@ class PayloadTrimTest(unittest.TestCase):
                                  encoding="utf-8", errors="replace", timeout=120)
             self.assertEqual(run.returncode, 3, (run.stdout or "") + (run.stderr or ""))
             self.assertIn("wave", (run.stderr or ""))
+
+
+    @unittest.skipUnless(HAVE_PLUGGY, "需要 pluggy")
+    def test_exclude_packages_and_stdlib_extensions(self):
+        """`exclude_packages`（第三方整体）与 `exclude_stdlib_extensions`（C 扩展）也要真生效。"""
+        # **分开两个模块**：main 在模块级 import pluggy（必然失败），csv 用法不能跟它同模块。
+        app = (
+            "import pluggy\n"
+            "\n"
+            "\n"
+            "def main():\n"
+            "    import app.ssluser  # 只为让依赖闭包把 ssluser 收进来（不执行）\n"
+            "    print('pluggy=' + str(pluggy.__name__))\n"
+            "    return 0\n"
+        )
+        ssl_app = (
+            "import ssl\n"
+            "\n"
+            "\n"
+            "def use_ssl():\n"
+            "    print('ssl=' + str(ssl.__name__))\n"
+            "    return 0\n"
+        )
+        with tempfile.TemporaryDirectory(prefix="cratix_trim2_") as tmp:
+            proj = Path(tmp) / "proj"
+            (proj / "app").mkdir(parents=True)
+            (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
+            (proj / "app" / "main.py").write_text(app, encoding="utf-8")
+            (proj / "app" / "ssluser.py").write_text(ssl_app, encoding="utf-8")
+            (proj / "cratix.toml").write_text(
+                '[project]\nname = "trim2"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
+                '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
+                '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
+                '[payload]\nexclude_packages = ["pluggy"]\nexclude_stdlib_extensions = ["_ssl"]\n',
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
+            env.pop("CRATIX_ENTRY", None)
+            proc = subprocess.run(
+                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                cwd=str(proj), env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=1800,
+            )
+            out = (proc.stdout or "") + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 0, out[-1500:])
+            exe = next((proj / "build").rglob("trim2_0.1.0.exe"), None)
+            self.assertIsNotNone(exe, "没找到产物")
+            with zipfile.ZipFile(exe) as zf:
+                names = zf.namelist()
+            self.assertFalse([n for n in names if n.startswith("pluggy/")], "pluggy 应被 exclude_packages 排除")
+            self.assertNotIn("extstd/_ssl.pyd", names, "_ssl 应被 exclude_stdlib_extensions 排除")
+
+            run_env = dict(env)
+            run_env.pop("PYTHONPATH", None)
+            first = subprocess.run([str(exe)], env=run_env, capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=120)
+            self.assertEqual(first.returncode, 3, (first.stdout or "") + (first.stderr or ""))
+            self.assertIn("pluggy", first.stderr or "")
+
+            ssl_env = dict(run_env)
+            ssl_env["CRATIX_ENTRY"] = "app.ssluser:use_ssl"
+            second = subprocess.run([str(exe)], env=ssl_env, capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace", timeout=120)
+            self.assertEqual(second.returncode, 3, (second.stdout or "") + (second.stderr or ""))
+            self.assertIn("_ssl", second.stderr or "")
 
 
 if __name__ == "__main__":

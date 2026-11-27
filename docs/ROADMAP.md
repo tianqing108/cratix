@@ -2147,6 +2147,23 @@ stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_outp
 | 构建警告 | 有 ✅ | 有 ✅（现在与载荷一致 ✅） |
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1134.3 s** ✅ / **259 项测试** ✅）。
+## 追加：#258 其余裁剪键的端到端验证 ✅（`exclude_packages` / `exclude_stdlib_extensions`）
+
+#257 只验了 `exclude_stdlib`（单文件模块 ✅）；这轮把另外两个常用键也补上 ✅：
+
+| 键 | 验证方式 | 结果 |
+| --- | --- | --- |
+| `exclude_packages = ["pluggy"]` | exe（zip）里没有 `pluggy/` ✅、产物导入 pluggy 退出码 3 ✅ | **PASS** ✅ |
+| `exclude_stdlib_extensions = ["_ssl"]` | 载荷里没有 `extstd/_ssl.pyd` ✅、`app.ssluser:use_ssl` 入口退出码 3 + `_ssl` ✅ | **PASS** ✅ |
+
+**过程中的一个反直觉点** ✅：一开始想用 `_csv` 验证扩展裁剪 ✅ —— 结果裁掉了 `_csv.pyd`，
+`import csv` 仍然成功 ✅。查下来这台 CPython 3.14 的 `_csv` 是**内建模块**（`sys.builtin_module_names` ✅、
+`__spec__.origin == 'built-in'` ✅），根本没有 `.pyd` ✅ —— 换成真正独立的 `_ssl` 才有验证意义 ✅。
+
+**用例构造注意** ✅：主模块 import pluggy（必然失败 ✅），所以 ssl 用法要放**另一个模块** ✅；
+再在主模块的 `main()` 里写一行 `import app.ssluser`（不执行 ✅）让依赖闭包把它收进来 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1131.2 s** ✅ / **260 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
