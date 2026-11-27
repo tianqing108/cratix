@@ -2583,6 +2583,30 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 **实测** ✅：`test_onedir_extras` 的 verify 断言补上这行 ✅；真实项目 verify 输出确认 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1458.7 s** ✅ / **284 项测试** ✅）。
+## 追加：#279 重名顶层函数：修复 import 期 NameError ✅（整模块回退）
+
+**怎么发现的** ✅：构造一个真实语义用例 ✅：
+
+```python
+def f(): return 1
+x = f()          # Python: x == 1
+def f(): return 2
+```
+
+AOT 产物启动直接 `NameError: name 'f' is not defined` ✅（退出码 3 ✅）。
+
+**根因** ✅：codegen 把**所有 AOT 函数**在模块体之前 `PyModule_AddFunctions` ✅；
+而**回退函数**是在模块体 + 类创建**之后**统一 exec ✅ —— 重名 def 全部走回退 ✅ ->
+模块体执行时 `f` 还不存在 ✅。逐函数回退无法表达“按语句顺序重新绑定” ✅。
+
+**修法** ✅：检测到**重名顶层函数**时 ✅ -> `module_ok=False` ✅，整模块走源码回退 ✅
+（`module_reason = "同一模块内有重名顶层函数（保持语句顺序语义）"` ✅）。
+
+**实测** ✅：`tests/e2e/test_duplicate_defs.py` —— AOT 后端构建 ✅，产物输出 `x=1` / `f2=2` ✅、退出码 0 ✅；
+覆盖率重扫（`docs/aot-coverage.md` 已再生 ✅）：标准库 **0.969**（632 模块 / 443 函数回退 ✅）、pip **0.923** ✅，
+**0 崩溃** ✅ —— 用 1 个模块的模块级回退换掉了错误的产物 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1511.0 s** ✅ / **285 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

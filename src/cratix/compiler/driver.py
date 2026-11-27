@@ -1012,6 +1012,21 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
     for stmt in tree.body:
         if isinstance(stmt, ast.FunctionDef):
             top_level_names[stmt.name] = top_level_names.get(stmt.name, 0) + 1
+    # **重名顶层函数 -> 整模块回退** ✅：
+    # Python 语义是“按语句顺序重新绑定” ✅ —— 例如
+    # ```
+    # def f(): return 1
+    # x = f()          # 必须是 1
+    # def f(): return 2
+    # ```
+    # 旧口径把两个 def 都做成“模块体之后 exec 的回退函数” ✅ -> 模块体里的 `x = f()`
+    # **NameError: f is not defined** ✅（实测 ✅ 真 buf）。逐函数回退无法表达“语句顺序绑定” ✅，
+    # 所以整模块走源码回退（正确 ✅，只是没有 AOT 加速 ✅）。
+    _dup_names = sorted(name for name, cnt in top_level_names.items() if cnt > 1)
+    if _dup_names:
+        result.module_ok = False
+        result.module_reason = "同一模块内有重名顶层函数（保持语句顺序语义）：" + ", ".join(_dup_names[:6])
+        return result
     for stmt in tree.body:
         if not isinstance(stmt, ast.FunctionDef):
             continue
