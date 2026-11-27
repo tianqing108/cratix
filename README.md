@@ -38,8 +38,8 @@
 - **语言子集**：类（含属性槽位 / 原生方法描述符 / 元类 / 枚举 / `Generic[T]`）、闭包与 `nonlocal`、`try/except/else/finally`、`with`、推导式与生成器表达式、`match`（常用形态）、装饰器跳板、模块级注解。
 - **性能**：全部用例几何平均 **1.31–1.38×**（**基准必须在干净状态下跑** —— 排在一长串重活后面量到的是负载：门里实测末尾 1.30× vs 最前 1.35–1.38×，所以质量门把基准放在**第一步**）（`loop_num` 3.7–4.4× / `add` 1.58–1.64× / `control` 1.55× / `loop_str` 1.55–1.6×）；
   数字是 `--repeat 5` 的多次实测**区间**（同一份代码在不同机器负载下会差 10%+，所以不写单点值）；方法调用 **1.08–1.10×**（直调 + 元组，见 ROADMAP #191~#193 的取舍记录）。
-- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **183 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
-  零落盘冒烟 + **产物真实入口运行**（本轮实测 **785.7 s / PASS**，其中 **183 项测试 773.7 s** ——
+- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **193 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
+  零落盘冒烟 + **产物真实入口运行**（本轮实测 **861.7 s / PASS**，其中 **193 项测试 848.1 s** ——
   端到端测试会**真打包真运行**，所以它占大头）；
   加 **`--full`** 额外跑**四个**第三方包探针（pip / pytest / openpyxl / pluggy）+ **克隆自检** + 性能基准（约 +5 分钟，适合夜间/发版前，一条命令覆盖全部）。
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
@@ -169,19 +169,31 @@ version = "0.1.0"
 entry = "hello.app:main"
 
 [build]
-targets = ["onefile"]
-console = true
+targets = ["onefile"]          # onefile / onedir（至少一个）
+console = true                 # false = GUI 形态（无控制台）
+# icon = "icon.ico"            # 只支持 .ico
+# root = "."                   # 源码根；产物在 <root>/build/public
 
 [compiler]
 backend = "pyc"     # pyc = 只打包字节码；aot = 走自研 AOT 编译器（M2）
-probe = "on"
+probe = "on"        # on / off / strict
+# strict_aot = true            # 只在 backend = "aot" 时生效
+# strict_aot_allow = ["生成器"]
+# scope / packages / skip 是**预留项**（当前没实现，设置了会打印提示）
 
 [payload]
 exclude_modules = []
 exclude_stdlib = []
+exclude_stdlib_extensions = []
 exclude_packages = []
+qt_keep_plugins = []
 native_in_package = []   # 覆盖默认的（python3xx.dll / python3.dll / zlib1.dll）
+project_tops = []
 ```
+
+未知配置项会**报错并给出建议**（拼错 `target` 会提示 `targets`）；纯附加信息
+（例如 `[project] description`）打印提示后忽略。`--strict-aot` 配 `--backend pyc` 会报用法错误
+（pyc 后端一个函数都不 AOT，这个门禁等于没做检查）。
 
 ---
 
@@ -201,6 +213,8 @@ native_in_package = []   # 覆盖默认的（python3xx.dll / python3.dll / zlib1
 | 严格模式下有"已知可接受"的回退 | 用白名单：`--strict-aot-allow 生成器`（按**原因子串**匹配，可重复）；也可写进 `cratix.toml` 的 `[compiler] strict_aot_allow = ["生成器"]`。被放行的会打印「严格 AOT 白名单：放行 N 处回退」，其余照旧失败 |
 | `项目模块与标准库同名（运行时无法共存）：json` | 改名；确实要这个文件名就放进包内（`mypkg/json.py`，导入名变成 `mypkg.json` 就不冲突）。产物里项目模块与标准库共用一个导入命名空间，同名必定互相覆盖（`json/` 包会覆盖标准库，连引导模块都启动不了） |
 | `--icon` 报 `图标必须是 .ico` | 图标只支持 `.ico`；配置文件与 `--icon` 现在都在**配置阶段**校验（以前要拖到 rc.exe 才报 `RC2175`） |
+| `[build] 未知配置项 'target'（你是不是想写 'targets'？）` | 拼错的配置项现在**构建前报错**（带最接近的名字）；纯附加项（如 `[project] description`）只打印“已忽略”提示 |
+| `--strict-aot 需要 --backend aot` | `--strict-aot` 配 pyc 后端是没有意义的门禁（一个函数都不 AOT）；改用 `--backend aot`，或去掉这个参数 |
 | `[build] console 必须是 true / false` | TOML 里 `console = "false"`（带引号）是**字符串**，以前会变成 `True`（形态正好写反）；现在非布尔值直接报错。同理 `targets` / `exclude_modules` 等必须是字符串数组 |
 | `项目名不能包含文件名保留字符（'/'）` | `[project] name` / `version` 会拼进产物文件名 `<name>_<version>.exe`，带路径分隔符或 `* ? " < >` 等字符会把产物写到 `build/public` 之外；中文、空格、`1.2.3-beta.1+build5` 这类版本都支持 |
 

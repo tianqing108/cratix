@@ -27,6 +27,12 @@ EXIT_USAGE = 3
 VERIFY_TIMEOUT_SEC = 120
 
 
+def _print_config_warnings(cfg) -> None:
+    """配置层“容易踩但不致命”的提示（未知项 / 预留项）✅ —— 走 stderr ✅（--json 输出不受污染 ✅）。"""
+    for line in getattr(cfg, "warnings", None) or ():
+        print("[cratix] 提示：" + str(line), file=sys.stderr)
+
+
 def _reconfigure_streams() -> None:
     """控制台默认 GBK —— 打印含替换字符的文本会 UnicodeEncodeError 直接打断构建 ✅。"""
     for stream in (sys.stdout, sys.stderr):
@@ -49,6 +55,12 @@ def _cmd_build(args) -> int:
         "strict_aot_allow": list(getattr(args, "strict_aot_allow", None) or []),
     }
     cfg = load_config(config_path, overrides)
+    _print_config_warnings(cfg)
+    if cfg.strict_aot and cfg.backend != "aot":
+        # **门禁不能静默失效** ✅：pyc 后端一个函数都不 AOT ✅ -> “严格 AOT”永远通过 ✅。
+        print("[cratix] --strict-aot / [compiler] strict_aot 需要 --backend aot（pyc 后端不会 AOT 编译任何函数，"
+              "这个门禁等于没做检查）", file=sys.stderr)
+        return EXIT_USAGE
     print(f"[cratix] 项目：{cfg.name} {cfg.version}  入口：{cfg.entry}")
     print("[cratix] 目标：" + ", ".join(cfg.targets) + "  后端：" + cfg.backend)
     outcome = build(cfg)
@@ -81,6 +93,7 @@ def _cmd_deps(args) -> int:
 
     config_path = Path(args.config).resolve() if args.config else find_config()
     cfg = load_config(config_path, {"entry": args.entry or None})
+    _print_config_warnings(cfg)
     rel = cfg.entry_module.replace(".", "/")
     entry_file = None
     for candidate in (cfg.project_root / (rel + ".py"), cfg.project_root / rel / "__init__.py"):
@@ -143,6 +156,7 @@ def _cmd_explain(args) -> int:
 
     config_path = Path(args.config).resolve() if args.config else find_config()
     cfg = load_config(config_path, {"entry": args.entry or None})
+    _print_config_warnings(cfg)
     rel = cfg.entry_module.replace(".", "/")
     entry_file = None
     for candidate in (cfg.project_root / (rel + ".py"), cfg.project_root / rel / "__init__.py"):
@@ -290,6 +304,8 @@ def _cmd_verify(args) -> int:
     # 以前无条件 `load_config` ✅ -> 拿着 exe 也被“找不到 cratix.toml”挡住 ✅。
     config_path = Path(args.config).resolve() if args.config else find_config()
     cfg = load_config(config_path) if config_path is not None else None
+    if cfg is not None:
+        _print_config_warnings(cfg)
     if cfg is None and not args.exe:
         print("[cratix] 没有 cratix.toml（用 --config 指定），也没给 --exe <产物路径>；"
               "只验一个现成产物时用 --exe 就够了", file=sys.stderr)
@@ -466,6 +482,7 @@ def _cmd_info(args) -> int:
         _print_toolchain()
         return EXIT_USAGE
     cfg = load_config(config_path)
+    _print_config_warnings(cfg)
     print("配置文件：" + str(cfg.path))
     print("项目根  ：" + str(cfg.project_root))
     print("产品    ：" + cfg.name + " " + cfg.version)

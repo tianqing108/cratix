@@ -205,5 +205,62 @@ class ConfigTest(unittest.TestCase):
             self.assertIn("TOML 表", str(ctx.exception))
 
 
+    # **未知项不能静默生效**：拼错 targets -> target 会一路用默认值构建。
+    def test_unknown_key_typo_is_error_with_suggestion(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[build]\ntarget = ["onedir"]\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            msg = str(ctx.exception)
+            self.assertIn("target", msg)
+            self.assertIn("targets", msg)
+
+    def test_unknown_key_without_similar_name_is_warning(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\ndescription = "hello"\nentry = "pkg:main"\n')
+            cfg = load_config(path)
+            self.assertTrue(any("description" in line for line in cfg.warnings), cfg.warnings)
+
+    def test_unknown_section_typo_is_error(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[buld]\ntargets = ["onedir"]\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("[build]", str(ctx.exception))
+
+    def test_unknown_section_without_similar_name_is_warning(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[tool.other]\nx = 1\n')
+            cfg = load_config(path)
+            self.assertTrue(any("[tool]" in line for line in cfg.warnings), cfg.warnings)
+
+    def test_key_outside_section_is_error(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, 'name = "x"\n[project]\nentry = "pkg:main"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("[project]", str(ctx.exception))
+
+    def test_reserved_compiler_keys_warn(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[compiler]\npackages = ["requests"]\n')
+            cfg = load_config(path)
+            self.assertTrue(any("预留项" in line for line in cfg.warnings), cfg.warnings)
+
+    def test_empty_targets_is_error(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[build]\ntargets = []\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("空数组", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1534,6 +1534,28 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 非表 section ✅ / `console = false` 正常放行 ✅）；CLI 实测三种写法都退出码 3 + 一行可读提示 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**785.7 s** ✅ / **183 项测试** ✅）。
+## 追加：#230 配置拼错不能“静默生效” ✅
+
+**发现** ✅（继续按“用户会怎么写错”试 ✅）：
+
+| 写法 | 以前 | 现在 |
+| --- | --- | --- |
+| `[build] target = ["onedir"]`（少个 s） | 未知项静默忽略 ✅ -> 用默认 onefile 构建 ✅（用户以为改了 ✅） | 报错：`你是不是想写 'targets'？` ✅（退出码 3 ✅） |
+| `[payload] exclude_module = [...]` | 静默无效 ✅（裁剪没发生 ✅） | 报错 + 建议 `exclude_modules` ✅ |
+| `[buld]` 段名拼错 | 整段静默忽略 ✅ | 报错 + 建议 `[build]` ✅ |
+| `name = "x"` 写在表头之前 | 落到顶层 ✅ -> 被忽略 ✅ | 报错：它属于 `[project]` ✅ |
+| `[project] description = ...` | 静默忽略 ✅ | **保留**（提示“已忽略”✅，不挡构建 ✅） |
+| `[build] targets = []` | `or ["onefile"]` ✅ -> 静默按 onefile 构建 ✅ | 报错：至少写一个 ✅ |
+| `--strict-aot` + `--backend pyc` | 一个函数都不 AOT ✅ -> 门禁**永远 PASS** ✅ | 报用法错误（退出码 3）✅ |
+| `[compiler] packages = [...]` | 静默无效 ✅（PLAN 里写了、代码没接 ✅） | 提示“预留项，当前没实现” ✅ |
+
+**策略** ✅：**像拼错的直接报错** ✅（`difflib` 最接近名字 ✅ + 该段支持的键 ✅）；
+**纯附加信息只提示** ✅（不在白名单里也不像任何已知键 ✅ -> warning ✅，由 CLI 打到 stderr ✅，不污染 `--json` ✅）。
+
+**实测** ✅：`tests/test_config.py` 新增 7 条（拼错键/段 ✅、附加项 warning ✅、段外键 ✅、预留项 ✅、空 targets ✅）、
+`tests/test_config_gates.py` 3 条 CLI（strict-aot+pyc 退出码 3 ✅、拼错键在构建前失败 ✅、warning 真的打印 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**861.7 s** ✅ / **193 项测试** ✅）。
 ## 下一步
 
 1. 继续用**真实应用形态**找 bug ✅（本轮就是“入口返回码” ✅ —— 打包工具必须像解释器一样交代退出码 ✅）；

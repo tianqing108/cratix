@@ -42,6 +42,8 @@ class Config:
     packages: list[str] = field(default_factory=list)
     skip: list[str] = field(default_factory=list)
     policy: dict = field(default_factory=dict)
+    # 配置里的“非致命但容易踩”的信息（未知项 / 预留项），由 CLI 打印
+    warnings: list = field(default_factory=list)
 
     @property
     def build_dir(self) -> Path:
@@ -142,6 +144,65 @@ def _expect_str_list(value, label: str, example: str = '["onefile"]') -> list:
     return list(value)
 
 
+# **已知配置项** ✅ —— 未知项不再静默忽略 ✅：
+# 拼错成 `target`（少个 s）时会一路用默认值构建 ✅，用户以为改了配置 ✅（实测 ✅）。
+_KNOWN_SECTIONS = {
+    "project": {"name", "version", "entry"},
+    "build": {"targets", "console", "icon", "root"},
+    "compiler": {"backend", "probe", "strict_aot", "strict_aot_allow", "scope", "packages", "skip"},
+    "payload": {
+        "exclude_modules", "exclude_stdlib", "exclude_stdlib_extensions",
+        "exclude_packages", "qt_keep_plugins", "native_in_package", "project_tops",
+    },
+}
+# **预留但还没实现** ✅：先响亮地提示 ✅，别让用户以为设了就生效 ✅（PLAN 里有、代码里没接 ✅）。
+_UNIMPLEMENTED_KEYS = {
+    "compiler": {"scope", "packages", "skip"},
+}
+
+
+def _check_unknown_keys(data: dict, warnings: list) -> None:
+    """未知配置项 / 段：**像拼错的直接报错**（带建议 ✅），纯附加信息记 warning ✅。"""
+    import difflib
+
+    sections = list(_KNOWN_SECTIONS)
+    for key in data:
+        if key in _KNOWN_SECTIONS:
+            continue
+        # 段外裸键：`name = "x"` 写在第一个表头之前（TOML 里很常见的失误）
+        owner = next((name for name, keys in _KNOWN_SECTIONS.items() if key in keys), None)
+        if owner:
+            raise ConfigError(
+                f"配置项 {key!r} 写在了段外：它属于 [{owner}]（先写 [{owner}] 表头，再写 {key} = ...）"
+            )
+        close = difflib.get_close_matches(str(key), sections, n=1, cutoff=0.6)
+        if close:
+            raise ConfigError(
+                f"未知配置段 [{key}]（你是不是想写 [{close[0]}]？）；"
+                "cratix.toml 支持：project / build / compiler / payload"
+            )
+        warnings.append(f"未知配置段 [{key}] 已忽略（cratix.toml 支持：project / build / compiler / payload）")
+
+    for section, keys in _KNOWN_SECTIONS.items():
+        table = data.get(section)
+        if not isinstance(table, dict):
+            continue  # 类型错误由 _expect_table 报（这里不抢先）
+        for key in table:
+            if key in keys:
+                continue
+            close = difflib.get_close_matches(str(key), sorted(keys), n=1, cutoff=0.6)
+            if close:
+                raise ConfigError(
+                    f"[{section}] 未知配置项 {key!r}（你是不是想写 {close[0]!r}？）；"
+                    f"[{section}] 支持：{', '.join(sorted(keys))}"
+                )
+            warnings.append(
+                f"[{section}] 未知配置项 {key!r} 已忽略；[{section}] 支持：{', '.join(sorted(keys))}"
+            )
+        for key in sorted(set(_UNIMPLEMENTED_KEYS.get(section, ())) & set(table)):
+            warnings.append(f"[{section}] {key} 是预留项（当前还没实现），本次构建不会生效")
+
+
 def find_config(start: Path | None = None) -> Path | None:
     """从当前目录向上找 cratix.toml（最多 5 层）。"""
     cur = (start or Path.cwd()).resolve()
@@ -172,6 +233,8 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     build = _expect_table(data.get("build"), "build")
     compiler = _expect_table(data.get("compiler"), "compiler")
     payload = _expect_table(data.get("payload"), "payload")
+    _warnings: list = []
+    _check_unknown_keys(data, _warnings)
 
     _name_raw = _expect_str(project.get("name"), "[project] name")
     _version_raw = _expect_str(project.get("version"), "[project] version")
@@ -185,7 +248,11 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     if not project_root.is_dir():
         raise ConfigError(f"项目根不存在：{project_root}")
 
-    targets = _expect_str_list(build.get("targets"), "[build] targets") or ["onefile"]
+    targets = _expect_str_list(build.get("targets"), "[build] targets")
+    if "targets" in build and not targets:
+        raise ConfigError("[build] targets 不能是空数组：至少写一个（onefile / onedir）")
+    if not targets:
+        targets = ["onefile"]
     for target in targets:
         if target not in ("onefile", "onedir"):
             raise ConfigError(f"未知构建目标：{target}（可选 onefile / onedir）")
@@ -230,6 +297,7 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         packages=_expect_str_list(compiler.get("packages"), "[compiler] packages", '["requests"]'),
         skip=_expect_str_list(compiler.get("skip"), "[compiler] skip", '["模块名"]'),
         policy=payload,
+        warnings=_warnings,
     )
 
     # CLI 覆盖
