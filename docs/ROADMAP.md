@@ -1943,6 +1943,26 @@ UnicodeEncodeError: 'gbk' codec can't encode character '\u2705'
 **只有时间戳变化** ✅（数字与仓库里的报告完全一致 ✅），文档没有漂移 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**965.7 s** ✅ / **248 项测试** ✅）。
+## 追加：#248 `cratix info` 列出 **site 根** ✅（漏包排查的第一步）
+
+**动机** ✅：这几轮补了“漏装依赖构建期可见（`missing_tops`）” ✅ —— 但用户接着会问
+“**那 cratix 到底去哪儿找包？**” ✅，之前只能看 `info` 的裁剪表 ✅，看不到来源 ✅。
+
+**新增** ✅：`cratix info` 末尾打印 ✅：
+
+```
+site 根：
+  - C:\Users\<user>\AppData\Roaming\Python\Python314\site-packages   （用户 site ✅）
+  - C:\Program Files\Python314\Lib\site-packages                     （系统 site ✅）
+```
+
+口径与**收集**完全一致 ✅（`_site_packages()` ✅）：用户 site 在前 ✅、系统 purelib/platlib 去重 ✅、
+`CRATIX_SITE_PACKAGES` 覆盖时按 `os.pathsep` 多根 ✅、**不存在的根不列** ✅（实测只会显示存在的 ✅）。
+
+**实测** ✅：`tests/test_config_gates.py` 的 info 用例断言 `site 根` ✅；
+手动带 `CRATIX_SITE_PACKAGES` 跑 ✅ -> 只列出真实存在的那一个根 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**975.6 s** ✅ / **248 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -27,7 +27,8 @@
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **项目里的数据文件不会进载荷**：应用用 `Path(__file__).with_name("data.txt")` 读模板/词表时，
+- **`cratix info` 看不到“第三方包从哪里找”**：漏包时最常问的就是这个。现在 info 会列出实际使用的
+  **site 根**（用户 site / 系统 site / `CRATIX_SITE_PACKAGES`），顺序与收集一致。- **项目里的数据文件不会进载荷**：应用用 `Path(__file__).with_name("data.txt")` 读模板/词表时，
   产物启动就 `FileNotFoundError`（项目只收 `.py` 模块）。新增
   `[payload] include_files = ["app/*.json"]`（相对项目根的 glob），文件按相对路径进载荷，
   运行期由 VFS 读；`report.json` 的 `project_data_files` 可核对。CLI 也可用 `--include-file "app/*.txt"`

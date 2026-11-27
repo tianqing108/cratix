@@ -42,7 +42,7 @@
 - **性能**：全部用例几何平均 **1.31–1.38×**（**基准必须在干净状态下跑** —— 排在一长串重活后面量到的是负载：门里实测末尾 1.30× vs 最前 1.35–1.38×，所以质量门把基准放在**第一步**）（`loop_num` 3.7–4.4× / `add` 1.58–1.64× / `control` 1.55× / `loop_str` 1.55–1.6×）；
   数字是 `--repeat 5` 的多次实测**区间**（同一份代码在不同机器负载下会差 10%+，所以不写单点值）；方法调用 **1.08–1.10×**（直调 + 元组，见 ROADMAP #191~#193 的取舍记录）。
 - **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **248 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
-  零落盘冒烟 + **产物真实入口运行**（本轮实测 **965.7 s / PASS**，其中 **248 项测试 954.1 s** ——
+  零落盘冒烟 + **产物真实入口运行**（本轮实测 **975.6 s / PASS**，其中 **248 项测试 964.3 s** ——
   端到端测试会**真打包真运行**，所以它占大头）；
   加 **`--full`** 额外跑**四个**第三方包探针（pip / pytest / openpyxl / pluggy）+ **克隆自检** + 性能基准（约 +5 分钟，适合夜间/发版前，一条命令覆盖全部）。
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
@@ -108,7 +108,7 @@ cratix deps    [--config cratix.toml] [--entry mod:attr] [--json]  # 项目内�
 cratix explain [--config cratix.toml] [--module 子串] [--only fallback] [--json] [--limit N]   # 为什么没 AOT
 cratix verify  [--config cratix.toml] [--exe path|onedir目录] [--zero-disk] [--no-console] [--entry]
 cratix init    <目录> [--name 名称] [--package 包名] [--force]   # 脚手架（默认不覆盖已有文件）
-cratix info    [--config cratix.toml]                    # 生效配置 + 工具链（Python/MSVC/平台）
+cratix info    [--config cratix.toml]                    # 生效配置 + 工具链 + site 根/裁剪表/动态声明/数据文件
 cratix doctor                                            # 环境体检：逐条判定能不能构建
 ```
 
@@ -215,7 +215,7 @@ include_files = []       # 项目数据文件（相对项目根的 glob，例如
 
 ## 常见错误与排查
 
-> **求助/报问题前先跑 `cratix info`** —— 它会打印生效配置 + 工具链（Python 版本与路径、平台、MSVC 路径），
+> **求助/报问题前先跑 `cratix info`** —— 它会打印生效配置 + 工具链（Python 版本与路径、平台、MSVC 路径）+ **第三方包的 site 根**，
 > 这几行贴出来能省掉最常问的第一轮："你是什么环境"。
 
 ### 构建期

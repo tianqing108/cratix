@@ -101,6 +101,7 @@ class ConfigGateTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, out[-800:])
         self.assertIn('数据文件', out)
         self.assertIn('app/*.txt', out)
+        self.assertIn('site 根', out)
 
     def test_unknown_key_warning_is_printed(self):
         self._config(

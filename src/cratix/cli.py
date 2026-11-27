@@ -539,6 +539,12 @@ def _cmd_info(args) -> int:
     print("进包原生：" + ", ".join(policy["native_in_package"]))
     print("动态声明：" + (", ".join(getattr(cfg, "include_modules", None) or []) or "（无）"))
     print("数据文件：" + (", ".join(getattr(cfg, "include_files", None) or []) or "（无）"))
+    # **第三方包从哪里找** ✅：漏包时最常问的就是这个 ✅（用户 site + 系统 site + CRATIX_SITE_PACKAGES）✅。
+    from .build.pipeline import _site_packages
+
+    print("site 根：")
+    for _root in _site_packages():
+        print("  - " + str(_root))
     print("项目顶层：" + (", ".join(policy["project_tops"]) or "（未声明）"))
     _print_toolchain()
     return EXIT_OK
