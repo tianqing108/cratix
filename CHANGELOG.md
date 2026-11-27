@@ -27,6 +27,8 @@
 
 ### 改进
 
+- **`verify` 默认冒烟会明说“不是应用真实入口”**：默认只验运行时/载荷能起来（内置 `cratix_smoke`），
+  以前 PASS 容易被当成“应用已验证”；现在 PASS 后追加提示「要跑应用真实入口加 --entry」。
 - **`cratix info` 显示上次构建摘要**：产物路径/体积、AOT 覆盖率、`missing_tops`、空的 `include_files` 模式、
   `report.json` 路径 —— 报“产物不对/为什么缺模块”时不用再去翻 report。没有构建过会明说。
 - **`doctor` 补 site-packages 与 `include_modules` 检查**：site 根不可用（构建会直接失败）判 ❌；

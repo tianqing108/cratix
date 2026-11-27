@@ -2567,6 +2567,22 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 `tests/test_info_summary.py` 2 条（有 report ✅ / 无 report ✅，含覆盖率与缺失模块断言 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1453.8 s** ✅ / **284 项测试** ✅）。
+## 追加：#278 `verify` 默认冒烟要明说“不是真实入口” ✅
+
+**问题** ✅：`cratix verify` 默认跑内置 `cratix_smoke:run` ✅（验运行时/载荷 ✅）✅ ——
+但输出只有 `PASS` ✅，很容易被当成“应用入口也验过了” ✅（业务启动错误完全没跑到 ✅）。
+
+**修法** ✅：默认冒烟 PASS 后追加一行 ✅：
+
+```
+提示：默认只跑启动冒烟（内置 cratix_smoke）；要跑应用真实入口加 --entry
+```
+
+`--entry` 模式不打印（本来就是真入口 ✅）。
+
+**实测** ✅：`test_onedir_extras` 的 verify 断言补上这行 ✅；真实项目 verify 输出确认 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1458.7 s** ✅ / **284 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

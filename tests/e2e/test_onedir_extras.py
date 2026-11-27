@@ -121,6 +121,8 @@ class OnedirExtrasTest(unittest.TestCase):
             )
             vout = (verify.stdout or "") + (verify.stderr or "")
             self.assertEqual(verify.returncode, 0, vout[-1200:])
+            # 默认冒烟必须明确提示“不是应用真实入口”
+            self.assertIn("默认只跑启动冒烟", vout)
 
 
 if __name__ == "__main__":

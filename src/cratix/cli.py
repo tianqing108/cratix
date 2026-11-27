@@ -418,6 +418,9 @@ def _cmd_verify(args) -> int:
                 print("  ! " + line)
             print("  排查：设 CRATIX_DEBUG=1 重跑可看完整日志；GUI 形态失败还会在产物目录写错误日志")
         print("[cratix] 产物运行：" + ("PASS" if ok else "FAIL") + "（退出码 " + str(proc.returncode) + "）")
+        # **别让默认冒烟被当成“应用已验证”** ✅：默认只起运行时/载荷 ✅，业务入口要 --entry ✅。
+        if ok and not getattr(args, "entry", False):
+            print("  提示：默认只跑启动冒烟（内置 cratix_smoke）；要跑应用真实入口加 --entry")
     return EXIT_OK if ok else EXIT_RUNTIME_FAIL
 
 
