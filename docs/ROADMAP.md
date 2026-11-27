@@ -2066,6 +2066,25 @@ if len(argv) > 1 and "--multiprocessing-fork" in argv:
 
 **顺手防呆** ✅：`test_multiprocessing.py` 改用 `Popen + communicate(timeout)` ✅ —— 超时时
 `taskkill /F /T` **杀进程树** ✅（`subprocess.run` 超时只杀父进程 ✅ -> CI 会留残留 ✅）。
+## 追加：#254 GUI 形态（`console = false`）的端到端覆盖 ✅
+
+**此前只测 console=true** ✅：GUI 形态的退出码 / 失败日志 / `verify --no-console` 都没覆盖 ✅。
+
+**踩到的测试坑** ✅：PowerShell 里 `& gui.exe` **不等待 GUI 子进程** ✅ —— `$LASTEXITCODE` 是 0 ✅
+（实测：`RUN:0` 之后才打印应用输出 ✅）。改用 **Python `subprocess.run`** 才拿到真实退出码 ✅。
+
+**实测** ✅（`tests/e2e/test_gui_product.py` ✅）：
+
+| 场景 | 结果 |
+| --- | --- |
+| 正常返回 `3` | 退出码 **3** ✅、stdout 有 `gui-print` ✅ |
+| 入口抛 `ValueError`（`CRATIX_NO_ERRORBOX=1`） | 退出码 **4** ✅、stderr 有 traceback ✅、exe 同目录 `stub_error.log` 含 `gui-boom` ✅ |
+| `cratix verify --exe <exe> --no-console` | **PASS** ✅ |
+
+**已知边界** ✅：`stub_error.log` 写在 **exe 同目录** ✅；目录只读（例如装到 Program Files）时写失败 ✅
+—— 弹窗仍会显示摘要 ✅（日志那句“已写入”此时不准确 ✅，暂记为已知限制 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1079.4 s** ✅ / **256 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
