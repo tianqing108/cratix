@@ -1838,6 +1838,25 @@ AOT+第三方+`importlib.metadata` 仍正常 ✅；两次构建 sha256 一致 �
 `tests/e2e/test_importlib_resources.py` + `tests/test_payload_compress.py`（3 条 ✅）守住 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1048.3 s** ✅ / **235 项测试** ✅）。
+## 追加：#243 插件发现：`entry_points.txt` 也进载荷 ✅
+
+**上一轮只收了 `METADATA`** ✅：`importlib.metadata.version()` 能用了 ✅，但
+`entry_points(group=...)` 仍然枚举不到任何东西 ✅ —— 插件式应用（`myapp.plugins` 这类）在产物里
+会“零插件” ✅。
+
+**改法** ✅：`_collect_dist_metadata` 顺带收 `*.dist-info/entry_points.txt`（与 METADATA 同压缩口径 ✅
+—— 非原生条目 DEFLATE ✅，zipfile 能直接读 ✅）。
+
+**实测** ✅：自定义 site 根里放一个普通 dist（`pluginpkg-1.0.dist-info/entry_points.txt` ✅）：
+
+| 产物里的调用 | 结果 |
+| --- | --- |
+| `entry_points(group="myapp.plugins")` | 枚举到 `demo = pluginpkg:hook` ✅ |
+| `EntryPoint.load()()` | `plugin-hooked` ✅ |
+
+`tests/e2e/test_entry_points.py` 守住 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**929.1 s** ✅ / **236 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

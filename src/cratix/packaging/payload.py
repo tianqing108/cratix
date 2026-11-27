@@ -1132,16 +1132,22 @@ def _collect_dist_metadata(tops, roots, entries, log=print) -> int:
                         found.setdefault(top, []).append(info)
                         missing.remove(top)
     added = 0
+    # METADATA（版本/依赖声明）✅ + entry_points.txt（插件发现 ✅）——
+    # `importlib.metadata.entry_points(group=...)` 在产物里也要能枚举 ✅。
     for top in wanted:
         for info in found.get(top, ()):
-            rel = info.name + "/METADATA"
-            if rel in entries:
-                continue
-            try:
-                entries[rel] = (info / "METADATA").read_bytes()
-            except OSError:
-                continue
-            added += 1
+            for fname in ("METADATA", "entry_points.txt"):
+                rel = info.name + "/" + fname
+                if rel in entries:
+                    continue
+                source = info / fname
+                if not source.is_file():
+                    continue
+                try:
+                    entries[rel] = source.read_bytes()
+                except OSError:
+                    continue
+                added += 1
     if added:
         log(f"[payload] 第三方包元数据（dist-info/METADATA）：{added} 个")
     return added
