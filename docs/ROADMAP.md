@@ -1610,6 +1610,28 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**698.9 s** ✅ / **201 项测试** ✅）。
 
+## 追加：#233 启动期也不执行宿主 `sitecustomize` ✅
+
+**上一轮的漏洞** ✅：引导模块摘用户 site 是在**解释器初始化之后** ✅ ——
+而 Python 在 `Py_Initialize` 里就会 import 用户 site 的 `sitecustomize` ✅（比引导模块早 ✅）。
+
+**实测发现的两层坑** ✅：
+1. `SetEnvironmentVariableW(L"PYTHONNOUSERSITE", L"1")` 在**映射解释器之后**设置 —— 解释器不认 ✅
+   （`sys.flags.no_user_site` 仍是 0 ✅、`site.ENABLE_USER_SITE` 仍是 True ✅）；
+2. 改到 stub **最开头**（`cy_log_init` 之后、映射 python314.dll 之前）并同时用 `_wputenv_s`（CRT 环境）✅
+   -> `sys.flags.no_user_site` 变成 **1** ✅，用户 site 在启动期**根本不进** `sys.path` ✅。
+
+**验证方式** ✅：造一个临时 `PYTHONUSERBASE` ✅，里面 `sitecustomize.py` 写标记文件 ✅：
+
+| 运行 | 标记文件 | 说明 |
+| --- | --- | --- |
+| 默认 | **不存在** ✅ | 连启动期都不执行宿主代码 ✅ |
+| `CRATIX_ALLOW_USER_SITE=1` | 存在 ✅ | 显式放行时恢复宿主行为 ✅ |
+
+**实测** ✅：`tests/e2e/test_runtime_hermetic.py` 扩到 4 条 ✅（默认隔离 / 放行 / sitecustomize 默认不执行 /
+放行后执行 ✅）；`examples/hello` 新基线 **`3b4fea6d…`** ✅，连续两次构建 sha256 一致 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**739.8 s** ✅ / **203 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -109,6 +109,42 @@ class HermeticRuntimeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, out[-1200:])
         self.assertIn("pluggy-from=", out)
 
+    def _userbase_with_sitecustomize(self, root: Path) -> Path:
+        """造一个“宿主用户 site”，里面的 sitecustomize 会写标记文件。"""
+        version = "Python%d%d" % (sys.version_info[0], sys.version_info[1])
+        user_site = root / "userbase" / version / "site-packages"
+        user_site.mkdir(parents=True)
+        (user_site / "sitecustomize.py").write_text(
+            "import os\n"
+            "m = os.environ.get('HERMETIC_MARKER')\n"
+            "if m:\n"
+            "    open(m, 'w').write('executed')\n",
+            encoding="utf-8",
+        )
+        return root / "userbase"
+
+    # **启动期隔离**：sitecustomize 在 Py_Initialize 里就会被执行（比引导模块早）。
+    # stub 在映射解释器之前用 _wputenv_s 设 PYTHONNOUSERSITE，把这条路也堵上。
+    def test_03_sitecustomize_not_executed_by_default(self):
+        with tempfile.TemporaryDirectory(prefix="cratix_sitecustom_") as tmp:
+            root = Path(tmp)
+            userbase = self._userbase_with_sitecustomize(root)
+            marker = root / "default.marker"
+            proc = self._run({"PYTHONUSERBASE": str(userbase), "HERMETIC_MARKER": str(marker)})
+            # 入口会因 pluggy 不可用返回 5（临时 userbase 里没有它）—— 这里只看 sitecustomize。
+            self.assertIn(proc.returncode, (0, 5), (proc.stdout or "") + (proc.stderr or ""))
+            self.assertFalse(marker.exists(), "默认不应执行宿主用户 site 的 sitecustomize")
+
+    def test_04_sitecustomize_runs_when_allowed(self):
+        with tempfile.TemporaryDirectory(prefix="cratix_sitecustom2_") as tmp:
+            root = Path(tmp)
+            userbase = self._userbase_with_sitecustomize(root)
+            marker = root / "allowed.marker"
+            proc = self._run({"PYTHONUSERBASE": str(userbase), "HERMETIC_MARKER": str(marker),
+                              "CRATIX_ALLOW_USER_SITE": "1"})
+            self.assertIn(proc.returncode, (0, 5), (proc.stdout or "") + (proc.stderr or ""))
+            self.assertTrue(marker.exists(), "放行时应执行宿主用户 site 的 sitecustomize")
+
 
 if __name__ == "__main__":
     unittest.main()

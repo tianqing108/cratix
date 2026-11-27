@@ -2047,6 +2047,21 @@ int main(void) {
 
     cy_log_init(); /* 日志通道 ✅（控制台 / 文件 / NUL ✅）—— 必须最先 ✅ */
     cratix_diag_set_main_tid(GetCurrentThreadId()); /* 诊断用 ✅：主线程 tid ✅ */
+    /* **运行期默认不启用用户 site** ✅ —— 必须在**映射解释器 DLL 之前**设置 ✅：
+     * Python 的配置在解释器初始化时读环境 ✅，而后续 `SetEnvironmentVariableW` 实测不生效 ✅
+     * （`sys.flags.no_user_site` 仍为 0 ✅）；提前 + `_wputenv_s`（CRT 环境）✅ 才能让 site ✅
+     * 在**启动期**就不加用户 site ✅ —— 连 `sitecustomize` 都不会从宿主用户 site 执行 ✅。
+     * CRATIX_ALLOW_USER_SITE=1 ✅ 显式放行（插件式加载等场景 ✅）。 */
+    {
+        const char *allow_user_site = getenv("CRATIX_ALLOW_USER_SITE");
+        if (!(allow_user_site && allow_user_site[0] == '1')) {
+            _wputenv_s(L"PYTHONNOUSERSITE", L"1");
+            SetEnvironmentVariableW(L"PYTHONNOUSERSITE", L"1");
+            cy_log("[stub] user site: disabled (startup)\n");
+        } else {
+            cy_log("[stub] user site: allowed (CRATIX_ALLOW_USER_SITE=1)\n");
+        }
+    }
     /* 诊断开关 ✅：CRATIX_VEH=0 ✅ → 不装 VEH ✅ → 进程按**原始**异常码退出 ✅
      * （VEH 自身一旦抛异常 ✅ → 后续只剩 single-step ✅ → 真因被掩盖 ✅）。 */
     {
@@ -2616,18 +2631,7 @@ int main(void) {
         MultiByteToWideChar(CP_UTF8, 0, narrow, -1, homew, MAX_PATH);
         SetEnvironmentVariableW(L"PYTHONHOME", homew);
     }
-    /* **运行期默认不启用用户 site** ✅ —— 产物必须自包含 ✅。
-     * 否则漏收的依赖（典型：拼出来的动态 import ✅）会从**构建机的用户 site** 捡到 ✅
-     * -> 本机可跑、换台机器 ModuleNotFoundError ✅（实测 pluggy ✅）。
-     * CRATIX_ALLOW_USER_SITE=1 ✅ 显式放行（插件式加载等场景 ✅）。 */
-    {
-        const char *allow_user_site = getenv("CRATIX_ALLOW_USER_SITE");
-        if (!(allow_user_site && allow_user_site[0] == '1')) {
-            SetEnvironmentVariableW(L"PYTHONNOUSERSITE", L"1");
-        }
-        cy_log("[stub] user site: %s\n",
-               (allow_user_site && allow_user_site[0] == '1') ? "allowed (CRATIX_ALLOW_USER_SITE=1)" : "disabled");
-    }
+
     {
         WCHAR dirw[MAX_PATH];
         MultiByteToWideChar(CP_UTF8, 0, g_exe_dir, -1, dirw, MAX_PATH);
