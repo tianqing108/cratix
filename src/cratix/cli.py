@@ -258,11 +258,24 @@ def _pick_exe(cfg, explicit: str):
     if explicit:
         path = Path(explicit).resolve()
         return path if path.is_file() else None
+    if cfg is None:
+        return None
     out = cfg.out_dir
     if not out.is_dir():
         return None
+    # **先按配置里的 name/version 精确找** ✅：build/public 里可能还躺着改名/改版本前的旧产物 ✅，
+    # 按 mtime 取"最新"会验错对象 ✅（实测 name 带 ../ 时构建写到别处、verify 却验了旧产物 PASS ✅）。
+    exact = (
+        out / (cfg.name + "_" + cfg.version + ".exe"),
+        out / (cfg.name + "_" + cfg.version) / (cfg.name + ".exe"),  # onedir 布局
+    )
+    for candidate in exact:
+        if candidate.is_file():
+            return candidate
     candidates = sorted(out.glob("*.exe"), key=lambda p: p.stat().st_mtime, reverse=True)
     if candidates:
+        print("[cratix] 提示：没找到 " + cfg.name + "_" + cfg.version + ".exe，"
+              "改用 build/public 里最新的产物：" + str(candidates[0]), file=sys.stderr)
         return candidates[0]
     # **onedir 布局**：build/public/<名字>_<版本>/<名字>.exe
     # （只出 onedir 的项目以前会被报"找不到产物"，明明刚构建过）

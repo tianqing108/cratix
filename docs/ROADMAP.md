@@ -1496,6 +1496,26 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 `tests/e2e/test_verify_entry.py` 2 条无配置 verify ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**868.5 s** ✅ / **169 项测试** ✅）。
+## 追加：#228 name/version 是**文件名的一部分** ✅
+
+**发现** ✅：`name = "../evil"` 时构建**成功** ✅，产物写到了 `build/evil_0.1.0.exe` ✅（`build/public` 之外 ✅）；
+而 `build/public` 里还躺着上一次的 `ret1_0.1.0.exe` ✅ -> `cratix verify` 按 mtime 取“最新” ✅
+-> **验的是旧产物** ✅ 还打印 PASS ✅。
+
+**根因** ✅：`name` / `version` 只是字符串拼接（`<name>_<version>.exe` ✅），从来没校验 ✅；
+`verify` 选产物也只看 mtime ✅。
+
+**修法** ✅：
+1. `load_config` 拒绝文件名保留字符（`<>:"/\\|?*`、控制字符）与全空白 ✅ ——
+   中文 / 空格 / `1.2.3-beta.1+build5` 照常放行 ✅；
+2. `_pick_exe` 先按配置里的 `<name>_<version>.exe`（含 onedir 布局）**精确找** ✅，
+   找不到才退回“最新”，并打印提示 ✅ —— 不再静默验错对象 ✅。
+
+**实测** ✅：`tests/test_config.py` 3 条（name/version 拒绝 + 中文/预发布放行 ✅）、
+`tests/test_verify_pick.py` 5 条（精确优先 / onedir / 回退 / 显式路径 / 无配置 ✅）。
+CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产出错位的 exe ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**811.9 s** ✅ / **177 项测试** ✅）。
 ## 下一步
 
 1. 继续用**真实应用形态**找 bug ✅（本轮就是“入口返回码” ✅ —— 打包工具必须像解释器一样交代退出码 ✅）；

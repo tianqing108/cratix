@@ -83,6 +83,26 @@ def _validated_icon(icon: Path) -> Path:
     return icon
 
 
+# **产物文件名由 <name>_<version>.exe 拼出来** ✅：这两个值里出现文件名保留字符时 ✅
+# Windows 会把它们当**路径分隔符/通配** ✅ —— 实测 name="../evil" 时构建成功 ✅、
+# 产物写到 build/（public 之外）✅，而 verify 又按 glob 取到**旧产物** ✅ -> 验错对象 ✅。
+_BAD_FILENAME_CHARS = set('<>:"/\\|?*')
+
+
+def _validated_product_part(value: str, label: str) -> str:
+    """校验会进产物文件名的 name / version ✅（不允许路径分隔符与文件名保留字符 ✅）。"""
+    if not value.strip():
+        raise ConfigError(f"{label}不能为空或全是空白")
+    bad = sorted({ch for ch in value if ch in _BAD_FILENAME_CHARS or ord(ch) < 32})
+    if bad:
+        shown = " ".join(repr(ch) for ch in bad)
+        raise ConfigError(
+            f"{label}不能包含文件名保留字符（{shown}）：{value!r} —— "
+            "产物文件名是 <name>_<version>.exe，带 / 或 \\ 会把产物写到 build/public 之外"
+        )
+    return value
+
+
 def find_config(start: Path | None = None) -> Path | None:
     """从当前目录向上找 cratix.toml（最多 5 层）。"""
     cur = (start or Path.cwd()).resolve()
@@ -114,8 +134,8 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     compiler = data.get("compiler") or {}
     payload = data.get("payload") or {}
 
-    name = str(project.get("name") or path.parent.name)
-    version = str(project.get("version") or "0.0.0")
+    name = _validated_product_part(str(project.get("name") or path.parent.name), "项目名（[project] name）")
+    version = _validated_product_part(str(project.get("version") or "0.0.0"), "版本号（[project] version）")
     entry = str(project.get("entry") or "")
     entry_module, entry_attr = _split_entry(entry)
 

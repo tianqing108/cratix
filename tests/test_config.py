@@ -112,6 +112,33 @@ class ConfigTest(unittest.TestCase):
                 load_config(path, {"icon": str(empty)})
             self.assertIn("为空", str(ctx.exception))
 
+    # **name/version 会拼进产物文件名** ✅：带 / 或 \\ 时构建会把产物写到 public 之外 ✅，
+    # 而 verify 又按 glob 取到旧产物 -> 验错对象 ✅（实测 name="../evil" ✅）。
+    def test_product_name_rejects_path_separators(self):
+        for bad in ("a/b", "..\\evil", "x?y"):
+            with self.subTest(name=bad), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                path = self._write(root, '[project]\nname = "' + bad.replace('\\', '\\\\') + '"\nentry = "pkg:main"\n')
+                with self.assertRaises(ConfigError) as ctx:
+                    load_config(path)
+                self.assertIn("保留字符", str(ctx.exception))
+
+    def test_version_rejects_path_separators(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nname = "ok"\nversion = "1.0/rc1"\nentry = "pkg:main"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path)
+            self.assertIn("保留字符", str(ctx.exception))
+
+    def test_unicode_name_and_prerelease_version_allowed(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nname = "我的 应用"\nversion = "1.2.3-beta.1+build5"\nentry = "pkg:main"\n')
+            cfg = load_config(path)
+            self.assertEqual(cfg.name, "我的 应用")
+            self.assertEqual(cfg.version, "1.2.3-beta.1+build5")
+
     def test_config_icon_also_validated(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
