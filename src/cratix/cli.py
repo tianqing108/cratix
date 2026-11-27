@@ -262,7 +262,12 @@ def _pick_exe(cfg, explicit: str):
     if not out.is_dir():
         return None
     candidates = sorted(out.glob("*.exe"), key=lambda p: p.stat().st_mtime, reverse=True)
-    return candidates[0] if candidates else None
+    if candidates:
+        return candidates[0]
+    # **onedir 布局**：build/public/<名字>_<版本>/<名字>.exe
+    # （只出 onedir 的项目以前会被报"找不到产物"，明明刚构建过）
+    nested = sorted(out.glob("*/*.exe"), key=lambda p: p.stat().st_mtime, reverse=True)
+    return nested[0] if nested else None
 
 
 def _cmd_verify(args) -> int:

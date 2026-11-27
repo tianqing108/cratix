@@ -58,6 +58,15 @@ class OneDirOnlyTest(unittest.TestCase):
                                  text=True, encoding='utf-8', errors='replace', timeout=600)
             self.assertEqual(run.returncode, 0, (run.stdout or '') + (run.stderr or ''))
             self.assertIn('onedir-only-ok', run.stdout or '')
+            # verify 也要能找到 onedir 产物（以前只认 onefile 布局，会报 "先跑 build"）
+            ver = subprocess.run(
+                [sys.executable, '-m', 'cratix', 'verify', '--config', 'cratix.toml', '--entry'],
+                cwd=str(proj), env=env, capture_output=True, text=True,
+                encoding='utf-8', errors='replace', timeout=600,
+            )
+            vout = (ver.stdout or '') + (ver.stderr or '')
+            self.assertEqual(ver.returncode, 0, vout[-600:])
+            self.assertIn('onedir-only-ok', vout)
 
 
 if __name__ == '__main__':
