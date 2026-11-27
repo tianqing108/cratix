@@ -2465,6 +2465,29 @@ CMD does not support UNC paths as current directories.
 | 长路径用例（8.3 短名 + pushd）仍 PASS ✅ | **PASS** ✅ |
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1430.6 s** ✅ / **277 项测试** ✅）。
+## 追加：#273 构建目录不可写：中文错误 ✅（不再抛 PermissionError traceback）
+
+**怎么发现的** ✅：给项目目录加 deny 写 ACL（模拟 CI 只读 checkout）后构建 ✅ -> 直接抛：
+
+```
+File "...pathlib.py", line 1015, in mkdir
+PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
+```
+
+退出码 1 ✅ 但只有 traceback ✅ —— 用户既不知道“为什么”✅，也不知道“怎么办”✅。
+
+**修法** ✅：`_ensure_writable_dir()` —— `mkdir(parents=True)` 后**真写一个探针文件**并删掉 ✅；
+失败抛 `SystemExit`：
+
+```
+[cratix] 构建目录不可写：...\\proj\\build\\cratix（[WinError 5] 拒绝访问。: '...\\proj\\build'）
+  产物固定写到 <项目根>/build/ 下；只读源码目录（CI checkout / 只读共享盘）请先复制到可写位置再构建。
+```
+
+**实测** ✅：ACL 拒绝写 -> 上面的中文错误、退出码 1 ✅、无 traceback ✅；
+`tests/e2e/test_build_dir_unwritable.py` 用**普通文件占住 `build/`** 模拟（不碰 ACL，任何机器可跑 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1433.5 s** ✅ / **278 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

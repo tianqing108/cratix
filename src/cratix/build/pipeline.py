@@ -335,6 +335,23 @@ def _retry_on_lock(fn, attempts: int = 30, label: str = "产物写入"):
     raise SystemExit(f"[cratix] {label} 失败（文件被占用 ✅）：{last}")
 
 
+def _ensure_writable_dir(path: Path) -> None:
+    """建目录 + 真写一个探针文件 ✅：只读源码目录（CI checkout / 只读共享盘 ✅）会在这里
+    给出**中文错误** ✅ —— 旧口径直接抛 PermissionError traceback ✅（用户看不懂 ✅）。
+    """
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / ".cratix-write-probe"
+        probe.write_bytes(b"")
+        probe.unlink(missing_ok=True)
+    except OSError as exc:
+        raise SystemExit(
+            "[cratix] 构建目录不可写：" + str(path) + "（" + str(exc) + "）" + chr(10)
+            + "  产物固定写到 <项目根>/build/ 下；只读源码目录（CI checkout / 只读共享盘）"
+            + "请先复制到可写位置再构建。"
+        ) from exc
+
+
 def _human_bytes(n: int) -> str:
     """字节数转人话（1.5 MB / 812 KB / 37 B）✅ —— 摘要里比裸字节数好读 ✅。"""
     try:
@@ -408,8 +425,9 @@ def build(cfg: Config, log=print, quiet: bool = False) -> BuildOutcome:
             "可用 CRATIX_SITE_PACKAGES 指定（多个根用 os.pathsep 分隔）"
         )
     _check_plain_dirs([(build_dir, "build/cratix"), (out, "build/public"), (stage, "stage")])
-    build_dir.mkdir(parents=True, exist_ok=True)
-    out.mkdir(parents=True, exist_ok=True)
+    _ensure_writable_dir(build_dir)
+    _ensure_writable_dir(out)
+    _ensure_writable_dir(stage)
     # **MAX_PATH 预警** ✅：Windows 的 CreateProcess 对**可执行文件路径**有 MAX_PATH（260）限制 ✅
     # —— 超过时启动直接报 WinError 206（“文件名或扩展名太长” ✅，用户看不懂 ✅）。
     # 构建本身能完成（exe 可以做 CI 产物/打包上传 ✅），但**本机跑不起来** ✅ -> 响亮警告 ✅。
