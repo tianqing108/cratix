@@ -1441,3 +1441,45 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 3. **定位原生引导的崩溃** ✅（与 AOT finder 在 memdl 解释器下的交互 ✅）。
 
 详细设计见 [PLAN.md](PLAN.md)。
+
+## 追加：#226 入口退出码 ✅（`verify --entry` 之前会漏报业务失败 ✅）
+
+**发现方式** ✅：最小工程 `def main(): return 3` ✅，打包后 `echo $?` 得到 **0** ✅。
+同一个 bug 的第二面 ✅：`sys.exit(5)` ✅（argparse 的 `--help` / 参数错误走的就是这条路 ✅）
+被当成“入口执行抛异常” ✅ -> 弹窗 + 退出码 **4** ✅ —— 语义完全错 ✅。
+
+| 入口行为 | 修复前 | 修复后（= CPython 顶层语义 ✅） |
+| --- | --- | --- |
+| `return 3` | 0 | **3** |
+| `return None` | 0 | 0 |
+| `raise SystemExit(5)` / `sys.exit(5)` | 弹窗 + 4 | **5** |
+| `raise SystemExit(None)` / `sys.exit()` | 弹窗 + 4 | **0** |
+| `sys.exit("用法错误")` | 弹窗 + 4 | **stderr 打印 + 1** |
+| 入口抛其他异常 | 弹窗 + 4 | 弹窗 + 4（不变 ✅） |
+| 入口导入失败 / 属性不存在 | 3 | 3（不变 ✅） |
+
+**为什么重要** ✅：`cratix verify --entry` 以前只验“入口不抛异常” ✅ ——
+返回 1 的失败应用照样 **PASS** ✅（CI 里等于没有门禁 ✅）；
+修复后非 0 即 FAIL ✅（实测：`return 3` -> `verify --entry` 退出码 2 + FAIL ✅）。
+
+**实现** ✅（`stub.c` ✅）：入口调用之后 ✅
+- 返回值走 `PyLong_AsLongLong` ✅，**非 int 一律忽略** ✅ —— 避免把 `return {...}` 误当错误码 ✅；
+- 异常先判 `PyErr_ExceptionMatches(PyExc_SystemExit)` ✅ -> `cratix_system_exit_code()` ✅：
+  `code is None -> 0` ✅ / `int -> 该值` ✅ / 其他 `PyErr_Restore + PyErr_Print` ✅（实测 CPython 会打印并以 1 退出 ✅）；
+- 新增符号在**两条解释器路径**（磁盘 DLL ✅ / 内存映射 ✅）都要解析 ✅ —— 只补一边会让 A/B 形态行为不一致 ✅。
+
+**实测** ✅：`tests/e2e/test_entry_exit.py` 7 条 ✅ —— 3 / 0 / 5 / 0 / 1+消息 / 4 / `verify --entry` FAIL ✅ 全对 ✅。
+
+**基线变化** ✅：stub 改了 ✅ -> 产物字节变 ✅ —— `examples/hello` 的新基线是 **`d1867ef…`** ✅；
+连续两次构建 sha256 **完全一致** ✅（实测 `SAME` ✅）——“逐字节可复现”没有退化 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**901.7 s** ✅ / **161 项测试** ✅ /
+三个示例严格 AOT ✅ / 零落盘 ✅ / 产物真实入口 ✅）。
+
+## 下一步
+
+1. 继续用**真实应用形态**找 bug ✅（本轮就是“入口返回码” ✅ —— 打包工具必须像解释器一样交代退出码 ✅）；
+2. 性能（M5）与覆盖率（生成器 ✅ / async ✅）仍是长期项 ✅；
+3. Linux/macOS 引导器（M6）需要目标机器验证 ⬜。
+
+详细设计见 [PLAN.md](PLAN.md)。

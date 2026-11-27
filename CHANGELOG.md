@@ -20,13 +20,16 @@
   `--strict-aot`（任何回退即失败）与 `--strict-aot-allow`（按原因子串放行已知可接受的回退）。
 - **示例**：`examples/hello`（最小）、`examples/notes`（类/异常/JSON/子命令，AOT 16/16）、
   `examples/stats`（枚举/try-finally/argparse，AOT 12/12）—— 三个都进质量门做**严格 AOT 构建**。
-- **自检体系**：`scripts/check.py`（**快速**约 580 s / **`--full`** 约 870 s 两档质量门）、
+- **自检体系**：`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：142 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：161 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
+- **入口退出码恒为 0**：`def main(): return 1` 或 `sys.exit(2)` 的打包产物以前都以 0 退出，
+  `verify --entry` 因此对“业务失败”判 PASS；现在入口返回 `int` 就是进程退出码、
+  `SystemExit` 按 CPython 顶层语义翻译（None→0 / int→N / 其他打印后 1），其他异常仍是 4；
 - 类里同名方法（`@property` + `@x.setter`）导致 C 重定义；
 - 超长字符串字面量触发 `C2026`；
 - `finally` 体被复制多份导致标签重定义/未定义（改为按副本重命名标签并克隆分派项）；

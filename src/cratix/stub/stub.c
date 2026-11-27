@@ -91,6 +91,15 @@ typedef int(__cdecl *fn_PyObject_SetAttrString)(PyObject *, const char *, PyObje
 typedef void(__cdecl *fn_Py_DecRef)(PyObject *);
 typedef PyObject *(__cdecl *fn_PyCFunction_Call)(PyObject *, PyObject *);
 typedef int(__cdecl *fn_PyObject_IsInstance)(PyObject *, PyObject *);
+/* **入口退出码** ✅：SystemExit 与 int 返回值都要翻成进程退出码 ✅
+ * （verify --entry / CI 靠它判成败 ✅ —— 以前恒返回 0 ✅，入口返回 1 也“成功” ✅）。 */
+typedef int(__cdecl *fn_PyErr_ExceptionMatches)(PyObject *);
+typedef long long(__cdecl *fn_PyLong_AsLongLong)(PyObject *);
+typedef int(__cdecl *fn_PyErr_Occurred)(void);
+typedef void(__cdecl *fn_PyErr_Clear)(void);
+typedef void(__cdecl *fn_PyErr_Fetch)(PyObject **, PyObject **, PyObject **);
+typedef void(__cdecl *fn_PyErr_NormalizeException)(PyObject **, PyObject **, PyObject **);
+typedef void(__cdecl *fn_PyErr_Restore)(PyObject *, PyObject *, PyObject *);
 
 static fn_Py_InitializeEx p_Py_InitializeEx = NULL;
 static fn_Py_IsInitialized p_Py_IsInitialized = NULL;
@@ -130,6 +139,16 @@ static fn_PyList_New p_PyList_New = NULL;
 static fn_PyList_SetItem p_PyList_SetItem = NULL;
 static PyObject *p_PyExc_ImportError = NULL;   /* 数据导出：指向 PyExc_ImportError 变量 */
 static void *p_PyExc_ImportError_addr = NULL;
+static fn_PyErr_ExceptionMatches p_PyErr_ExceptionMatches = NULL;
+static fn_PyLong_AsLongLong p_PyLong_AsLongLong = NULL;
+static fn_PyErr_Occurred p_PyErr_Occurred = NULL;
+static fn_PyErr_Clear p_PyErr_Clear = NULL;
+static fn_PyErr_Fetch p_PyErr_Fetch = NULL;
+static fn_PyErr_NormalizeException p_PyErr_NormalizeException = NULL;
+static fn_PyErr_Restore p_PyErr_Restore = NULL;
+static PyObject *p_PyExc_SystemExit = NULL;    /* 数据导出：指向 PyExc_SystemExit 变量 */
+static void *p_PyExc_SystemExit_addr = NULL;
+static PyObject *p_Py_None = NULL;             /* 数据导出：_Py_NoneStruct 本身就是对象 ✅ */
 
 /* ---- 归档上下文 ---- */
 static zipidx_t g_zip;
@@ -1971,6 +1990,50 @@ static void cratix_set_argv(void) {
     }
 }
 
+/* **SystemExit 是“正常退出”** ✅ —— 不能弹窗，也不能按未捕获异常返回 4 ✅。
+ * 语义对齐 CPython 顶层 ✅（3.14 实测）：None -> 0 ✅ / int -> 该值 ✅ /
+ * 其他（例如 sys.exit("用法错误")）-> 打印到 stderr 并退出 1 ✅。
+ * 非 int 的打印交给 PyErr_Print ✅ —— 它对 SystemExit 会直接结束进程 ✅（实测四种形态 ✅）。 */
+static int cratix_system_exit_code(void) {
+    PyObject *type = NULL, *value = NULL, *tb = NULL, *code = NULL;
+    int rc = 0;
+    if (!p_PyErr_Fetch) return 0;
+    p_PyErr_Fetch(&type, &value, &tb);
+    if (p_PyErr_NormalizeException) p_PyErr_NormalizeException(&type, &value, &tb);
+    if (value) code = p_PyObject_GetAttrString(value, "code");
+    if (!code) {
+        if (p_PyErr_Clear) p_PyErr_Clear();
+    } else if (code == p_Py_None) {
+        rc = 0;
+    } else {
+        long long v = p_PyLong_AsLongLong ? p_PyLong_AsLongLong(code) : -1;
+        if (v == -1 && p_PyErr_Occurred && p_PyErr_Occurred()) {
+            /* 非 int：恢复异常后交给解释器打印（实测会以 1 退出 ✅；没退出就按 1 兜底 ✅）*/
+            if (p_PyErr_Clear) p_PyErr_Clear();
+            if (p_Py_DecRef) p_Py_DecRef(code);
+            if (p_PyErr_Restore) {
+                p_PyErr_Restore(type, value, tb);
+                type = value = tb = NULL;
+                if (p_PyErr_Print) p_PyErr_Print();
+            }
+            if (p_Py_DecRef) {
+                if (type) p_Py_DecRef(type);
+                if (value) p_Py_DecRef(value);
+                if (tb) p_Py_DecRef(tb);
+            }
+            return 1;
+        }
+        rc = (int)v;
+    }
+    if (code && p_Py_DecRef) p_Py_DecRef(code);
+    if (p_Py_DecRef) {
+        if (type) p_Py_DecRef(type);
+        if (value) p_Py_DecRef(value);
+        if (tb) p_Py_DecRef(tb);
+    }
+    return rc;
+}
+
 int main(void) {
     WCHAR self[MAX_PATH];
     char *filebuf = NULL;
@@ -1980,6 +2043,7 @@ int main(void) {
     size_t pylen = 0;
     MemModule *py = NULL;
     const char *err = NULL;
+    long long entry_rc = 0; /* **入口退出码** ✅：int 返回值 / SystemExit.code ✅ */
 
     cy_log_init(); /* 日志通道 ✅（控制台 / 文件 / NUL ✅）—— 必须最先 ✅ */
     cratix_diag_set_main_tid(GetCurrentThreadId()); /* 诊断用 ✅：主线程 tid ✅ */
@@ -2429,6 +2493,16 @@ int main(void) {
             p_PyUnicode_FromWideChar = (fn_PyUnicode_FromWideChar)GetProcAddress(hpy_disk, "PyUnicode_FromWideChar");
             p_PyList_New = (fn_PyList_New)GetProcAddress(hpy_disk, "PyList_New");
             p_PyList_SetItem = (fn_PyList_SetItem)GetProcAddress(hpy_disk, "PyList_SetItem");
+            p_PyErr_ExceptionMatches = (fn_PyErr_ExceptionMatches)GetProcAddress(hpy_disk, "PyErr_ExceptionMatches");
+            p_PyLong_AsLongLong = (fn_PyLong_AsLongLong)GetProcAddress(hpy_disk, "PyLong_AsLongLong");
+            p_PyErr_Occurred = (fn_PyErr_Occurred)GetProcAddress(hpy_disk, "PyErr_Occurred");
+            p_PyErr_Clear = (fn_PyErr_Clear)GetProcAddress(hpy_disk, "PyErr_Clear");
+            p_PyErr_Fetch = (fn_PyErr_Fetch)GetProcAddress(hpy_disk, "PyErr_Fetch");
+            p_PyErr_NormalizeException = (fn_PyErr_NormalizeException)GetProcAddress(hpy_disk, "PyErr_NormalizeException");
+            p_PyErr_Restore = (fn_PyErr_Restore)GetProcAddress(hpy_disk, "PyErr_Restore");
+            p_PyExc_SystemExit_addr = (void *)GetProcAddress(hpy_disk, "PyExc_SystemExit");
+            p_PyExc_SystemExit = p_PyExc_SystemExit_addr ? *(PyObject **)p_PyExc_SystemExit_addr : NULL;
+            p_Py_None = (PyObject *)GetProcAddress(hpy_disk, "_Py_NoneStruct");
         } else {
             p_Py_InitializeEx = (fn_Py_InitializeEx)mem_get_export(py, "Py_InitializeEx");
             p_Py_IsInitialized = (fn_Py_IsInitialized)mem_get_export(py, "Py_IsInitialized");
@@ -2462,6 +2536,16 @@ int main(void) {
             p_PyUnicode_FromWideChar = (fn_PyUnicode_FromWideChar)mem_get_export(py, "PyUnicode_FromWideChar");
             p_PyList_New = (fn_PyList_New)mem_get_export(py, "PyList_New");
             p_PyList_SetItem = (fn_PyList_SetItem)mem_get_export(py, "PyList_SetItem");
+            p_PyErr_ExceptionMatches = (fn_PyErr_ExceptionMatches)mem_get_export(py, "PyErr_ExceptionMatches");
+            p_PyLong_AsLongLong = (fn_PyLong_AsLongLong)mem_get_export(py, "PyLong_AsLongLong");
+            p_PyErr_Occurred = (fn_PyErr_Occurred)mem_get_export(py, "PyErr_Occurred");
+            p_PyErr_Clear = (fn_PyErr_Clear)mem_get_export(py, "PyErr_Clear");
+            p_PyErr_Fetch = (fn_PyErr_Fetch)mem_get_export(py, "PyErr_Fetch");
+            p_PyErr_NormalizeException = (fn_PyErr_NormalizeException)mem_get_export(py, "PyErr_NormalizeException");
+            p_PyErr_Restore = (fn_PyErr_Restore)mem_get_export(py, "PyErr_Restore");
+            p_PyExc_SystemExit_addr = (void *)mem_get_export(py, "PyExc_SystemExit");
+            p_PyExc_SystemExit = p_PyExc_SystemExit_addr ? *(PyObject **)p_PyExc_SystemExit_addr : NULL;
+            p_Py_None = (PyObject *)mem_get_export(py, "_Py_NoneStruct");
         }
         cy_log("[stub] api: init=%p isinit=%p finalize=%p run=%p errprint=%p\n",
                (void *)p_Py_InitializeEx, (void *)p_Py_IsInitialized, (void *)p_Py_FinalizeEx,
@@ -2727,17 +2811,36 @@ int main(void) {
         }
         args = p_PyTuple_New(0);
         result = p_PyObject_CallObject(fn, args);
+        if (p_Py_DecRef && args) p_Py_DecRef(args);
         if (!result) {
-            {
+            /* **SystemExit = 正常退出** ✅ —— 翻成退出码 ✅，不能弹窗、不能报“启动失败” ✅。
+             * 典型场景 ✅：argparse 的 --help / 参数错误 ✅、脚本自己 sys.exit(2) ✅。 */
+            if (p_PyErr_ExceptionMatches && p_PyExc_SystemExit &&
+                p_PyErr_ExceptionMatches(p_PyExc_SystemExit)) {
+                entry_rc = cratix_system_exit_code();
+                cy_log("[stub] entry SystemExit -> exit %d\n", (int)entry_rc);
+            } else {
                 char msg[600];
                 _snprintf(msg, sizeof(msg) - 1, "入口执行抛异常（%s:%s）—— 设 CRATIX_DEBUG=1 可看完整日志",
                           mod_name, attr);
                 msg[sizeof(msg) - 1] = 0;
                 cratix_py_fail_dialog(msg);
+                return 4;
             }
-            return 4;
+        } else {
+            /* **入口返回 int 就是进程退出码** ✅（verify --entry / CI 靠它判成败 ✅）。
+             * 其他返回值一律忽略 ✅ —— 避免把 `return {...}` 之类误当成错误码 ✅。 */
+            if (p_PyLong_AsLongLong) {
+                long long v = p_PyLong_AsLongLong(result);
+                if (v == -1 && p_PyErr_Occurred && p_PyErr_Occurred()) {
+                    if (p_PyErr_Clear) p_PyErr_Clear(); /* 非 int：忽略返回值 ✅ */
+                } else {
+                    entry_rc = v;
+                }
+            }
+            if (p_Py_DecRef) p_Py_DecRef(result);
         }
-        cy_log("[stub] entry ok\n");
+        cy_log("[stub] entry ok (rc=%d)\n", (int)entry_rc);
     }
 
     /* 7) M0 自检（可选）：验证 IAT 重定向确实接管了 CPython 的扩展加载路径 */
@@ -2757,6 +2860,6 @@ int main(void) {
     }
 
     if (p_Py_FinalizeEx) p_Py_FinalizeEx();
-    cy_log("[stub] done\n");
-    return 0;
+    cy_log("[stub] done (exit %d)\n", (int)entry_rc);
+    return (int)entry_rc;
 }
