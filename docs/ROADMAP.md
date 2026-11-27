@@ -2183,6 +2183,23 @@ stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_outp
 `tests/test_trim_warn.py` 3 条单元（前缀 ✅ / 精确 ✅ / 无命中 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1140.5 s** ✅ / **263 项测试** ✅）。
+## 追加：#260 CLI 覆盖 `--include-module` / `--include-file` 端到端验证 ✅
+
+**背景** ✅：这两个覆盖键之前只有参数校验单测 ✅，没有一条用例证明“真的进了载荷” ✅
+（#257 刚证明过同类问题：`exclude_stdlib` 静默失效 ✅）。
+
+**用例** ✅（`tests/e2e/test_include_overrides.py` ✅）：
+
+| 步骤 | 期望 | 结果 |
+| --- | --- | --- |
+| 不带覆盖构建 | 非字面量动态导入 `importlib.import_module(name)` + 数据文件都缺 | 产物运行退出码 **4** + `No module named 'pluggy'` ✅ |
+| 带 `--include-module pluggy --include-file app/extra.txt` | 载荷里有 `pluggy/` 与 `app/extra.txt` | **PASS** ✅、产物输出 `dyn=pluggy` / `data=from-extra-file` ✅、退出码 0 ✅ |
+
+**顺带纠正一条文档口径** ✅：README 以前把“动态导入”一概说成要 `include_modules` ✅ ——
+实测**字面量** `importlib.import_module('pluggy')` 依赖扫描就能识别 ✅（14 个 pluggy 条目自动进包 ✅）；
+变量/拼接出来的模块名才算真动态 ✅。README 已改成这个口径 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1158.4 s** ✅ / **264 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
