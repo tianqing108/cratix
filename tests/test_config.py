@@ -364,6 +364,21 @@ class ConfigTest(unittest.TestCase):
                 load_config(path)
             self.assertIn("不能包含 ..", str(ctx.exception))
 
+    def test_include_files_cli_override_merges(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\ninclude_files = ["app/*.txt"]\n')
+            cfg = load_config(path, {"include_files": ["assets/*.json", "app/*.txt"]})
+            self.assertEqual(cfg.include_files, ["app/*.txt", "assets/*.json"])
+
+    def test_include_files_cli_override_validated(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path, {"include_files": ["/abs/*.txt"]})
+            self.assertIn("--include-file", str(ctx.exception))
+
     def test_include_modules_stdlib_is_warned(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

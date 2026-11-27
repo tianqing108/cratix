@@ -1901,6 +1901,20 @@ AOT+第三方+`importlib.metadata` 仍正常 ✅；两次构建 sha256 一致 �
 `tests/e2e/test_project_data.py` + `tests/test_config.py` 3 条校验守住 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**959.9 s** ✅ / **244 项测试** ✅）；两次构建 sha256 一致 ✅。
+## 追加：#246 `include_files` 的周边 ✅（`--include-file` / `info`）
+
+**#245 只有配置文件** ✅：CI 里临时补一个数据文件要改配置 ✅；出了问题时 `info` 也看不见 ✅。
+
+| 入口 | 行为 |
+| --- | --- |
+| `cratix build --include-file "app/*.txt"` | 可重复 ✅，与配置合并去重 ✅ |
+| 非法值 | `--include-file /abs/*.txt` -> **配置错误**退出码 3 ✅（Windows 的 `/abs` 也要拒绝 ✅：`is_absolute()` 为 False ✅，加查 `drive/root` ✅） |
+| `cratix info` | 新增「数据文件：app/*.txt」一行 ✅ |
+
+**实测** ✅：配置里不写、只用 CLI ✅ -> `[payload] 项目数据文件：1` ✅、产物 `data=project-data` ✅；
+`tests/test_config.py` 2 条（覆盖合并 ✅ / 覆盖校验 ✅）+ `tests/test_config_gates.py` 1 条（info 显示 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**966.3 s** ✅ / **247 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

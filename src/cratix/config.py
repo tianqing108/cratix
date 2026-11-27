@@ -212,6 +212,21 @@ def _check_unknown_keys(data: dict, warnings: list) -> None:
             warnings.append(f"[{section}] {key} 是预留项（当前还没实现），本次构建不会生效")
 
 
+def _validated_include_files(patterns, label: str = "[payload] include_files") -> list:
+    """`include_files` 的校验（配置文件与 `--include-file` 共用 ✅）。"""
+    result = [str(pattern) for pattern in patterns]
+    for pattern in result:
+        pat = Path(pattern)
+        if not pattern.strip():
+            raise ConfigError(label + " 不能有空字符串")
+        # **Windows 的 `/abs` 不是 is_absolute()** ✅：盘符/根前缀都要拒绝 ✅。
+        if pat.is_absolute() or pat.drive or pat.root:
+            raise ConfigError(label + " 必须是项目根下的相对路径/通配符：" + repr(pattern))
+        if ".." in pat.parts:
+            raise ConfigError(label + " 不能包含 ..（会跑出项目目录）：" + repr(pattern))
+    return result
+
+
 def _validated_include_modules(names, warnings: list, label: str) -> list:
     """`include_modules` 的校验（配置文件与 `--include-module` 共用 ✅）。"""
     bad = [name for name in names if not str(name).isidentifier()]
@@ -325,17 +340,9 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     )
 
     # **项目数据文件** ✅（相对项目根的 glob ✅）：应用用 `Path(__file__)` 读模板/词表等 ✅。
-    _include_files = _expect_str_list(
-        payload.get("include_files"), "[payload] include_files", '["app/*.json"]'
+    _include_files = _validated_include_files(
+        _expect_str_list(payload.get("include_files"), "[payload] include_files", '["app/*.json"]')
     )
-    for _pattern in _include_files:
-        _pat = Path(_pattern)
-        if not _pattern.strip():
-            raise ConfigError("[payload] include_files 不能有空字符串")
-        if _pat.is_absolute():
-            raise ConfigError("[payload] include_files 必须是项目根下的相对路径/通配符：" + repr(_pattern))
-        if ".." in _pat.parts:
-            raise ConfigError("[payload] include_files 不能包含 ..（会跑出项目目录）：" + repr(_pattern))
 
     cfg = Config(
         path=path,
@@ -378,6 +385,11 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         cfg.console = bool(overrides["console"])
     if overrides.get("icon"):
         cfg.icon = _validated_icon(Path(str(overrides["icon"])).resolve())
+    if overrides.get("include_files"):
+        _extra_files = [str(pattern) for pattern in overrides["include_files"]]
+        cfg.include_files = _validated_include_files(
+            list(dict.fromkeys(cfg.include_files + _extra_files)), "[cratix] --include-file"
+        )
     if overrides.get("include_modules"):
         _extra = [str(name) for name in overrides["include_modules"]]
         # **去重且保持顺序** ✅：配置文件与 CLI 都写了同一个包时只收一次 ✅。

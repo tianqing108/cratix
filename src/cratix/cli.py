@@ -54,6 +54,7 @@ def _cmd_build(args) -> int:
         "strict_aot": True if getattr(args, "strict_aot", False) else None,
         "strict_aot_allow": list(getattr(args, "strict_aot_allow", None) or []),
         "include_modules": list(getattr(args, "include_module", None) or []),
+        "include_files": list(getattr(args, "include_file", None) or []),
     }
     cfg = load_config(config_path, overrides)
     _print_config_warnings(cfg)
@@ -537,6 +538,7 @@ def _cmd_info(args) -> int:
     print("裁剪包  ：" + (", ".join(policy["exclude_packages"]) or "（无）"))
     print("进包原生：" + ", ".join(policy["native_in_package"]))
     print("动态声明：" + (", ".join(getattr(cfg, "include_modules", None) or []) or "（无）"))
+    print("数据文件：" + (", ".join(getattr(cfg, "include_files", None) or []) or "（无）"))
     print("项目顶层：" + (", ".join(policy["project_tops"]) or "（未声明）"))
     _print_toolchain()
     return EXIT_OK
@@ -577,6 +579,13 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         metavar="顶层模块",
         help="把动态导入的第三方顶层包装进载荷（可重复；等价于 [payload] include_modules）",
+    )
+    p_build.add_argument(
+        "--include-file",
+        action="append",
+        default=[],
+        metavar="通配符",
+        help="把项目数据文件收进载荷（相对项目根的 glob，可重复；等价于 [payload] include_files）",
     )
     p_build.set_defaults(func=_cmd_build)
 

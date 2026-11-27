@@ -86,6 +86,22 @@ class ConfigGateTest(unittest.TestCase):
         self.assertIn('配置文件', out)
         self.assertIn('envg', out)
 
+    def test_info_shows_include_files(self):
+        self._config(
+            '[project]\nname = "infof"\nversion = "0.1.0"\nentry = "pkg.app:main"\n\n'
+            '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
+            '[payload]\ninclude_files = ["app/*.txt"]\n'
+        )
+        proc = subprocess.run(
+            [sys.executable, '-m', 'cratix', 'info'],
+            cwd=str(self.proj), env=_env(), capture_output=True, text=True,
+            encoding='utf-8', errors='replace', timeout=300,
+        )
+        out = (proc.stdout or '') + (proc.stderr or '')
+        self.assertEqual(proc.returncode, 0, out[-800:])
+        self.assertIn('数据文件', out)
+        self.assertIn('app/*.txt', out)
+
     def test_unknown_key_warning_is_printed(self):
         self._config(
             '[project]\nname = "g"\nversion = "0.1.0"\ndescription = "hello"\nentry = "pkg.app:main"\n'
