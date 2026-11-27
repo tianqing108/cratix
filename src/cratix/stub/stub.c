@@ -797,7 +797,11 @@ void cy_log(const char *fmt, ...) { /* 非 static（vfs.c 的调试日志要引�
 
 static int cratix_errorbox_enabled(void) {
     const char *nb = getenv("CRATIX_NO_ERRORBOX");
-    return !(nb && nb[0] && nb[0] != '0');
+    if (nb && nb[0] && nb[0] != '0') return 0;
+    /* **有控制台就不要弹窗**：stderr 已经打了完整信息，弹窗只会把终端/CI 卡住
+     * （实测踩过：控制台应用启动失败 -> MessageBox 无限等待 -> 进程残留、还锁着构建目录）。 */
+    if (GetConsoleWindow() != NULL) return 0;
+    return 1;
 }
 
 /* MessageBoxW 动态解析 ✅：stub 只链 kernel32/CRT ✅（不引 user32.lib ✅
