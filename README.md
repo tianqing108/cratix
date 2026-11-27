@@ -186,7 +186,7 @@ native_in_package = []   # 覆盖默认的（python3xx.dll / python3.dll / zlib1
 | 现象 | 处理 |
 | --- | --- |
 | 双击没反应 | 设 `CRATIX_DEBUG=1` 再跑，看控制台日志；GUI 形态失败会**弹窗 + 写错误日志**（`CRATIX_NO_ERRORBOX=1` 可关弹窗，自动化里用） |
-| `ModuleNotFoundError` | `cratix deps --config cratix.toml` 看依赖闭包；**动态导入**（`importlib`、插件式加载）需要显式声明进包 |
+| `ModuleNotFoundError` | 先看是不是**裁剪表**裁掉了（`[payload]` 的 `exclude_modules` / `exclude_stdlib`）—— 裁剪表**不做依赖校验**：实测 `exclude_stdlib = ["json"]` 而代码 `import json` 时构建照样成功，运行才以退出码 2 失败。其次用 `cratix deps --config cratix.toml` 看依赖闭包；**动态导入**（`importlib`、插件式加载）需要显式声明进包 |
 | 相对路径找不到文件 | 产物**默认保留调用者的工作目录**；需要「锚定到 exe 旁边」时设 `CRATIX_CHDIR_EXE_DIR=1`（exe 目录也能从 `CRATIX_EXE_DIR` 读） |
 | 报错只有一行、没有调用栈 | 入口是 **AOT 编译的 C 代码**，没有 Python 帧；用 `raise X from Y` 或把上下文拼进消息（见 ROADMAP #205） |
 | 想确认产物没在盘上写东西 | `cratix verify --config cratix.toml --zero-disk` |

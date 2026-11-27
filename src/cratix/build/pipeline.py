@@ -314,7 +314,6 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     extensions.extend(third["extensions"])
     third_tops = sorted(third["tops"])
     timer.mark("标准库 + 项目 + 第三方")
-
     # --- 3. 原生二进制 + PE 导入闭包校验 ---
     entries.update(payload.collect_native(site_packages, prefix, list(defaults.NATIVE_IN_PACKAGE)))
     stdlib_ext = payload.collect_stdlib_extensions(prefix)
