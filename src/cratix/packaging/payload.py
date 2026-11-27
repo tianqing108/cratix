@@ -1059,6 +1059,94 @@ def _collect_companion_libs(top: str, site_packages: Path, entries: dict[str, by
                 entries[rel] = path.read_bytes()
 
 
+def _dist_info_tops(info: Path) -> set:
+    """一个 `*.dist-info` 目录覆盖的顶层模块名（top_level.txt > RECORD > METADATA Name）。"""
+    tops: set = set()
+    try:
+        tl = info / "top_level.txt"
+        if tl.is_file():
+            tops |= {ln.strip() for ln in tl.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()}
+        if not tops:
+            rec = info / "RECORD"
+            if rec.is_file():
+                for line in rec.read_text(encoding="utf-8", errors="replace").splitlines():
+                    first = line.split(",", 1)[0]
+                    if "/" in first:
+                        stem = first.split("/", 1)[0]
+                        if stem and not stem.endswith(".dist-info"):
+                            tops.add(stem)
+        if not tops:
+            meta = info / "METADATA"
+            if meta.is_file():
+                for line in meta.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if line.startswith("Name:"):
+                        tops.add(line.split(":", 1)[1].strip().replace("-", "_").replace(".", "_"))
+                        break
+    except OSError:
+        return set()
+    return tops
+
+
+def _collect_dist_metadata(tops, roots, entries, log=print) -> int:
+    """收第三方包自己的 `*.dist-info/METADATA` —— 让产物里的 `importlib.metadata` 能查版本。
+
+    **为什么必须收** ✅：不少包在 import 期就用 `importlib.metadata.version("x")` 算自己的版本 ✅
+    （pluggy 的 `__version__` 就是 ✅ —— 实测缺 METADATA 时 `pluggy.__version__` 直接
+    PackageNotFoundError ✅）。`importlib.metadata` 支持 zip 里的 dist-info ✅（3.14 实测 ✅）。
+    只收 METADATA ✅（版本/名字/依赖声明都在里面 ✅；RECORD 不收 ✅ -> `files()` 返回 None ✅，
+    不会谎报一堆载荷里没有的文件 ✅）。
+    """
+    wanted = sorted({str(t) for t in tops})
+    if not wanted:
+        return 0
+    found: dict[str, list] = {}
+    try:
+        from importlib import metadata as _md
+
+        pkgdist = _md.packages_distributions()
+        for top in wanted:
+            for dist in (pkgdist.get(top) or ()):
+                try:
+                    info_path = _md.distribution(dist)._path
+                except Exception:  # noqa: BLE001
+                    continue
+                if info_path is not None:
+                    found.setdefault(top, []).append(Path(info_path))
+    except Exception:  # noqa: BLE001
+        pass
+    # 自定义 site 根（CRATIX_SITE_PACKAGES）不在构建解释器的 sys.path 里 -> 扫这些根的 dist-info
+    missing = [top for top in wanted if top not in found]
+    if missing:
+        for root in roots:
+            if not missing:
+                break
+            try:
+                infos = sorted(root.glob("*.dist-info"))
+            except OSError:
+                continue
+            for info in infos:
+                if not missing:
+                    break
+                for top in list(missing):
+                    if top in _dist_info_tops(info):
+                        found.setdefault(top, []).append(info)
+                        missing.remove(top)
+    added = 0
+    for top in wanted:
+        for info in found.get(top, ()):
+            rel = info.name + "/METADATA"
+            if rel in entries:
+                continue
+            try:
+                entries[rel] = (info / "METADATA").read_bytes()
+            except OSError:
+                continue
+            added += 1
+    if added:
+        log(f"[payload] 第三方包元数据（dist-info/METADATA）：{added} 个")
+    return added
+
+
 def collect_third_party(closure, site_packages, stage: Path, log=print, extra_tops=()) -> dict:
     """第三方依赖进包（§2.2「纯 Python 包 zipimport 直读 ✅」/ §5.2 ext3rd ✅）。
 
@@ -1241,6 +1329,9 @@ def collect_third_party(closure, site_packages, stage: Path, log=print, extra_to
             _collect_companion_libs(top, _roots, entries)
             tops.append(top)
 
+    # **第三方包元数据** ✅：`importlib.metadata` 在产物里也要能查到版本 ✅。
+    _collect_dist_metadata(tops, _roots, entries, log)
+
     # **顶层 .pyd 只收「被用到的」** ✅ —— 原口径是**全收** ✅：
     # Rust/C 扩展之间的依赖是**链接期**的 ✅（cryptography 的 _rust ✅ → _cffi_backend ✅）
     # —— AST 扫不到 ✅（不是 Python import ✅）→ 不收 ✅ → 运行期 ModuleNotFoundError ✅（实测 ✅）。
@@ -1338,6 +1429,12 @@ def entry_compress_type(name: str) -> int:
     lname = name.lower()
     if lname in ("native/zlib1.dll", "entry.txt", "meta.json"):
         return zipfile.ZIP_STORED
+    # **`.dist-info/METADATA` 走 DEFLATE** ✅：产物里的 `importlib.metadata` 用 `zipfile` 读它 ✅，
+    # 而 zipfile 的 ZSTD 解压依赖 `compression.zstd` 模块 ✅（产物里不一定有 ✅ -> 实测
+    # `pluggy.__version__` 报 "Compression requires the (missing) compression.zstd module" ✅）。
+    # METADATA 极小 ✅，DEFLATE 足够 ✅。
+    if lname.endswith(".dist-info/metadata") or ".dist-info/metadata" in lname:
+        return zipfile.ZIP_DEFLATED
     if (
         lname.startswith("extstd/")
         and lname.endswith(".pyd")

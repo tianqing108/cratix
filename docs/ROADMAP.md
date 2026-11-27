@@ -1787,6 +1787,30 @@ CI 只有等运行时 `ModuleNotFoundError` 才知道漏了东西 ✅。
 构建退出码 0 ✅、输出含警告 ✅、`missing_tops == ["totally_missing_mod"]` ✅、产物运行 `ok: True True` ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**836.1 s** ✅ / **230 项测试** ✅）。
+## 追加：#241 AOT + 第三方包：`importlib.metadata` 版本查得到 ✅
+
+**怎么发现的** ✅：想补一条“AOT 项目 import 第三方包”的端到端测试 ✅ —— 构建成功 ✅，
+产物启动直接挂 ✅：
+
+```
+importlib.metadata.PackageNotFoundError: No package metadata was found for pluggy
+```
+
+根因 ✅：载荷只收**代码** ✅，没收 `*.dist-info/METADATA` ✅；pluggy 的 `__version__` 走
+`importlib.metadata.version("pluggy")` ✅ -> 查不到 ✅（pyc/AOT 产物都会中招 ✅）。
+
+**修法** ✅：
+
+| 点 | 处理 |
+| --- | --- |
+| 映射 | `importlib.metadata.packages_distributions()` 为主 ✅（`PIL`->`Pillow` 这类也能对 ✅），自定义 site 根回退扫 `*.dist-info`（top_level.txt > RECORD > Name）✅ |
+| 内容 | 只收 `METADATA` ✅（版本/名字/依赖声明 ✅；不收 RECORD ✅ -> `files()` 返回 None 而不是谎报 ✅） |
+| 压缩 | METADATA 走 **DEFLATE** ✅：zipfile 的 ZSTD 解压依赖 `compression.zstd` 模块 ✅ —— 实测产物里没有 ✅，ZSTD 会报 “Compression requires the (missing) compression.zstd module” ✅ |
+
+**实测** ✅：`pluggy=1.7.0`（AOT 函数 + pyc 第三方包 + 元数据同产物 ✅）；两次构建 sha256 一致 ✅。
+`tests/e2e/test_aot_third_party.py`（AOT 严格 + 第三方 + 元数据）✅、`tests/test_payload_compress.py` 3 条 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**915.9 s** ✅ / **234 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
