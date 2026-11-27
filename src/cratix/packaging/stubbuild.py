@@ -16,6 +16,30 @@ from pathlib import Path
 STUB_DIR = Path(__file__).resolve().parent.parent / "stub"
 
 
+def _cmd_safe_dir(path: Path) -> str:
+    """给 cmd / MASM 用的**短路径** ✅：>260 字符时 `cd /d` 报
+    “The current directory is invalid.” ✅、ml64 的 /Fo 报 A1009「line too long」✅。
+    8.3 短名不可用时原样返回（调用方仍可能失败，但错误至少可复现 ✅）。
+    """
+    text = str(path)
+    if len(text) < 240:
+        return text
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetShortPathNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+        k32.GetShortPathNameW.restype = wintypes.DWORD
+        buf = ctypes.create_unicode_buffer(1024)
+        n = k32.GetShortPathNameW(text, buf, 1024)
+        if 0 < n <= 1024:
+            return buf.value
+    except Exception:  # noqa: BLE001 - 取不到短名就按原样
+        pass
+    return text
+
+
 @lru_cache(maxsize=1)
 def find_vcvars() -> Path:
     vswhere = Path(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe")
@@ -176,6 +200,8 @@ def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None)
     asm_src = STUB_DIR / "tlsfix.asm"
     # **obj 名字必须与 cl 的产物不同名** ✅ —— cl 编译 tlsfix.c 也产出 tlsfix.obj ✅
     # → 会把 MASM 的 obj 覆盖掉 ✅ → 链接报「未解析符号」✅（实测 ✅）
+    # obj 用**相对名** ✅：命令会 `cd` 进（短路径的）build_dir ✅ ——
+    # 长路径下 ml64 的 /Fo 绝对路径会 A1009「line too long」✅（实测 ✅）。
     asm_obj = build_dir / "tlsfix_asm.obj"
     # **子系统必须走 /link 传给链接器** ✅ —— 直接给 cl 的 /SUBSYSTEM 会被 cl 覆盖成 CONSOLE ✅
     # （实测 ✅：cl 侧写 /SUBSYSTEM:WINDOWS → 产物仍是 "Windows CUI" ✅；走 /link 才是 "Windows GUI" ✅）
@@ -192,16 +218,18 @@ def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None)
         # rc.exe **不吃 .ico** ✅ —— 得先写一段 .rc 脚本 ✅ 再编译成 .res ✅
         # 路径用正斜杠 ✅ —— .rc 里反斜杠是转义符 ✅
         _atomic_write_text(rc_src, f'1 ICON "{icon.as_posix()}"\n')
-        segs.append(f'rc /fo"{res}" "{rc_src}"')
+        segs.append('rc /fo"app.res" "app.rc"')
     link_sources = " ".join(f'"{s}"' for s in sources)
     if asm_src.is_file():
-        segs.append(f'ml64 /nologo /c /Fo"{asm_obj}" "{asm_src}"')
-        link_sources += f' "{asm_obj}"'
+        segs.append(f'ml64 /nologo /c /Fo"tlsfix_asm.obj" "{asm_src}"')
+        link_sources += ' "tlsfix_asm.obj"'
     if icon is not None and icon.is_file():
         link_sources += f' "{res}"'
-    # **/link 必须放在最后** ✅ —— 它后面的参数全部交给链接器 ✅
+    # **cd 用短路径** ✅：>260 字符时 cmd 的 `cd /d` 直接报
+    # “The current directory is invalid.” ✅（实测 ✅ 300 字符项目路径必踩 ✅）。
+    # 短名（8.3）可用时 cd 进同一目录 ✅，输出保持相对名 ✅（ml64/rc 都吃不下长 /Fo ✅）。
     segs.append(f"cl /nologo /O2 /MT /W3 /utf-8 /Fe:stub.exe {link_sources} {subsystem}")
-    cmd = f'call "{vcvars}" >nul && cd /d "{build_dir}" && ' + " && ".join(segs)
+    cmd = f'call "{vcvars}" >nul && cd /d "{_cmd_safe_dir(build_dir)}" && ' + " && ".join(segs)
     exe = build_dir / "stub.exe"
     marker = build_dir / "stub.kind"
     kind = "console" if console else "gui"

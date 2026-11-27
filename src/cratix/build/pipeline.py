@@ -410,6 +410,15 @@ def build(cfg: Config, log=print, quiet: bool = False) -> BuildOutcome:
     _check_plain_dirs([(build_dir, "build/cratix"), (out, "build/public"), (stage, "stage")])
     build_dir.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
+    # **MAX_PATH 预警** ✅：Windows 的 CreateProcess 对**可执行文件路径**有 MAX_PATH（260）限制 ✅
+    # —— 超过时启动直接报 WinError 206（“文件名或扩展名太长” ✅，用户看不懂 ✅）。
+    # 构建本身能完成（exe 可以做 CI 产物/打包上传 ✅），但**本机跑不起来** ✅ -> 响亮警告 ✅。
+    _exe_probe = out / (cfg.name + "_" + cfg.version + ".exe")
+    if len(str(_exe_probe)) > 250:
+        log(
+            "[cratix] 警告：产物路径长度 " + str(len(str(_exe_probe))) + " 超过 Windows MAX_PATH 上限（260）——"
+            " 这个 exe 启动时会报 WinError 206；请把项目移到更短路径，或缩短 name/version"
+        )
     lock = _lock_build_dir(build_dir)
     progress_log = log
     if quiet:

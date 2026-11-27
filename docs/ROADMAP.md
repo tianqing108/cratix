@@ -2410,6 +2410,38 @@ app.rc(1) : error RC2175 : resource file ...\bad.ico is not in 3.00 format
 若指纹漏了图标内容 ✅，第二次构建会复用旧 stub.exe ✅ -> sha256 相同 ✅ -> 用例失败 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1379.0 s** ✅ / **275 项测试** ✅）。
+## 追加：#271 长路径（>260）构建 ✅（不再死在 cmd/ml64 里 + MAX_PATH 预警）
+
+**怎么发现的** ✅：把项目放到 300+ 字符的目录里构建 ✅ —— 前面几步都过 ✅，最后 stub 编译报：
+
+```
+命令失败（退出码 1）:
+The current directory is invalid.
+```
+
+**根因两处** ✅：
+1. stub 编译命令 `cd /d "<build_dir>"` ✅ —— cmd 对 >260 的目录直接拒绝 ✅；
+2. 修完 cd 后 ml64 又报 `A1009: line too long` ✅ —— MASM 的 `/Fo` 参数吃不下长路径 ✅。
+
+**修法** ✅：
+
+| 改动 | 作用 |
+| --- | --- |
+| `_cmd_safe_dir()`：>240 字符时取 8.3 短路径 | `cd /d` 能进目录 ✅ |
+| 输出全部保持**相对名**（`stub.exe` / `tlsfix_asm.obj` / `app.res`） | 短 cwd 下 ml64/rc 的路径都短 ✅ |
+| 构建期检查产物路径长度 | 超 250 就警告“启动会报 WinError 206” ✅（建得出来 ≠ 跑得起来 ✅） |
+
+**实测** ✅（`tests/e2e/test_long_path.py` ✅，临时目录 12 层 ✅）：
+
+| 断言 | 结果 |
+| --- | --- |
+| 构建退出码 0 ✅、产物存在 ✅ | **PASS** ✅ |
+| 警告含“超过 Windows MAX_PATH” + “WinError 206” ✅ | **PASS** ✅ |
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1395.1 s** ✅ / **276 项测试** ✅）。
+
+**已知平台限制**（不是 cratix 能修的）✅：Windows `CreateProcess` 对**可执行文件路径**有 MAX_PATH 硬限制 ✅ ——
+把 exe 放在 >260 的目录里，就算用 `\\\\?\\` 前缀也启动不了（实测 WinError 206 ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
