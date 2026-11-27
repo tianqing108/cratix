@@ -139,6 +139,22 @@ def _entry_file(cfg: Config) -> Path:
     raise SystemExit(f"[cratix] 找不到入口模块源码：{cfg.entry_module}（检查 cratix.toml 的 entry 是否拼错；模块必须在项目根下，或先跑 cratix deps 看依赖清单）")
 
 
+def _excluded_import_hits(imported, policy) -> list:
+    """项目源码 import 的顶层名里，哪些被**裁剪表**排除了（警告用，与收集口径一致）。
+
+    `exclude_modules` 是**模块前缀**语义（`pkg` / `pkg.sub` ✅）；`exclude_stdlib` / `exclude_packages`
+    是精确名 ✅。旧口径只做集合交集 ✅ -> 前缀写法（`pkg.sub`）永远不告警 ✅。
+    """
+    modules = tuple(str(p) for p in (policy.get("exclude_modules") or ()))
+    stdlib = {str(p) for p in (policy.get("exclude_stdlib") or ())}
+    packages = {str(p) for p in (policy.get("exclude_packages") or ())}
+
+    def _is_module(name: str) -> bool:
+        return any(name == prefix or name.startswith(prefix + ".") for prefix in modules)
+
+    return sorted(name for name in imported if _is_module(name) or name in stdlib or name in packages)
+
+
 def _validate_entry_attr(cfg: Config, entry_file: Path) -> None:
     """**构建期**静态检查入口属性存在（只抓明显的拼写错误 ✅）。
 
@@ -449,8 +465,6 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
     try:
         import ast as _ast
 
-        _policy = policy
-        _excluded = set(_policy.get("exclude_modules") or ()) | set(_policy.get("exclude_stdlib") or ())
         _imported = set()
         for _rel in sorted(closure.files)[:400]:
             _src = cfg.project_root / _rel
@@ -465,7 +479,7 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log) -> BuildOu
                     _imported.update(_a.name.split(".")[0] for _a in _node.names)
                 elif isinstance(_node, _ast.ImportFrom) and _node.module:
                     _imported.add(_node.module.split(".")[0])
-        _hits = sorted(_imported & _excluded)
+        _hits = _excluded_import_hits(_imported, policy)
         if _hits:
             log(
                 "[cratix] 警告：这些模块被裁剪表排除，但项目源码里 import 了："

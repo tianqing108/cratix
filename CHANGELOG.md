@@ -23,11 +23,13 @@
 - **自检体系**：`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：260 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：263 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 修复（开发期发现并解决的代表性问题）
 
-- **`[payload] exclude_stdlib` 对“顶层单文件模块”不生效**：条目名是 `wave.pyc`，裁剪检查却拿
+- **裁剪警告的判定和实际裁剪口径不一致**：警告只做集合交集 -> `exclude_modules` 的前缀写法
+  永远不告警；`exclude_packages` 也不参与。现在统一成一个判定（前缀 / 精确名分清楚），
+  并在 README 里把四个裁剪键的语义写明确。- **`[payload] exclude_stdlib` 对“顶层单文件模块”不生效**：条目名是 `wave.pyc`，裁剪检查却拿
   `wave.pyc` 去比 `wave` -> 永远匹配不上（包目录能裁掉，单文件模块裁不掉）。构建还会打印
   “项目 import 了被裁掉的模块”警告，但载荷里明明还有 —— 现在比较前先剥掉 `.pyc` 后缀；
   内层 `pythonXY.zip` 的收集路径同样修正。- **入口崩溃时，之前 `print` 的缓冲内容全丢**：入口抛异常时 stub 直接 `return 4`、跳过

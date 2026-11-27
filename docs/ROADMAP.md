@@ -2164,6 +2164,25 @@ stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_outp
 再在主模块的 `main()` 里写一行 `import app.ssluser`（不执行 ✅）让依赖闭包把它收进来 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1131.2 s** ✅ / **260 项测试** ✅）。
+## 追加：#259 裁剪警告与裁剪口径统一 ✅（`exclude_modules` 前缀 / `exclude_packages`）
+
+**发现** ✅：构建期的“这些模块被裁剪表排除”警告只做**集合交集** ✅ ——
+`exclude_modules` 是**前缀**语义（`pkg` / `pkg.sub` ✅），可警告里 `pkg.sub` 永远匹配不上 ✅；
+`exclude_packages` 压根没参与 ✅。也就是说：**真的裁掉了，但没有警告**（或反之 ✅）。
+
+**修法** ✅：抽出 `_excluded_import_hits(imported, policy)` ✅ ——
+`exclude_modules` 走前缀判定 ✅、`exclude_stdlib` / `exclude_packages` 走精确名 ✅，警告直接用它 ✅。
+
+**实测** ✅：`exclude_modules = ["pluggy"]` + `import pluggy` -> 警告出现 ✅；
+`report.json` 的 `third_party_tops == []` ✅；产物导入 pluggy 退出码 3 ✅。
+
+**顺带明确语义** ✅（README 配置注释 ✅）：`exclude_modules` **只按顶层模块名生效** ✅
+（`pkg.sub` 这种子模块裁剪还没实现 ✅）；`exclude_packages` 是更直白的同义键 ✅；
+`exclude_stdlib_extensions` 只认独立 `.pyd` ✅（`_csv` 在 3.14 官方构建里是内建，裁了也没用 ✅）。
+
+`tests/test_trim_warn.py` 3 条单元（前缀 ✅ / 精确 ✅ / 无命中 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1140.5 s** ✅ / **263 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
