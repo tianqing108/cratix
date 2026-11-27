@@ -2217,6 +2217,26 @@ stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_outp
 产物打印 `native-ok`、退出码 0 ✅。`tests/e2e/test_payload_trim.py` 第 3 条守住 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1181.9 s** ✅ / **265 项测试** ✅）。
+## 追加：#262 `exclude_modules` 子模块前缀真正生效 ✅（`pkg.tests`）
+
+**问题** ✅：#259 把 `exclude_modules` 的口径写成“前缀语义（`pkg` / `pkg.sub`）” ✅，
+但收集器 `_collect_package_dir` 只拿**顶层包名**去比 ✅ ——
+写 `exclude_modules = ["demopkg.tests"]` 时 ✅，`is_excluded_module("demopkg")` 不匹配 ✅ ->
+整个包照收 ✅（子模块裁不掉 ✅）。
+
+**修法** ✅：在包目录收集时按**每条文件的模块路径**判定 ✅ ——
+目录段（`demopkg/tests/...` -> `demopkg.tests` ✅）与文件模块名（`demopkg/core.py` -> `demopkg.core` ✅）
+都过一遍 `defaults.is_excluded_module` ✅ -> 命中即跳过 ✅（包数据文件在子目录里也一起跳 ✅）。
+
+**实测** ✅（`tests/e2e/test_payload_trim.py` 第 4 条 ✅，假 site 根 + `CRATIX_SITE_PACKAGES` ✅）：
+
+| 验证点 | 结果 |
+| --- | --- |
+| 载荷条目 | 只有 `demopkg/__init__.pyc` / `demopkg/core.pyc` ✅，没有 `demopkg/tests/*` ✅ |
+| 主入口 | `demo=demo` ✅、退出码 0 ✅ |
+| `CRATIX_ENTRY=app.main:use_tests` | 退出码 4 + `No module named 'demopkg.tests'` ✅ |
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1233.6 s** ✅ / **266 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

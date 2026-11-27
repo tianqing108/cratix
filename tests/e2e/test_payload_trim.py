@@ -189,5 +189,65 @@ class PayloadTrimTest(unittest.TestCase):
             self.assertIn("native-ok", run.stdout or "")
 
 
+    def test_exclude_modules_can_trim_subpackage(self):
+        """`exclude_modules = ["pkg.tests"]`：包内子目录也能裁（旧口径只认顶层名）。"""
+        with tempfile.TemporaryDirectory(prefix="cratix_submod_") as tmp:
+            root = Path(tmp)
+            site = root / "site"
+            (site / "demopkg" / "tests").mkdir(parents=True)
+            (site / "demopkg" / "__init__.py").write_text("VALUE = 'demo'\n", encoding="utf-8")
+            (site / "demopkg" / "core.py").write_text("CORE = 'core'\n", encoding="utf-8")
+            (site / "demopkg" / "tests" / "__init__.py").write_text("", encoding="utf-8")
+            (site / "demopkg" / "tests" / "test_x.py").write_text("def test_x():\n    return 1\n", encoding="utf-8")
+            proj = root / "proj"
+            (proj / "app").mkdir(parents=True)
+            (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
+            (proj / "app" / "main.py").write_text(
+                "import demopkg\n\n\ndef main():\n    print('demo=' + demopkg.VALUE)\n    return 0\n\n"
+                "\ndef use_tests():\n    import demopkg.tests\n\n    print('tests=' + str(demopkg.tests))\n    return 0\n",
+                encoding="utf-8",
+            )
+            (proj / "cratix.toml").write_text(
+                '[project]\nname = "sm"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
+                '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
+                '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
+                '[payload]\nexclude_modules = ["demopkg.tests"]\n',
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
+            env["CRATIX_SITE_PACKAGES"] = str(site)
+            env.pop("CRATIX_ENTRY", None)
+            proc = subprocess.run(
+                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                cwd=str(proj), env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=1800,
+            )
+            out = (proc.stdout or "") + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 0, out[-1500:])
+            exe = next((proj / "build").rglob("sm_0.1.0.exe"), None)
+            self.assertIsNotNone(exe, "没找到产物")
+            with zipfile.ZipFile(exe) as zf:
+                names = zf.namelist()
+            self.assertIn("demopkg/__init__.pyc", names)
+            self.assertIn("demopkg/core.pyc", names)
+            self.assertFalse([n for n in names if n.startswith("demopkg/tests/")], "demopkg.tests 应被裁掉")
+
+            run_env = dict(env)
+            for key in ("PYTHONPATH", "CRATIX_SITE_PACKAGES"):
+                run_env.pop(key, None)
+            ok = subprocess.run([str(exe)], env=run_env, capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=120)
+            self.assertEqual(ok.returncode, 0, (ok.stdout or "") + (ok.stderr or ""))
+            self.assertIn("demo=demo", ok.stdout or "")
+
+            bad_env = dict(run_env)
+            bad_env["CRATIX_ENTRY"] = "app.main:use_tests"
+            bad = subprocess.run([str(exe)], env=bad_env, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=120)
+            self.assertEqual(bad.returncode, 4, (bad.stdout or "") + (bad.stderr or ""))
+            self.assertIn("No module named 'demopkg.tests'", bad.stderr or "")
+
+
 if __name__ == "__main__":
     unittest.main()

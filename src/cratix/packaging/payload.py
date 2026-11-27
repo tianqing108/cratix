@@ -857,6 +857,14 @@ def _collect_package_dir(
         parts = rel.split("/")
         if "__pycache__" in parts or any(p.endswith(".dist-info") for p in parts):
             continue
+        # **子模块裁剪** ✅：`exclude_modules = ["pkg.tests"]` 要能裁掉**包内**子目录 ✅
+        # （整包裁剪在 collect_third_party 入口已做 ✅；这里补子模块前缀 ✅ —— 旧口径只认顶层名 ✅）。
+        _sub_mod = ".".join(parts[:-1])
+        if _sub_mod and defaults.is_excluded_module(_sub_mod):
+            continue
+        _stem = parts[-1].rsplit(".", 1)[0] if "." in parts[-1] else parts[-1]
+        if defaults.is_excluded_module(".".join(parts[:-1] + [_stem])):
+            continue
         _lower = rel.rsplit("/", 1)[-1].lower()
         _suffix = _lower[_lower.rfind(".") + 1 :] if "." in _lower else ""
         _suffix = f".{_suffix}" if _suffix else ""
