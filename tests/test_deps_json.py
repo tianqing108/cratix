@@ -26,7 +26,7 @@ class DepsJsonTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, (proc.stderr or '')[-600:])
         data = json.loads(proc.stdout)
-        for key in ('modules', 'module_count', 'file_count', 'unresolved'):
+        for key in ('modules', 'module_count', 'file_count', 'unresolved', 'include_modules'):
             self.assertIn(key, data)
         self.assertEqual(data['module_count'], len(data['modules']))
         files = {m['module']: m['file'] for m in data['modules']}

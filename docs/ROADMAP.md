@@ -1651,6 +1651,24 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 `tests/test_config.py` 新增 4 条（接受 ✅ / 非数组 ✅ / 带点号 ✅ / 标准库提示 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**804.5 s** ✅ / **210 项测试** ✅）。
+## 追加：#235 显式声明的周边 ✅（`--include-module` / info / deps）
+
+**#234 只做了配置文件** ✅：`[payload] include_modules = ["pluggy"]` ✅ ——
+但 CI 里临时加一个包要改配置文件 ✅；出了问题时 `cratix info` / `cratix deps` 也看不见它 ✅。
+
+**补齐** ✅：
+
+| 入口 | 行为 |
+| --- | --- |
+| `cratix build --include-module pluggy` | 可重复 ✅，与配置文件合并去重 ✅；非法值（`pluggy._hooks`）-> 配置错误退出码 3 ✅ |
+| `cratix info` | 新增「动态声明：pluggy」一行 ✅（原来只有裁剪表 ✅） |
+| `cratix deps --json` | 新增 `include_modules` 字段 ✅（人读模式也会打印 ✅） |
+
+**实测** ✅：`tests/test_config.py` 新增 2 条（CLI 覆盖合并 ✅ / 覆盖值校验 ✅）、
+`tests/test_deps_json.py` 断言新字段 ✅；CLI 实测 `--include-module pluggy` 构建后产物在
+**关闭宿主用户 site** 的情况下仍从载荷加载 pluggy ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**806.9 s** ✅ / **213 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

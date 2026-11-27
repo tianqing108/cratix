@@ -41,8 +41,8 @@
 - **语言子集**：类（含属性槽位 / 原生方法描述符 / 元类 / 枚举 / `Generic[T]`）、闭包与 `nonlocal`、`try/except/else/finally`、`with`、推导式与生成器表达式、`match`（常用形态）、装饰器跳板、模块级注解。
 - **性能**：全部用例几何平均 **1.31–1.38×**（**基准必须在干净状态下跑** —— 排在一长串重活后面量到的是负载：门里实测末尾 1.30× vs 最前 1.35–1.38×，所以质量门把基准放在**第一步**）（`loop_num` 3.7–4.4× / `add` 1.58–1.64× / `control` 1.55× / `loop_str` 1.55–1.6×）；
   数字是 `--repeat 5` 的多次实测**区间**（同一份代码在不同机器负载下会差 10%+，所以不写单点值）；方法调用 **1.08–1.10×**（直调 + 元组，见 ROADMAP #191~#193 的取舍记录）。
-- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **210 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
-  零落盘冒烟 + **产物真实入口运行**（本轮实测 **804.5 s / PASS**，其中 **210 项测试 791.7 s** ——
+- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **213 项测试** + **仓库自检** + **文档自检** + 三个示例的严格 AOT 构建 +
+  零落盘冒烟 + **产物真实入口运行**（本轮实测 **806.9 s / PASS**，其中 **213 项测试 794.2 s** ——
   端到端测试会**真打包真运行**，所以它占大头）；
   加 **`--full`** 额外跑**四个**第三方包探针（pip / pytest / openpyxl / pluggy）+ **克隆自检** + 性能基准（约 +5 分钟，适合夜间/发版前，一条命令覆盖全部）。
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
@@ -103,7 +103,7 @@ python tests/bench/bench_aot.py --repeat 5
 ```
 cratix build   [--config cratix.toml] [--target onefile|onedir] [--entry mod:attr]
                 [--console|--no-console] [--icon path] [--backend pyc|aot] [--probe on|off|strict]
-                [--strict-aot]
+                [--strict-aot] [--include-module 顶层模块]
 cratix deps    [--config cratix.toml] [--entry mod:attr] [--json]  # 项目内模块 -> 文件
 cratix explain [--config cratix.toml] [--module 子串] [--only fallback] [--json] [--limit N]   # 为什么没 AOT
 cratix verify  [--config cratix.toml] [--exe path] [--zero-disk] [--no-console] [--entry]
@@ -192,7 +192,7 @@ exclude_packages = []
 qt_keep_plugins = []
 native_in_package = []   # 覆盖默认的（python3xx.dll / python3.dll / zlib1.dll）
 project_tops = []
-include_modules = []     # 动态导入/插件式依赖的显式清单（顶层模块名，例如 ["pluggy"]）
+include_modules = []     # 动态导入/插件式依赖的显式清单（顶层模块名，例如 ["pluggy"]；CLI 用 --include-module）
 ```
 
 未知配置项会**报错并给出建议**（拼错 `target` 会提示 `targets`）；纯附加信息

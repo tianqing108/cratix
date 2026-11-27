@@ -53,6 +53,7 @@ def _cmd_build(args) -> int:
         "probe": args.probe,
         "strict_aot": True if getattr(args, "strict_aot", False) else None,
         "strict_aot_allow": list(getattr(args, "strict_aot_allow", None) or []),
+        "include_modules": list(getattr(args, "include_module", None) or []),
     }
     cfg = load_config(config_path, overrides)
     _print_config_warnings(cfg)
@@ -124,9 +125,14 @@ def _cmd_deps(args) -> int:
             "module_count": len(closure.modules),
             "file_count": len(closure.files),
             "unresolved": sorted(closure.unresolved),
+            # **动态声明的第三方顶层包**（不进项目模块闭包 ✅，构建时强制收进载荷 ✅）
+            "include_modules": list(getattr(cfg, "include_modules", None) or []),
         }, ensure_ascii=False, indent=2))
         return EXIT_OK
     print(f"模块 {len(closure.modules)} 个 / 文件 {len(closure.files)} 个")
+    _include = list(getattr(cfg, "include_modules", None) or [])
+    if _include:
+        print("动态声明（include_modules）：" + ", ".join(_include))
     if closure.unresolved:
         print("未解析的本地导入：" + ", ".join(sorted(closure.unresolved)[:20]))
     # 这一层只统计**项目内**模块（标准库/第三方由打包阶段自动闭包，不在这个列表里）
@@ -494,6 +500,7 @@ def _cmd_info(args) -> int:
     print("裁剪模块：" + (", ".join(policy["exclude_modules"]) or "（无）"))
     print("裁剪包  ：" + (", ".join(policy["exclude_packages"]) or "（无）"))
     print("进包原生：" + ", ".join(policy["native_in_package"]))
+    print("动态声明：" + (", ".join(getattr(cfg, "include_modules", None) or []) or "（无）"))
     print("项目顶层：" + (", ".join(policy["project_tops"]) or "（未声明）"))
     _print_toolchain()
     return EXIT_OK
@@ -527,6 +534,13 @@ def main(argv: list[str] | None = None) -> int:
         "--strict-aot",
         action="store_true",
         help="AOT 严格模式：任何函数/模块回退都让构建失败（CI 用）",
+    )
+    p_build.add_argument(
+        "--include-module",
+        action="append",
+        default=[],
+        metavar="顶层模块",
+        help="把动态导入的第三方顶层包装进载荷（可重复；等价于 [payload] include_modules）",
     )
     p_build.set_defaults(func=_cmd_build)
 

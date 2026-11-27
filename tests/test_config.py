@@ -285,6 +285,21 @@ class ConfigTest(unittest.TestCase):
                 load_config(path)
             self.assertIn("顶层模块名", str(ctx.exception))
 
+    def test_include_modules_cli_override_merges(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n[payload]\ninclude_modules = ["pluggy"]\n')
+            cfg = load_config(path, {"include_modules": ["yaml", "pluggy"]})
+            self.assertEqual(cfg.include_modules, ["pluggy", "yaml"])
+
+    def test_include_modules_cli_override_validated(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '[project]\nentry = "pkg:main"\n')
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(path, {"include_modules": ["pkg.sub"]})
+            self.assertIn("--include-module", str(ctx.exception))
+
     def test_include_modules_stdlib_is_warned(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

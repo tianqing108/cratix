@@ -207,6 +207,20 @@ def _check_unknown_keys(data: dict, warnings: list) -> None:
             warnings.append(f"[{section}] {key} 是预留项（当前还没实现），本次构建不会生效")
 
 
+def _validated_include_modules(names, warnings: list, label: str) -> list:
+    """`include_modules` 的校验（配置文件与 `--include-module` 共用 ✅）。"""
+    bad = [name for name in names if not str(name).isidentifier()]
+    if bad:
+        raise ConfigError(
+            label + " 只能写顶层模块名（例如 \"pluggy\"；不要写包内路径）："
+            + ", ".join(repr(name) for name in bad)
+        )
+    stdlib_names = [name for name in names if name in getattr(sys, "stdlib_module_names", ())]
+    if stdlib_names:
+        warnings.append(label + " 里的标准库模块无需声明（已经自带）：" + ", ".join(stdlib_names))
+    return [str(name) for name in names]
+
+
 def find_config(start: Path | None = None) -> Path | None:
     """从当前目录向上找 cratix.toml（最多 5 层）。"""
     cur = (start or Path.cwd()).resolve()
@@ -286,20 +300,11 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
 
     # **动态导入/插件式依赖的显式清单** ✅：静态扫描看不见的第三方包靠它进载荷 ✅
     # （以前只能“靠宿主机器上装着” ✅ —— 换台机器就 ModuleNotFoundError ✅）。
-    _include_modules = _expect_str_list(
-        payload.get("include_modules"), "[payload] include_modules", '["pluggy"]'
+    _include_modules = _validated_include_modules(
+        _expect_str_list(payload.get("include_modules"), "[payload] include_modules", '["pluggy"]'),
+        _warnings,
+        "[payload] include_modules",
     )
-    _bad_include = [name for name in _include_modules if not name.isidentifier()]
-    if _bad_include:
-        raise ConfigError(
-            "[payload] include_modules 只能写顶层模块名（例如 \"pluggy\"；不要写包内路径）："
-            + ", ".join(repr(name) for name in _bad_include)
-        )
-    _stdlib_include = [name for name in _include_modules if name in getattr(sys, "stdlib_module_names", ())]
-    if _stdlib_include:
-        _warnings.append(
-            "[payload] include_modules 里的标准库模块无需声明（已经自带）：" + ", ".join(_stdlib_include)
-        )
 
     cfg = Config(
         path=path,
@@ -341,6 +346,12 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         cfg.console = bool(overrides["console"])
     if overrides.get("icon"):
         cfg.icon = _validated_icon(Path(str(overrides["icon"])).resolve())
+    if overrides.get("include_modules"):
+        _extra = [str(name) for name in overrides["include_modules"]]
+        # **去重且保持顺序** ✅：配置文件与 CLI 都写了同一个包时只收一次 ✅。
+        cfg.include_modules = _validated_include_modules(
+            list(dict.fromkeys(cfg.include_modules + _extra)), _warnings, "[cratix] --include-module"
+        )
     if overrides.get("probe"):
         cfg.probe = str(overrides["probe"])
     if overrides.get("backend"):
