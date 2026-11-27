@@ -20,6 +20,7 @@
 #include <io.h>       /* _fileno / _get_osfhandle ✅ —— 把 Win32 标准句柄接到 CRT 的流上 ✅ */
 #include <fcntl.h>    /* _O_RDONLY / _O_BINARY ✅（os.dup 的 VFS 包装 ✅） */
 #include <stdint.h>   /* intptr_t ✅ */
+#include <wchar.h>    /* wcsrchr / wcsncpy ✅（错误日志回退路径 ✅） */
 #include "memdl.h"
 #include "zipread.h"
 #include "vfs.h"
@@ -391,6 +392,8 @@ static LONG WINAPI veh_handler(EXCEPTION_POINTERS *ep) {
 }
 
 static char g_exe_dir[MAX_PATH];
+/* **错误日志实际写入位置** ✅：exe 目录只读时回退到 %TEMP% ✅（弹窗要如实告诉用户 ✅） */
+static WCHAR g_error_log_path[MAX_PATH];
 static char g_exe_dir_slash[MAX_PATH]; /* 归一化分隔符后的 exe 目录（比较用） */
 static char g_exe_path[MAX_PATH];
 
@@ -835,18 +838,43 @@ static void cratix_show_msgbox(const WCHAR *title, const WCHAR *body) {
     if (mb) mb(NULL, body, title, MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
 }
 
-/* 错误日志 ✅：<exe 目录>\stub_error.log ✅（追加写 ✅）。
- * 尽力而为 ✅：exe 目录可能只读 ✅ → 写失败不影响后续弹窗 ✅。
- * 生产运行（无 CRATIX_LOG ✅）下这是**唯一**落盘诊断 ✅ —— cy_log 走 NUL ✅。 */
-static void cratix_error_log_write(const char *utf8_text) {
-    char path[MAX_PATH];
-    FILE *f;
-    _snprintf(path, sizeof(path), "%s\\stub_error.log", g_exe_dir);
-    path[MAX_PATH - 1] = 0;
-    f = fopen(path, "ab");
-    if (!f) return;
+/* 错误日志 ✅：优先 <exe 目录>\stub_error.log ✅（追加写 ✅）。
+ * **exe 目录只读时**（典型：装进 Program Files）回退到 %TEMP%\cratix_<exe>_stub_error.log ✅
+ * —— 以前静默失败 ✅，弹窗却仍说“已写入同目录” ✅（不诚实 ✅）。
+ * 返回 1 = 已写 ✅；0 = 都写不了 ✅。生产运行（无 CRATIX_LOG）下这是**唯一**落盘诊断 ✅。 */
+static int cratix_error_log_write(const char *utf8_text) {
+    WCHAR pathw[MAX_PATH];
+    WCHAR dirw[MAX_PATH];
+    FILE *f = NULL;
+    int ok = 0;
+    g_error_log_path[0] = 0;
+    if (MultiByteToWideChar(CP_UTF8, 0, g_exe_dir, -1, dirw, MAX_PATH) > 0) {
+        _snwprintf(pathw, MAX_PATH, L"%s\\stub_error.log", dirw);
+        pathw[MAX_PATH - 1] = 0;
+        f = _wfopen(pathw, L"ab");
+    }
+    if (!f) {
+        /* **回退到临时目录** ✅：先拼 <TEMP>\cratix_<exe 名>_stub_error.log ✅ */
+        WCHAR temp[MAX_PATH];
+        WCHAR base[MAX_PATH];
+        DWORD n = GetTempPathW(MAX_PATH, temp);
+        const char *name = strrchr(g_exe_path, '\\');
+        name = name ? name + 1 : g_exe_path;
+        if (n > 0 && MultiByteToWideChar(CP_UTF8, 0, name, -1, base, MAX_PATH) > 0) {
+            WCHAR *dot = wcsrchr(base, L'.');
+            if (dot) *dot = 0;
+            _snwprintf(pathw, MAX_PATH, L"%scratix_%s_stub_error.log", temp, base);
+            pathw[MAX_PATH - 1] = 0;
+            f = _wfopen(pathw, L"ab");
+        }
+    }
+    if (!f) return 0;
+    wcsncpy(g_error_log_path, pathw, MAX_PATH - 1);
+    g_error_log_path[MAX_PATH - 1] = 0;
     fprintf(f, "[+%llums] %s\n", (unsigned long long)GetTickCount64(), utf8_text ? utf8_text : "(null)");
     fclose(f);
+    ok = 1;
+    return ok;
 }
 
 static void cratix_fail_dialog(const char *utf8_msg) {
@@ -857,8 +885,13 @@ static void cratix_fail_dialog(const char *utf8_msg) {
     MultiByteToWideChar(CP_UTF8, 0, "应用程序启动失败", -1, wtitle, 64);
     if (MultiByteToWideChar(CP_UTF8, 0, utf8_msg ? utf8_msg : "(unknown)", -1, wmsg, 1800) <= 0) return;
     /* %hs ✅：宽格式串里的 char* 参数 ✅（%s 在宽格式串里是 wchar* ✅） */
-    _snwprintf(wbody, sizeof(wbody) / sizeof(WCHAR) - 1,
-               L"%s\n\n程序：%hs\n详细日志已写入同目录 stub_error.log", wmsg, g_exe_path);
+    if (g_error_log_path[0]) {
+        _snwprintf(wbody, sizeof(wbody) / sizeof(WCHAR) - 1,
+                   L"%s\n\n程序：%hs\n详细日志：%ls", wmsg, g_exe_path, g_error_log_path);
+    } else {
+        _snwprintf(wbody, sizeof(wbody) / sizeof(WCHAR) - 1,
+                   L"%s\n\n程序：%hs\n详细日志写入失败（exe 目录与临时目录都不可写）", wmsg, g_exe_path);
+    }
     wbody[sizeof(wbody) / sizeof(WCHAR) - 1] = 0;
     cratix_show_msgbox(wtitle, wbody);
 }
@@ -869,9 +902,13 @@ static void cratix_read_log_tail(char *out, size_t cap) {
     FILE *f;
     long sz;
     out[0] = 0;
-    _snprintf(path, sizeof(path), "%s\\stub_error.log", g_exe_dir);
-    path[MAX_PATH - 1] = 0;
-    f = fopen(path, "rb");
+    if (g_error_log_path[0]) {
+        f = _wfopen(g_error_log_path, L"rb");
+    } else {
+        _snprintf(path, sizeof(path), "%s\\stub_error.log", g_exe_dir);
+        path[MAX_PATH - 1] = 0;
+        f = fopen(path, "rb");
+    }
     if (!f) return;
     fseek(f, 0, SEEK_END);
     sz = ftell(f);
@@ -896,9 +933,17 @@ static void cratix_py_fail_dialog(const char *context) {
     if (p_PyRun_SimpleString) {
         char logpath[MAX_PATH];
         /* 路径反斜杠不转义 ✅：Python **raw 字符串** r'...' 里反斜杠是字面量 ✅
-         * （g_exe_dir 不会以反斜杠结尾 ✅ —— strrchr 砍掉的 ✅）。 */
-        _snprintf(logpath, sizeof(logpath) - 1, "%s\\stub_error.log", g_exe_dir);
-        logpath[MAX_PATH - 1] = 0;
+         * （g_exe_dir 不会以反斜杠结尾 ✅ —— strrchr 砍掉的 ✅）。
+         * **优先实际写入位置** ✅（exe 目录只读时是 %TEMP% 回退文件 ✅）。 */
+        logpath[0] = 0;
+        if (g_error_log_path[0]) {
+            WideCharToMultiByte(CP_UTF8, 0, g_error_log_path, -1, logpath, MAX_PATH, NULL, NULL);
+            logpath[MAX_PATH - 1] = 0;
+        }
+        if (!logpath[0]) {
+            _snprintf(logpath, sizeof(logpath) - 1, "%s\\stub_error.log", g_exe_dir);
+            logpath[MAX_PATH - 1] = 0;
+        }
         /* C 格式串里不能有裸 % ✅（%r 是未定义转换 ✅ → 输出可能从这里断掉 ✅
          * —— Python 侧的字符串拼接改用 repr() ✅）。 */
         _snprintf(snip, sizeof(snip) - 1,
@@ -944,7 +989,7 @@ static LONG WINAPI cratix_unhandled_exception(EXCEPTION_POINTERS *ep) {
     if (!cratix_errorbox_enabled()) return EXCEPTION_EXECUTE_HANDLER;
     owner = ep ? mem_module_by_addr((void *)ep->ExceptionRecord->ExceptionAddress) : NULL;
     _snprintf(buf, sizeof(buf) - 1,
-              "程序崩溃：未处理异常 0x%08lX @ %p%s%s\n\n详细日志已写入同目录 stub_error.log",
+              "程序崩溃：未处理异常 0x%08lX @ %p%s%s",
               ep ? (unsigned long)ep->ExceptionRecord->ExceptionCode : 0,
               ep ? ep->ExceptionRecord->ExceptionAddress : NULL,
               owner ? "\n归属模块：" : "", owner ? owner : "");

@@ -2085,6 +2085,27 @@ if len(argv) > 1 and "--multiprocessing-fork" in argv:
 —— 弹窗仍会显示摘要 ✅（日志那句“已写入”此时不准确 ✅，暂记为已知限制 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1079.4 s** ✅ / **256 项测试** ✅）。
+## 追加：#255 错误日志只读目录回退 ✅（弹窗显示实际路径）
+
+**上一轮记录的已知限制** ✅：`stub_error.log` 只写 exe 同目录 ✅ —— exe 在只读位置
+（典型：Program Files）时写失败 ✅，弹窗却仍说“详细日志已写入同目录” ✅（不诚实 ✅）。
+
+**修法** ✅（`stub.c` ✅）：
+
+| 场景 | 行为 |
+| --- | --- |
+| exe 目录可写 | 写 `<exe 目录>\stub_error.log` ✅（原行为 ✅） |
+| exe 目录不可写 | 回退 `%TEMP%\cratix_<exe 名>_stub_error.log` ✅（宽字符路径 ✅，中文用户名安全 ✅） |
+| 弹窗 | 显示**实际写入路径** ✅（用 `%ls` ✅）；都写不了 -> “详细日志写入失败” ✅ |
+| traceback 追加 | Python 侧也写**实际路径** ✅（`WideCharToMultiByte` 转 UTF-8 ✅） |
+| 日志尾部读取 | 从实际路径读 ✅（`_wfopen` ✅） |
+
+**实测** ✅：把 `stub_error.log` 做成**目录**（打开必失败 ✅，不碰 ACL ✅）-> 产物失败时
+`%TEMP%\cratix_gui_0.1.0_stub_error.log` 出现 ✅、内容含上下文 + 完整 traceback ✅。
+`tests/e2e/test_gui_product.py` 扩成 2 条（正常/日志回退 ✅）；stub 改了 ✅ -> 新基线
+**`9dd7f841…`** ✅（连续两次一致 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1087.0 s** ✅ / **257 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
