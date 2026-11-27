@@ -68,7 +68,10 @@ def main() -> int:
     python = sys.executable
     steps: list = []
     if args.full and not args.skip_bench:
-        bench_cmd = [python, "tests/bench/bench_aot.py", "--repeat", "5", "--history", "3"]
+        # **性能回归护栏** ✅：GEO 低于 1.10 才 FAIL ✅ —— 实测噪声 ±0.02（1.30~1.44 是机器状态差异 ✅），
+        # 真正的回退（快路径失效/多一次装箱）会掉到 1.0 附近 ✅。
+        bench_cmd = [python, "tests/bench/bench_aot.py", "--repeat", "5", "--history", "3",
+                     "--min-geo", "1.10"]
         if args.record:
             bench_cmd.append("--record")
         steps.append(_run("性能基准", bench_cmd))

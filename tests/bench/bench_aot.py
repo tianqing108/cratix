@@ -84,6 +84,15 @@ def _time(fn, args, iters: int, repeat: int) -> float:
     return best
 
 
+def _fails_min_geo(geo: float, min_geo: float) -> bool:
+    """**性能回归护栏** ✅：只在下限 > 0 时判 ✅。
+
+    实测噪声约 ±0.02（交替换序 + 取中位之后的剩余漂移 ✅），CI 用 1.10 这类**保守下限** ✅
+    —— 真实回退（例如某条快路径失效）会掉到 1.0 附近 ✅，噪声不会误杀 ✅。
+    """
+    return bool(min_geo) and geo < min_geo
+
+
 def _ratio_median(src_fn, aot_fn, args, iters: int, repeat: int) -> tuple:
     """**交替测量** ✅ 再取**中位数** ✅ —— 源码版与 AOT 版**轮流**跑 ✅。
 
@@ -136,6 +145,8 @@ def main() -> int:
             pass
     parser = argparse.ArgumentParser()
     parser.add_argument("--repeat", type=int, default=9, help="每例重复轮数（取最快 ✅）")
+    parser.add_argument("--min-geo", type=float, default=0.0, metavar="R",
+                        help="GEO 低于 R 就 FAIL（CI 性能回归护栏；0=不检查 ✅）")
     parser.add_argument("--record", action="store_true", help="把本次结果追加到基准历史 ✅")
     parser.add_argument("--history", type=int, default=0, metavar="N", help="打印最近 N 次历史 ✅")
     args = parser.parse_args()
@@ -225,6 +236,9 @@ def main() -> int:
                 item.get("at", "?")[:19], item.get("total", 0), item.get("geo", 0),
                 item.get("geo_basic", 0), worst[0], worst[1],
             ))
+    if _fails_min_geo(geo, args.min_geo):
+        print("[bench] FAIL：GEO-MEAN(全部) %.2f < 下限 %.2f" % (geo, args.min_geo))
+        return 1
     return 0
 
 
