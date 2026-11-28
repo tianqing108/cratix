@@ -1547,6 +1547,15 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                             (_names, builder.build_expr(item.value), ast.unparse(item.value), item.value)
                         )
                         _class_assigned.update(_names)
+                    elif isinstance(target, (ast.Subscript, ast.Attribute)):
+                        # **下标/属性赋值** ✅（`dispatch[int] = save_long` ✅）——
+                        # 建类时按源码执行这一条 ✅（类命名空间当 locals ✅）。
+                        _segment = _source_segment(source, item, dedent=True)
+                        if not _segment:
+                            class_broken = "类体语句取源码失败：" + ast.unparse(item)[:60]
+                            break
+                        class_info.setdefault("expr_stmts", []).append((_segment, item))
+                        continue
                     else:
                         class_broken = "类属性赋值目标不是简单名字"
                         break
@@ -1628,6 +1637,32 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     break
                 if any(isinstance(_n, (ast.Await, ast.Yield, ast.YieldFrom)) for _n in ast.walk(_unode)):
                     class_broken = "类体解包赋值：" + _names[0]
+                    break
+
+            for _esrc, _enode in class_info.get("expr_stmts") or ():
+                if class_broken:
+                    break
+                if _enum_like or class_info.get("imports"):
+                    class_broken = "类体下标/属性赋值（枚举类或类体有 import）：" + ast.unparse(_enode)[:50]
+                    break
+                _eline = getattr(_enode, "lineno", 0)
+                _eloads = {
+                    _n.id for _n in ast.walk(_enode)
+                    if isinstance(_n, ast.Name) and isinstance(_n.ctx, ast.Load)
+                }
+                _ebad = sorted(
+                    _nm for _nm in (_eloads & _class_assigned)
+                    if not _visible_at(_nm, _eline, set())
+                )
+                if _ebad:
+                    class_broken = (
+                        "类体下标/属性赋值引用了类作用域里稍后定义的名字："
+                        + ast.unparse(_enode)[:40]
+                        + "（" + ", ".join(_ebad[:4]) + "）"
+                    )
+                    break
+                if any(isinstance(_n, (ast.Await, ast.Yield, ast.YieldFrom)) for _n in ast.walk(_enode)):
+                    class_broken = "类体下标/属性赋值：" + ast.unparse(_enode)[:40]
                     break
 
         if class_broken:

@@ -65,6 +65,10 @@ def check_class(node: ast.ClassDef) -> None:
                     # **字面量解包**（`a, b = 1, 2`）与**任意可迭代解包**（`a, b = f()`）都交给 driver 处理
                     # （后者以前整类回退 —— 实测 `fractions.Fraction`）。
                     continue
+                if isinstance(target, (ast.Subscript, ast.Attribute)):
+                    # **类体里的下标/属性赋值**（`dispatch[int] = save_long`）——
+                    # 语义是“在类命名空间里执行这条语句”，按源码 exec 即可（以前整类回退）。
+                    continue
                 raise Unsupported("类属性赋值目标不是简单名字")
             continue
         if isinstance(stmt, (ast.AnnAssign,)):

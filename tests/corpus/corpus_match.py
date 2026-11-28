@@ -190,3 +190,17 @@ class Unpacked:
 
 def class_unpack():
     return [Unpacked.left, Unpacked.right, Unpacked().total()]
+
+
+class Registry:
+    # **类体下标赋值** ✅（`dispatch[type(None)] = save_none` 同款）
+    store = {}
+
+    def _value(self):
+        return 7
+
+    store["v"] = _value
+
+
+def class_stmt_assign():
+    return [Registry.store["v"](Registry())]

@@ -2851,6 +2851,24 @@ subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调
 输出 `sum=1/2` ✅、`mul=1/2` ✅；覆盖率：**AOT 函数 14121** ✅、该类原因 12 -> 10 ✅、**0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1515.0 s** ✅ / **293 项测试** ✅）。
+## 追加：#291 类体下标赋值 + AOT 类支持 pickle ✅
+
+**两个真问题** ✅（同一个 e2e 抓出来的 ✅）：
+
+1. **类体下标赋值** ✅：`dispatch[int] = save_long`（`pickle` 的 `_Pickler` ✅）——
+   subset 直接拒绝 ✅ -> 整个类回退 ✅；现在建类时按源码执行这一条 ✅（类体命名空间当 locals ✅）。
+   顺带：`pickle` 两个大类的 AOT 化让 **AOT 函数 +226**（14121 -> 14347 ✅）。
+2. **AOT 类实例不能 pickle** ✅：`TypeError: cannot pickle 'app.main.Point' object` ——
+   我们的实例状态住在 **C 结构槽位**里 ✅，`object.__getstate__` 只看 `__dict__`/`__slots__` 属性 ✅
+   -> 认为没有状态 ✅。修法：给 AOT 类挂**原生** `__getstate__`（返回 `(托管字典, 槽位字典)` ✅）
+   与 `__setstate__`（dict 走 `PyObject_GenericSetDict` ✅、槽位走 `SetAttr` ✅）。
+   **不伪造 `__slots__` 属性** ✅（否则 `hasattr(cls, '__slots__')` 与 CPython 不一致 ✅）。
+
+**实测** ✅：`corpus_match.Registry`（`store["v"] = _value`）-> `[7]` ✅；
+新增 `tests/e2e/test_stdlib_pickle_aot.py` —— AOT 产物里 `pickle.loads(pickle.dumps(Point(3, 4)))`
+输出 `rt=(3, 4)` ✅、`ops=[1, {'a': 2}]` ✅（协议 4 ✅）。覆盖率重扫 **0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1527.6 s** ✅ / **294 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

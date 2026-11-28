@@ -23,7 +23,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：293 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：294 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
@@ -42,6 +42,13 @@
 
 ### 改进
 
+- **类体下标/属性赋值**（`dispatch[int] = save_long`）：subset 放宽 + driver 记 `expr_stmts` + 建类时按源码执行
+  （`dispatch`/方法名都从类体命名空间解析）；实测 `pickle` 的两个类因此进入 AOT，AOT 函数 +226。
+- **AOT 类支持 pickle/copy**：我们的实例状态在 C 结构槽位里，`object.__getstate__` 认不出 ->
+  `pickle.dumps` 报 `cannot pickle 'app.main.Point' object`。现在给 AOT 类挂原生 `__getstate__`/`__setstate__`
+  （返回 `(托管字典, 槽位字典)`，与 CPython 一致），**不伪造 `__slots__` 属性**（保持 `hasattr` 语义一致）。
+
+### 新增
 - **类体解包赋值**（`__add__, __radd__ = _operator_fallbacks(...)`）：以前 subset 直接拒绝 -> 整类回退；
   现在建类时求值一次、按 `PySequence_Fast` 解包再逐个挂属性（长度不符报 ValueError）。
   实测 `fractions.Fraction` 整类进入 AOT；AOT 函数 14070 -> **14121**，0 崩溃。

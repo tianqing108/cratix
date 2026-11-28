@@ -920,6 +920,45 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         out.append("    return 0;")
         out.append("}")
         out.append("")
+        # **`__getstate__` 函数** ✅（槽位 + 托管字典 ✅ —— pickle/copy 用 ✅）
+        out.append("static PyObject *cratix_getstate_" + c_ident(cls["name"]) + "(PyObject *self, PyObject *noargs) {")
+        out.append("    (void)noargs;")
+        out.append("    PyObject *cratix_gd = NULL;")
+        out.append("    PyObject *cratix_gs = PyDict_New();")
+        out.append("    if (cratix_gs == NULL) return NULL;")
+        for index, slot_name in enumerate(slots):
+            out.append("    { PyObject *v = ((" + struct_name + " *)self)->s" + str(index) + "; if (v != NULL && PyDict_SetItemString(cratix_gs, " + q + slot_name + q + ", v) < 0) { Py_DECREF(cratix_gs); return NULL; } }")
+        out.append("    cratix_gd = PyObject_GenericGetDict(self, NULL);")
+        out.append("    if (cratix_gd == NULL) { PyErr_Clear(); }" )
+        out.append("    { PyObject *cratix_res = PyTuple_Pack(2, cratix_gd ? cratix_gd : Py_None, cratix_gs); Py_XDECREF(cratix_gd); Py_DECREF(cratix_gs); return cratix_res; }")
+        out.append("}")
+        out.append("")
+        out.append("static PyObject *cratix_setstate_" + c_ident(cls["name"]) + "(PyObject *self, PyObject *state) {")
+        out.append("    PyObject *cratix_sd = NULL;")
+        out.append("    PyObject *cratix_ss = NULL;")
+        out.append("    if (PyTuple_Check(state) && PyTuple_GET_SIZE(state) == 2) {")
+        out.append("        cratix_sd = PyTuple_GET_ITEM(state, 0);")
+        out.append("        cratix_ss = PyTuple_GET_ITEM(state, 1);")
+        out.append("    } else { cratix_sd = state; }")
+        out.append("    if (cratix_sd != NULL && cratix_sd != Py_None) {")
+        out.append("        if (!PyDict_Check(cratix_sd)) { PyErr_SetString(PyExc_TypeError, \"invalid state\"); return NULL; }")
+        out.append("        if (PyObject_GenericSetDict(self, cratix_sd, NULL) < 0) return NULL;")
+        out.append("    }")
+        out.append("    if (cratix_ss != NULL && cratix_ss != Py_None) {")
+        out.append("        PyObject *cratix_k; PyObject *cratix_v; Py_ssize_t cratix_pos = 0;")
+        out.append("        while (PyDict_Next(cratix_ss, &cratix_pos, &cratix_k, &cratix_v)) {")
+        out.append("            if (PyObject_SetAttr(self, cratix_k, cratix_v) < 0) return NULL;")
+        out.append("        }")
+        out.append("    }")
+        out.append("    Py_RETURN_NONE;")
+        out.append("}")
+        out.append("" )
+        out.append("static PyMethodDef cratix_cls_" + c_ident(cls["name"]) + "_state[] = {")
+        out.append("    {\"__getstate__\", (PyCFunction)cratix_getstate_" + c_ident(cls["name"]) + ", METH_NOARGS, NULL},")
+        out.append("    {\"__setstate__\", (PyCFunction)cratix_setstate_" + c_ident(cls["name"]) + ", METH_O, NULL},")
+        out.append("    {NULL, NULL, 0, NULL}")
+        out.append("};" )
+        out.append("")
         out.append("static PyType_Slot cratix_cls_" + c_ident(cls["name"]) + "_slots[] = {")
         out.append("    {Py_tp_new, (void *)cratix_new_" + c_ident(cls["name"]) + "},")
         out.append("    {Py_tp_members, (void *)cratix_cls_" + c_ident(cls["name"]) + "_members},")
@@ -1061,6 +1100,7 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         out = []
         # **每个类自己的描述符集合** ✅（循环不隔离作用域 ✅ —— 复用上一个类的集合会漏跳过 ✅）
         descriptors = set(cls.get("descriptor_methods") or ())
+        _method_names = {_name for _name, _gen in cls.get("methods", [])}
         table = "cratix_cls_" + c_ident(cls["name"]) + "_methods"
         out.append("    {")
         pass
@@ -1094,7 +1134,8 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("        }")
         # **类体命名空间** ✅：非 const 类属性的表达式按源码求值 ✅，
         # 必须能看见**类体前面定义的方法** ✅（`firstweekday = property(get, set)` 这种 ✅）。
-        needs_ns = bool(cls.get("unpacks")) or any(const_value_expr(_e[1]) is None for _e in cls.get("attrs") or ())
+        needs_ns = (bool(cls.get("unpacks")) or bool(cls.get("expr_stmts"))
+                    or any(const_value_expr(_e[1]) is None for _e in cls.get("attrs") or ()))
         if needs_ns:
             out.append("        PyObject *cratix_cns = PyDict_New();")
             out.append("        if (cratix_cns == NULL) { Py_DECREF(m); return NULL; }")
@@ -1317,6 +1358,24 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            if (PyObject_SetAttrString(cls, " + q + method_name + q + ", tbv) < 0) { Py_DECREF(tbv); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            Py_DECREF(tbv);")
             out.append("        }")
+        # **`__getstate__`** ✅：`object.__getstate__` 认不出我们 C 结构里的槽位 ✅
+        # -> `__reduce_ex__` 认为实例没有状态 ✅ -> `pickle.dumps` 报「cannot pickle ... object」✅（实测 ✅）。
+        # 这里给它一个原生 `__getstate__`（返回 `(托管字典, 槽位字典)` ✅，与 CPython 的 object 一致 ✅），
+        # **不伪造 `__slots__` 属性** ✅（那会让 `hasattr(cls, '__slots__')` 与 CPython 不一致 ✅）。
+        if slots and ("__getstate__" not in _method_names or "__setstate__" not in _method_names):
+            out.append("        {")
+            if "__getstate__" not in _method_names:
+                out.append("            PyObject *cratix_gsd = PyDescr_NewMethod((PyTypeObject *)cls, &cratix_cls_" + c_ident(cls["name"]) + "_state[0]);")
+                out.append("            if (cratix_gsd == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+                out.append("            if (PyObject_SetAttrString(cls, \"__getstate__\", cratix_gsd) < 0) { Py_DECREF(cratix_gsd); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+                out.append("            Py_DECREF(cratix_gsd);")
+            if "__setstate__" not in _method_names:
+                out.append("            PyObject *cratix_ssd = PyDescr_NewMethod((PyTypeObject *)cls, &cratix_cls_" + c_ident(cls["name"]) + "_state[1]);")
+                out.append("            if (cratix_ssd == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+                out.append("            if (PyObject_SetAttrString(cls, \"__setstate__\", cratix_ssd) < 0) { Py_DECREF(cratix_ssd); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+                out.append("            Py_DECREF(cratix_ssd);")
+            out.append("        }")
+
         # **类体解包赋值** ✅（`a, b = f()` ✅）—— 建类后求值一次 ✅ 再逐个挂属性 ✅
         for _unames, _uir, _usrc, _unode in cls.get("unpacks") or ():
             out.append("        {")
@@ -1366,6 +1425,14 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             if needs_ns:
                 out.append("            if (cratix_cns != NULL && PyDict_SetItemString(cratix_cns, " + q + attr_name + q + ", av) < 0) { Py_DECREF(av); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            Py_DECREF(av);")
+            out.append("        }")
+        # **类体下标/属性赋值** ✅（`dispatch[int] = save_long` ✅）—— 按源码执行 ✅
+        for _esrc, _enode in cls.get("expr_stmts") or ():
+            out.append("        {")
+            out.append("            PyObject *cratix_esr = PyRun_String(" + c_string(_esrc)
+                       + ", Py_file_input, cratix_globals, cratix_cns);")
+            out.append("            if (cratix_esr == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("            Py_DECREF(cratix_esr);")
             out.append("        }")
         if needs_ns:
             out.append("        Py_DECREF(cratix_cns);")

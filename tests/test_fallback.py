@@ -396,6 +396,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["deep_nested"], [16, 19])
         # **类体解包赋值** ✅（`a, b = f()`）
         self.assertEqual(data["class_unpack"], [10, 20, 30])
+        # **类体下标赋值** ✅（`store["v"] = _value`）
+        self.assertEqual(data["class_stmt_assign"], [7])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],
