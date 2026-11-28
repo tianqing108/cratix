@@ -151,3 +151,15 @@ class SelfAttr:
 
 def class_self_attr():
     return SelfAttr.GLOBAL_VALUE
+
+
+def mapping_pattern(value):
+    match value:
+        case {"kind": "add", "value": v}:
+            return "add:" + str(v)
+        case {"kind": k}:
+            return "kind:" + str(k)
+        case {}:
+            return "empty-map"
+        case _:
+            return "other"

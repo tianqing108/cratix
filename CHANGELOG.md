@@ -25,6 +25,9 @@
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
 - **测试**：292 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
+- **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
+  要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
+  `**rest` 仍按源码回退。
 - **`match` 结构模式**：`case [first, *rest]:` 的 `rest` 绑定**列表**（元组主语也给列表）；`*_` 不绑定；
   `case (0 | 1) as small:` / `case other as last:` 先匹配子模式再绑名字；
   `case Point(0, 1):` / `case Point(x=0):` 类模式（`__match_args__` 位置属性 + 关键字属性，

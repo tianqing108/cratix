@@ -2791,6 +2791,24 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 函数回退 **634 -> 522** ✅、AOT 比例 **0.957 -> 0.964** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1443.5 s** ✅ / **292 项测试** ✅）。
+## 追加：#288 `match` 映射模式 ✅
+
+**新增** ✅：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ✅ ——
+语义（与 CPython 一致 ✅）：
+
+| 情况 | 行为 |
+| --- | --- |
+| 主语不是 `collections.abc.Mapping` | 本 case 失败 ✅（继续下一个 ✅） |
+| 键不存在（KeyError） | 本 case 失败 ✅（Error 清掉 ✅） |
+| 其它异常（如不可哈希 -> TypeError） | 照常向外抛 ✅ |
+| 子模式 | 值/单例/捕获/as/或/序列 ✅；嵌套类/映射仍回退 ✅ |
+| `**rest` | 暂不支持 ✅（builder 里回退 ✅，语义安全 ✅） |
+
+**实测** ✅：`corpus_match.mapping_pattern` —— `{"kind": "add", "value": 3}` -> `add:3` ✅、
+`{"kind": "sub"}` -> `kind:sub` ✅、`{}` / `{"x": 1}` -> `empty-map` ✅、`[1, 2]` -> `other` ✅。
+覆盖率：函数回退 522（不变 ✅ —— 用到映射模式的函数大多另有回退原因 ✅），**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1447.7 s** ✅ / **292 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

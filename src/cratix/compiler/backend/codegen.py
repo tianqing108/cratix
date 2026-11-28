@@ -2028,6 +2028,9 @@ class FunctionGen:
             if case["pattern"][0] == "class":
                 self._emit_class_case(case, subject, done, end)
                 continue
+            if case["pattern"][0] == "mapping":
+                self._emit_mapping_case(case, subject, done, end)
+                continue
             cond = self._match_condition(case["pattern"], subject)
             if cond is None:
                 # **通配 / 纯捕获** ✅ -> 命中 ✅（guard 不成立就整体结束 ✅ —— 与 Python 一致 ✅）
@@ -2194,6 +2197,64 @@ class FunctionGen:
             if cond is not None:
                 conds.append("(" + cond + ")")
         self.emit("        if (" + (" && ".join(conds) if conds else "1") + ") {")
+        for pat, item in zip(pats, items):
+            self._match_bind(pat, item)
+        if case["guard"] is not None:
+            guard = self.emit_expr(case["guard"])
+            self.emit("            if (cratix_truth(" + guard + ")) {")
+            for stmt in case["body"]:
+                self.emit_stmt(stmt)
+            self.emit("                goto " + done + ";")
+            self.emit("            }")
+        else:
+            for stmt in case["body"]:
+                self.emit_stmt(stmt)
+            self.emit("            goto " + done + ";")
+        self.emit("        }")
+        self.emit("    }")
+        self.emit("}")
+    def _emit_mapping_case(self, case, subject, done, end) -> None:
+        """**映射模式** ✅ —— `isinstance(subject, collections.abc.Mapping)` + 逐键取值 ✅。
+
+        语义 ✅（与 CPython 一致 ✅）：
+        - 不是 Mapping -> 本 case 失败 ✅；
+        - 键不存在（KeyError）-> 本 case 失败 ✅；其他异常（如不可哈希 -> TypeError）向外抛 ✅；
+        - 子模式全部成功后才绑定 ✅。
+        `**rest` 在 builder 里就回退了 ✅（语义安全 ✅）。
+        """
+        keys, pats = case["pattern"][1]
+        self.emit("{")
+        self.emit("    int cratix_mok = 1;")
+        self.emit("    int cratix_mis = 0;")
+        self.emit("    PyObject *cratix_mmod = PyImport_ImportModule(\"collections.abc\");")
+        self.emit("    if (cratix_mmod == NULL) goto cratix_error;")
+        self.emit("    PyObject *cratix_mcls = PyObject_GetAttrString(cratix_mmod, \"Mapping\");")
+        self.emit("    Py_DECREF(cratix_mmod);")
+        self.emit("    cratix_mmod = NULL;")
+        self.emit("    if (cratix_mcls == NULL) goto cratix_error;")
+        self.emit("    cratix_mis = PyObject_IsInstance(" + subject + ", cratix_mcls);")
+        self.emit("    Py_DECREF(cratix_mcls);")
+        self.emit("    cratix_mcls = NULL;")
+        self.emit("    if (cratix_mis < 0) goto cratix_error;")
+        self.emit("    if (cratix_mis) {")
+        items = []
+        for key_ir, pat in zip(keys, pats):
+            self.emit("        if (cratix_mok) {")
+            key_var = self.emit_expr(key_ir)
+            self.emit("            if (" + key_var + " == NULL) goto cratix_error;")
+            item = self.new_tmp()
+            self.emit("            " + item + " = PyObject_GetItem(" + subject + ", " + key_var + ");")
+            self.emit("            if (" + item + " == NULL) {")
+            self.emit("                if (PyErr_ExceptionMatches(PyExc_KeyError)) { PyErr_Clear(); cratix_mok = 0; }")
+            self.emit("                else goto cratix_error;")
+            self.emit("            } else {")
+            cond = self._match_condition(pat, item)
+            if cond is not None:
+                self.emit("                if (!(" + cond + ")) cratix_mok = 0;")
+            self.emit("            }")
+            self.emit("        }")
+            items.append(item)
+        self.emit("        if (cratix_mok) {")
         for pat, item in zip(pats, items):
             self._match_bind(pat, item)
         if case["guard"] is not None:

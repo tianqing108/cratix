@@ -392,6 +392,11 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["class_method_attr"], ["property", 42])
         # **同名类属性** ✅：右边取模块全局 ✅
         self.assertEqual(data["class_self_attr"], "global-42")
+        # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
+        self.assertEqual(
+            data["mapping_pattern"],
+            ["add:3", "kind:sub", "empty-map", "empty-map", "other"],
+        )
 
     def test_26_local_classes(self):
         """**函数体里的类** ✅：不捕获外层局部的能 AOT ✅，捕获的整函数回退 ✅（语义正确 ✅）。"""
