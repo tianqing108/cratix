@@ -775,7 +775,8 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
     plat = platforms.current()
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         f_payload = pool.submit(
-            payload.write_payload, payload_path, entries, meta, build_dir.parent / "zstdcache"
+            payload.write_payload, payload_path, entries, meta, build_dir.parent / "zstdcache",
+        max(0, int(getattr(cfg, "jobs", 0) or 0)),
         )
         f_stub = pool.submit(plat.build_stub, build_dir, cfg.console, cfg.icon)
         payload_path = f_payload.result()

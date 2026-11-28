@@ -44,6 +44,19 @@ def _reconfigure_streams() -> None:
 
 def _cmd_build(args) -> int:
     config_path = Path(args.config).resolve() if args.config else find_config()
+    # **并发压缩优先级** ✅：`--jobs` > `CRATIX_JOBS` > `[build] jobs` ✅。
+    _jobs_override = getattr(args, "jobs", None)
+    _jobs_env = os.environ.get("CRATIX_JOBS", "").strip()
+    if _jobs_override is None and _jobs_env:
+        try:
+            _jobs_override = int(_jobs_env)
+        except ValueError:
+            print("[cratix] CRATIX_JOBS 必须是 >= 0 的整数（0 = 自动；1 = 串行）：" + repr(_jobs_env),
+                  file=sys.stderr)
+            return EXIT_USAGE
+        if _jobs_override < 0:
+            print("[cratix] CRATIX_JOBS 不能是负数：" + repr(_jobs_env), file=sys.stderr)
+            return EXIT_USAGE
     overrides = {
         "target": args.target or None,
         "entry": args.entry or None,
@@ -55,6 +68,7 @@ def _cmd_build(args) -> int:
         "strict_aot_allow": list(getattr(args, "strict_aot_allow", None) or []),
         "include_modules": list(getattr(args, "include_module", None) or []),
         "include_files": list(getattr(args, "include_file", None) or []),
+        "jobs": _jobs_override,
     }
     cfg = load_config(config_path, overrides)
     _print_config_warnings(cfg)
@@ -616,6 +630,7 @@ def _cmd_info(args) -> int:
     print("目标    ：" + ", ".join(cfg.targets))
     print("后端    ：" + cfg.backend + "（探针 " + cfg.probe + "）")
     print("控制台  ：" + ("保留" if cfg.console else "无"))
+    print("并发压缩：" + ("自动" if not getattr(cfg, "jobs", 0) else str(cfg.jobs) + " 路"))
     policy = defaults.apply_policy(cfg.policy)
     print("裁剪模块：" + (", ".join(policy["exclude_modules"]) or "（无）"))
     print("裁剪包  ：" + (", ".join(policy["exclude_packages"]) or "（无）"))
@@ -681,6 +696,8 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--backend", choices=["pyc", "aot"], help="编译后端")
     p_build.add_argument("--probe", choices=["on", "off", "strict"], help="差分探针模式")
     p_build.add_argument("--quiet", action="store_true", help="只打印警告/错误与最终摘要")
+    p_build.add_argument("--jobs", type=int, default=None, metavar="N",
+                         help="并发压缩路数（0 = 自动；1 = 串行；也可用 CRATIX_JOBS 环境变量）")
     # **白名单**：与 --strict-aot 成对放在同一个 parser 上（p_build）——
     # 上一轮就是因为把 --strict-aot 挪到了顶层 parser 才一直报 expected one argument。
     p_build.add_argument(

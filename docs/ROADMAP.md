@@ -2702,6 +2702,26 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 **本轮验收** ✅：进入质量门后实测 **51.6 s** ✅（642 模块 + pip 全量 ✅）—— 门总耗时 **1653.6 s** ✅ / **288 项测试** ✅，`python scripts/check.py` -> **质量门 PASS** ✅。
 
 ```
+## 追加：#284 并发压缩路数可配（`--jobs` / `CRATIX_JOBS` / `[build] jobs`）✅
+
+**动机** ✅：载荷预压固定 `min(8, CPU/2)` 路并发 ✅ —— 低内存/低核 CI 机器没法定 ✅，
+日志还写着“8 进程”（其实是线程 ✅）。
+
+**优先级** ✅：`--jobs` > `CRATIX_JOBS` > `[build] jobs` ✅（`0` = 自动 ✅、`1` = 串行 ✅）。
+
+| 入口 | 例子 |
+| --- | --- |
+| CLI | `cratix build --jobs 1` |
+| 环境变量 | `CRATIX_JOBS=3` |
+| 配置 | `[build] jobs = 2` |
+
+**校验** ✅：负数 / 非整数按**用法错误**（退出码 3 ✅，中文提示 ✅）；`cratix info` 显示当前设置 ✅。
+**日志** ✅：`[payload] 并行压缩 N 个条目（M 路并发）` ✅（zstd 与 DEFLATE 同口径 ✅）。
+
+**实测** ✅：`tests/test_jobs.py` 4 条 —— 配置读取 ✅ / 负数拒绝 ✅ / `write_payload(workers=1)` 日志出现
+“1 路并发” ✅ / `CRATIX_JOBS=abc` 退出码 3 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1657.8 s** ✅ / **292 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

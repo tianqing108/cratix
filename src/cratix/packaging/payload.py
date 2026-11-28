@@ -1788,7 +1788,7 @@ def precompress_entries(entries: dict[str, bytes], cache_dir: Path, workers: int
                 _blob_shas[f"{digests[name]}.zst"] = _blob_sha
                 _manifest_dirty = True
         log(
-            f"[payload] 并行压缩 {len(todo)} 个条目（{count} 进程 ✅）：{time.time() - start:.1f} s ✅"
+            f"[payload] 并行压缩 {len(todo)} 个条目（{count} 路并发 ✅）：{time.time() - start:.1f} s ✅"
             f"（缓存命中 {len(targets) - len(todo)} ✅）"
         )
     if _manifest_dirty:
@@ -1893,7 +1893,7 @@ def precompress_deflate(entries: dict[str, bytes], cache_dir: Path, workers: int
             for name, data in todo:
                 out[name] = deflate_raw(data)
         log(
-            f"[payload] DEFLATE 预压 {len(todo)} 个条目（{count} 线程 ✅）：{time.time() - start:.1f} s ✅"
+            f"[payload] DEFLATE 预压 {len(todo)} 个条目（{count} 路并发 ✅）：{time.time() - start:.1f} s ✅"
             f"（缓存命中 {len(targets) - len(todo)} ✅）"
         )
     # **容器内容集管理** ✅：只保留本轮 targets 的 digest ✅（旧条目不堆积 ✅）；
@@ -1938,7 +1938,8 @@ def precompress_deflate(entries: dict[str, bytes], cache_dir: Path, workers: int
     return out
 
 
-def write_payload(path: Path, entries: dict[str, bytes], manifest: dict, cache_dir: Path | None = None) -> Path:
+def write_payload(path: Path, entries: dict[str, bytes], manifest: dict, cache_dir: Path | None = None,
+                  workers: int = 0) -> Path:
     """写出 zip 载荷（策略见 entry_compress_type ✅）。
 
     zstd 条目**预先压好** ✅（并行 ✅ + 内容哈希缓存 ✅）→ 再喂给 zipfile ✅
@@ -1991,10 +1992,10 @@ def write_payload(path: Path, entries: dict[str, bytes], manifest: dict, cache_d
     # → 旧口径在 cli 里计的是 len(entries) ✅（少 1 ✅）。
     manifest["entry_count"] = len(entries) + 1
     _zdir = cache_dir or (path.parent / "zstdcache")
-    pre = precompress_entries(entries, _zdir)
+    pre = precompress_entries(entries, _zdir, workers=workers)
     # **DEFLATED 条目也预压 + 内容哈希缓存** ✅：~870 个 .pyc 逐条 zlib level 9 ✅
     # 内容不变也每轮白压（profile 0.6s ✅）→ 仿 zstdcache（sha256 + 级别 + Python ✅）。
-    pre_d = precompress_deflate(entries, _zdir.parent / "deflatecache")
+    pre_d = precompress_deflate(entries, _zdir.parent / "deflatecache", workers=workers)
     # **写出顺序对齐** ✅：_precompressed_writer 的队列必须与 writestr 调用顺序一致 ✅
     # （zipfile 对每个非 STORED 条目调一次压缩器工厂 ✅）。
     _order: list[tuple[int, bytes]] = []

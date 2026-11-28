@@ -23,10 +23,13 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：288 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：292 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 改进
 
+- **并发压缩路数可配**：`[build] jobs` / `--jobs N` / `CRATIX_JOBS`（优先级 CLI > 环境变量 > 配置）——
+  `0` 自动、`1` 串行，低配机器/CI 限流不必再吃满 8 路；载荷日志改为“N 路并发”（本来就是线程）；
+  `cratix info` 也会显示当前设置。非法值（负数/非整数）按用法错误退出（码 3）。
 - **质量门加「AOT 覆盖率扫描（崩溃 = 0）」**：642 个标准库模块 + pip 全量编译，任何崩溃都 FAIL；
   同时给编译成功数加护栏（当前 640/642；掉 10 个以上判异常）。单元测试只覆盖挑出来的语料，
   这一步才回答「没被挑中的模块会不会崩」。

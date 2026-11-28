@@ -34,6 +34,8 @@ class Config:
     targets: list[str] = field(default_factory=lambda: ["onefile"])
     console: bool = False
     icon: Path | None = None
+    # **并发压缩路数** ✅：0 = 自动（CPU 一半、上限 8）✅；1 = 串行（低配机器/CI 限流）✅。
+    jobs: int = 0
     backend: str = "pyc"
     probe: str = "on"
     # **AOT 严格模式** ✅：任何函数回退 / 模块回退都算构建失败 ✅（CI 用 ✅）
@@ -175,7 +177,7 @@ def _expect_str_list(value, label: str, example: str = '["onefile"]') -> list:
 # 拼错成 `target`（少个 s）时会一路用默认值构建 ✅，用户以为改了配置 ✅（实测 ✅）。
 _KNOWN_SECTIONS = {
     "project": {"name", "version", "entry"},
-    "build": {"targets", "console", "icon", "root"},
+    "build": {"targets", "console", "icon", "root", "jobs"},
     "compiler": {"backend", "probe", "strict_aot", "strict_aot_allow", "scope", "packages", "skip"},
     "payload": {
         "exclude_modules", "exclude_stdlib", "exclude_stdlib_extensions",
@@ -333,6 +335,13 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     icon = _validated_icon((path.parent / icon_raw).resolve()) if icon_raw else None
 
     console = _expect_bool(build.get("console"), "[build] console", False)
+    # **并发压缩路数** ✅：`jobs = 0` 自动 ✅、`jobs = 1` 串行 ✅（负数和布尔值都不行 ✅）。
+    _jobs_raw = build.get("jobs", 0)
+    if isinstance(_jobs_raw, bool) or not isinstance(_jobs_raw, int) or _jobs_raw < 0:
+        raise ConfigError(
+            "[build] jobs 必须是 >= 0 的整数（0 = 自动；1 = 串行）；收到：" + repr(_jobs_raw)
+        )
+    jobs = _jobs_raw
 
     backend = _expect_str(compiler.get("backend"), "[compiler] backend", "pyc")
     if backend not in ("pyc", "aot"):
@@ -376,6 +385,7 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         targets=targets,
         console=console,
         icon=icon,
+        jobs=jobs,
         backend=backend,
         probe=probe,
         scope=_expect_str(compiler.get("scope"), "[compiler] scope", "project"),
@@ -404,6 +414,11 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
             ]
     if overrides.get("console") is not None:
         cfg.console = bool(overrides["console"])
+    if overrides.get("jobs") is not None:
+        _jobs_ov = overrides["jobs"]
+        if isinstance(_jobs_ov, bool) or not isinstance(_jobs_ov, int) or _jobs_ov < 0:
+            raise ConfigError("[cratix] --jobs 必须是 >= 0 的整数（0 = 自动；1 = 串行）")
+        cfg.jobs = _jobs_ov
     if overrides.get("icon"):
         cfg.icon = _validated_icon(Path(str(overrides["icon"])).resolve())
     if overrides.get("include_files"):
