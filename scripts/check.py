@@ -118,6 +118,9 @@ def main() -> int:
     print("=== 仓库自检（src 下源码都已入库） ===")
     print("  -> " + ("PASS" if _selfcheck_ok else "FAIL"))
     steps.append((_selfcheck_ok, 0.0))
+    # **AOT 覆盖率门** ✅：642 个标准库模块 + pip 全量编译 ✅，**崩溃必须为 0** ✅
+    # （单元测试只覆盖挑出来的语料 ✅；真崩溃往往藏在没人测的模块里 ✅）。
+    steps.append(_run("AOT 覆盖率扫描（崩溃 = 0）", [python, "scripts/check_coverage.py"]))
     example = ROOT / "examples" / "hello"
     steps.append(_run("示例工程构建（严格 AOT）",
                       [python, "-m", "cratix", "build", "--config", "cratix.toml",
