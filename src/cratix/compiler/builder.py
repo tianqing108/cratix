@@ -14,6 +14,7 @@ from .frontend.subset import Unsupported
 BIN_OPS = {
     "Add": "+", "Sub": "-", "Mult": "*", "Div": "/", "FloorDiv": "//", "Mod": "%",
     "Pow": "**", "LShift": "<<", "RShift": ">>", "BitOr": "|", "BitXor": "^", "BitAnd": "&",
+    "MatMult": "@",
 }
 UNARY_OPS = {"UAdd": "+", "USub": "-", "Not": "not", "Invert": "~"}
 CMP_OPS = {

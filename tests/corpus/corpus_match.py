@@ -295,3 +295,26 @@ class DupMethod:
 
 def class_dup_method():
     return [DupMethod().value(), DupMethod().other()]
+
+
+class Mat:
+    # **矩阵乘 `@`** ✅（以前整函数回退 ✅）
+    def __init__(self, value):
+        self.value = value
+
+    def __matmul__(self, other):
+        return Mat(self.value * 10 + other.value)
+
+    def __imatmul__(self, other):
+        self.value = self.value * 100 + other.value
+        return self
+
+    def __repr__(self):
+        return 'Mat(' + str(self.value) + ')'
+
+
+def class_matmul():
+    m = Mat(1) @ Mat(2)
+    n = Mat(3)
+    n @= Mat(4)
+    return [m.value, n.value]

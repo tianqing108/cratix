@@ -29,6 +29,7 @@ BIN_FUNCS = {
     "|": operator.or_,
     "^": operator.xor,
     "&": operator.and_,
+    "@": operator.matmul,
 }
 
 CMP_FUNCS = {

@@ -164,6 +164,8 @@ BINOP_FUNCS = {
     "|": "PyNumber_Or",
     "^": "PyNumber_Xor",
     "&": "PyNumber_And",
+    # **矩阵乘** ✅（`@` ✅；以前整函数回退 ✅）
+    "@": "PyNumber_MatrixMultiply",
 }
 
 AUG_FUNCS = {
@@ -179,6 +181,7 @@ AUG_FUNCS = {
     "|": "PyNumber_InPlaceOr",
     "^": "PyNumber_InPlaceXor",
     "&": "PyNumber_InPlaceAnd",
+    "@": "PyNumber_InPlaceMatrixMultiply",
 }
 
 CMP_CODES = {

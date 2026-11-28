@@ -3085,6 +3085,25 @@ subset 以前直接拒绝 ✅ -> 整个类回退 ✅（`pydoc.Helper` ✅ / `tex
 stdlib 里的重名大多是 `@property` + `@x.setter` 装饰器链 ✅（已加守卫 ✅，仍整类回退 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1780.4 s** ✅ / **299 项测试** ✅）。
+## 追加：#304 矩阵乘 `@` / `@=` ✅
+
+**背景** ✅：`ast.MatMult` 没进 `BINOP_FUNCS` / `AUG_FUNCS` ✅ -> 含 `@` 的函数整个回退 ✅
+（stdlib 扫描里 8 处 ✅，典型是 `operator.py` ✅）。
+
+**改法** ✅：builder 映射 `MatMult -> '@'` ✅；codegen 补 `PyNumber_MatrixMultiply` /
+`PyNumber_InPlaceMatrixMultiply` ✅；golden irvm 同步 `operator.matmul` ✅。
+
+**实测** ✅：语料新增 `Mat`（`@` -> 12 ✅、`@=` -> 304 ✅，自定义 `__matmul__` / `__imatmul__` ✅）。
+覆盖率：AOT 14728 -> **14730** ✅、回退 470 -> **468** ✅、比例 **0.969** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1788.1 s** ✅ / **299 项测试** ✅）。
+
+**生成器进展记录** ✅（本轮继续排查 ✅）：
+
+- 对照实验确认：`exec` 出的**生成器函数**在模块初始化/退出都正常 ✅（生成器表达式产物 exit 0 ✅）；
+- 我们的单次 yield 转换：**零参** `def g(): yield 5` 产物 `exit 0` ✅；
+- **带参数**时在解释器收尾期崩溃 ✅（`0xC0000005`，python314.dll ✅），与 helper ns 释放无关 ✅（改成泄漏也一样崩 ✅）；
+- 结论：问题锁定在「隐藏 prep/cont 函数 + 带参数调用」这条路径 ✅，下一步需要原生栈（cdb/WinDbg ✅）定位 ✅。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
