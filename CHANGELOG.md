@@ -36,6 +36,7 @@
   引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+- **真实包兼容矩阵**：新增 `docs/compat.md`（packaging/pygments/pypdf/python-docx/Pillow/PyMySQL/openpyxl ✅ + 标准库/pip 数字 ✅），README 已链接。
 - **覆盖率报告带回退示例**：每个回退原因列出前 3 个「模块.函数」，`docs/aot-coverage.md` 可直接定位清理目标。
 
 - **类定义关键字参数**：`class C(B, metaclass=M)` / `class C(B, tag=1)` 以前整类回退（subset 直接拒绝）；
