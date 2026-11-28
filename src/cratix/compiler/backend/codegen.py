@@ -2058,6 +2058,48 @@ class FunctionGen:
         site = self.inner_sites.get(node.get("key"))
         if site is None:
             raise Unsupported("嵌套定义（未登记）")
+        if site.get("fallback_source"):
+            # **模块级控制流里的 def** ✅：直接写模块字典 ✅（`__globals__` 就是它 ✅，与源码一致 ✅）。
+            if self.func_name == "<module>":
+                self.emit("/* 控制流里的回退 def：源码位置 exec */")
+                self.emit("{")
+                self.emit("    PyObject *cratix_cfres = PyRun_String(" + c_string(site.get("fallback_source", ""))
+                          + ", Py_file_input, cratix_globals, cratix_globals);")
+                self.emit("    if (cratix_cfres == NULL) goto cratix_error;")
+                self.emit("    Py_DECREF(cratix_cfres);")
+                self.emit("}")
+                return
+            # **函数体里的 def 回退** ✅：在**语句位置** exec 源码 ✅，再绑到目标作用域 ✅。
+            # exec 的 globals 用模块字典 ✅（函数 `__globals__` 才对 ✅），locals 用临时字典 ✅
+            # （`def` 语句把名字写进 locals ✅ -> 我们从那里取 ✅）。
+            ns = self.new_tmp()
+            self.emit(ns + " = PyDict_New();")
+            self.emit("if (" + ns + " == NULL) goto cratix_error;")
+            src = self.new_tmp()
+            self.emit(src + " = Py_CompileString(" + c_string(site.get("fallback_source", ""))
+                      + ", " + c_string(site.get("fallback_filename", "<cratix>")) + ", Py_file_input);")
+            self.emit("if (" + src + " == NULL) { Py_DECREF(" + ns + "); " + ns + " = NULL; goto cratix_error; }")
+            res = self.new_tmp()
+            self.emit(res + " = PyEval_EvalCode(" + src + ", cratix_globals, " + ns + ");")
+            self.emit("Py_DECREF(" + src + ");")
+            self.emit(src + " = NULL;")
+            self.emit("if (" + res + " == NULL) { Py_DECREF(" + ns + "); " + ns + " = NULL; goto cratix_error; }")
+            self.emit("Py_DECREF(" + res + ");")
+            self.emit(res + " = NULL;")
+            value = self.new_tmp()
+            self.emit(value + " = PyDict_GetItemString(" + ns + ", " + c_string(site["def_name"]) + ");")
+            self.emit("Py_DECREF(" + ns + ");")
+            self.emit(ns + " = NULL;")
+            self.emit("if (" + value + " == NULL) {")
+            self.emit("    PyErr_SetString(PyExc_NameError, \"cratix: fallback def missing\");")
+            self.emit("    goto cratix_error;")
+            self.emit("}")
+            self.emit("Py_INCREF(" + value + ");")
+            self.bind_name(site["def_name"], value)
+            if site["def_name"] in self.cell_names and self.cells_var:
+                var = self.local_var(site["def_name"])
+                self.emit("if (PyDict_SetItemString(" + self.cells_var + ", " + c_string(site["def_name"]) + ", " + var + ") < 0) goto cratix_error;")
+            return
         fn = self.new_tmp()
         self.emit(fn + " = PyDict_GetItemString(cratix_helper_ns, " + c_string(site["name"]) + ");")
         self.emit("if (" + fn + " == NULL) {")

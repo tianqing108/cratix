@@ -2629,6 +2629,28 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 （stdlib 0.968 / pip 0.923 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1551.5 s** ✅ / **286 项测试** ✅）。
+## 追加：#281 控制流里的回退 def：模块不再整体回退 ✅
+
+**问题** ✅：`if cond: def gen(): yield 1` ✅ —— 这个 def 编译不了（生成器）✅，但
+**建模块 IR** 时 `builder.build_stmt` 会递归它的函数体 ✅ -> `Unsupported: yield` ✅ ->
+`module_ok=False` ✅，**整个模块**回退 ✅（实测模块级 `VALUES = list(gen())` 场景 ✅）。
+
+**修法** ✅：
+
+1. mdef 扫描时把编译失败的 def 登记成 **回退 site**（`inner_sites[key]["fallback_source"]` ✅）；
+2. 建模块 IR 时用 `ast.NodeTransformer` 把这些 def 换成 `builder.FallbackDef` 占位 ✅
+   （不递归函数体 ✅ -> 不再撞 `yield` ✅）；
+3. codegen 见占位节点 ✅ -> **在语句位置** `PyRun_String(source, Py_file_input, cratix_globals, cratix_globals)` ✅
+   （`__globals__` 正确 ✅、装饰器在正确位置求值 ✅、只执行**命中的分支** ✅）。
+
+**语义** ✅：`if/else` 各定义一个同名 `gen` 只有一支执行 ✅（与 CPython 一致 ✅）；
+“先用后定义”仍然 `NameError` ✅。
+
+**实测** ✅：`tests/e2e/test_control_flow_def_fallback.py` —— 产物输出 `values=[1]` / `c=w` ✅、
+构建输出 `模块：AOT 1` ✅（不再是整模块回退 ✅）；覆盖率重扫 ✅：**模块级回退 10 -> 8** ✅、
+函数 AOT 标准库 **13720 -> 13791** ✅、pip **3774 -> 3852** ✅，**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1605.1 s** ✅ / **287 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

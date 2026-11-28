@@ -22,6 +22,13 @@ CMP_OPS = {
 }
 
 
+class FallbackDef(ast.stmt):
+    """**回退 def 的占位节点** ✅：不建函数体（可能含 yield 等不支持的构造）✅，
+    只携带 (行, 列) 让 codegen 按登记表在语句位置 exec 源码 ✅。"""
+
+    _fields = ("name",)
+
+
 def build_module(tree: ast.Module) -> ir.Node:
     return ir.node("module", body=[build_stmt(s) for s in tree.body])
 
@@ -164,6 +171,17 @@ def build_stmt(node: ast.stmt) -> ir.Node:
             names.append((alias.name, alias.asname))
         return ir.node("importfrom", module=node.module or "", level=node.level,
                        names=names, star=star)
+    if isinstance(node, FallbackDef):
+        # **回退 def 占位** ✅：codegen 见 `funcdef` + 登记表的 fallback_source ✅ -> 在语句位置 exec ✅
+        return ir.node(
+            "funcdef",
+            key=(getattr(node, "lineno", 0), getattr(node, "col_offset", 0)),
+            name=node.name,
+            params={"names": [], "defaults": [], "kwdefaults": [], "kwonly": [],
+                    "vararg": None, "kwarg": None},
+            flags=("fallback",),
+            body=[],
+        )
     if isinstance(node, ast.FunctionDef):
         # **嵌套 def** ✅：在函数体里出现时，codegen 会按 (行, 列) 查登记表 ✅
         # （模块级/类方法由 driver 处理 ✅，不走这里 ✅）。

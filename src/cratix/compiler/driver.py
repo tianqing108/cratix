@@ -838,6 +838,17 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             try:
                 built = builder.build_function(child)
             except Unsupported as exc:
+                # **这个 def 自己回退** ✅：在**语句位置** exec 源码 ✅（以前只记 plan ✅ ->
+                # codegen 走到 funcdef 报“嵌套定义（未登记）” ✅ -> 整个模块回退 ✅）。
+                segment = _source_segment(source, child, dedent=True)
+                if segment:
+                    inner_sites[key] = {
+                        "def_name": child.name,
+                        "name": "",
+                        "captures": [],
+                        "fallback_source": segment,
+                        "fallback_filename": str(path),
+                    }
                 result.plans.append(FunctionPlan(child.name, False, exc.reason))
                 continue
             # **控制流里的 def 不用这条规则** ✅ —— 它们的 C 名字是 `_cratix_mdef_N`（唯一 ✅），
@@ -1467,10 +1478,25 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             # **按源码顺序**搭 IR ✅：普通语句照旧 ✅；顶层 def 分成两类 ✅：
             # AOT 函数（init 里已挂好）-> pass ✅；回退 def -> 在**源码位置** exec 源码 ✅
             # （修“模块体调用回退函数 NameError” ✅ —— 实测生成器/装饰器/async def ✅）。
+            # **回退 def 的占位替换** ✅：控制流里的回退 def 可能含 yield 等不支持的构造 ✅，
+            # 直接 `builder.build_stmt` 会抛 Unsupported ✅ -> 整个模块回退 ✅。
+            # 换成 `FallbackDef` 占位 ✅ -> codegen 在语句位置 exec 源码 ✅（模块仍可 AOT ✅）。
+            class _FallbackDefSwap(ast.NodeTransformer):
+                def visit_FunctionDef(self, node):
+                    _site = inner_sites.get(
+                        (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
+                    )
+                    if _site is not None and _site.get("fallback_source"):
+                        _mark = builder.FallbackDef()
+                        _mark.name = node.name
+                        return ast.copy_location(_mark, node)
+                    return node
+
+            _swapper = _FallbackDefSwap()
             _body_nodes = []
             for _kind, _obj in module_body_plan:
                 if _kind == "stmt":
-                    _body_nodes.append(builder.build_stmt(_obj))
+                    _body_nodes.append(builder.build_stmt(_swapper.visit(_obj)))
                     continue
                 _item = None
                 for _key in (_obj.name, _obj.name + "#" + str(getattr(_obj, "lineno", 0))):
@@ -1489,6 +1515,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             package=module_name.rpartition(".")[0],
             lambda_names=lambda_names,
             mdef_names=mdef_names,
+            inner_sites=inner_sites,
         )
             # **模块体是在这里就地生成的** ✅ -> 控制流里的类要先能查到源码 ✅
             module_gen.inline_class_sources = dict(result.inline_class_sources)
