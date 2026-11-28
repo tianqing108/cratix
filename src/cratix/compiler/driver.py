@@ -1353,10 +1353,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         # `M.__new__` 当 `tp_new` 调用 ✅ —— 与"真 Python 函数"的绑定语义有差异 ✅
         # -> `descriptor '__new__' for 'M' objects doesn't apply to a 'type' object` ✅（实测 ✅）。
         # 元类很少见 ✅ -> 整类回退（语义正确 ✅）。
-        for _base in stmt.bases:
-            if isinstance(_base, ast.Name) and _base.id in ("type", "Type"):
-                class_broken = "元类定义（基类 type ✅ 交给源码 exec ✅）"
-                break
+        # **元类本身（`class M(type)`）现在支持了** ✅：`__new__` 会按 CPython 语义套 staticmethod ✅。
         _meta_base_names = {
             "Enum", "IntEnum", "Flag", "IntFlag", "StrEnum", "ReprEnum", "EnumMeta",
             "TypedDict", "Protocol", "NamedTuple", "Generic",

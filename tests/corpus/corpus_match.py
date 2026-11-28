@@ -260,3 +260,22 @@ class DelAttr:
 
 def class_del():
     return [hasattr(DelAttr, "x"), hasattr(DelAttr, "y"), DelAttr.y]
+
+
+class Meta(type):
+    # **元类本身** ✅：`__new__` 按 CPython 语义套 staticmethod ✅
+    def __new__(mcls, name, bases, ns, tag=None):
+        cls = super().__new__(mcls, name, bases, ns)
+        cls.tag = tag
+        return cls
+
+    def describe(cls):
+        return cls.__name__ + ":" + str(cls.tag)
+
+
+class MetaC(metaclass=Meta, tag=7):
+    pass
+
+
+def class_metaclass():
+    return [MetaC.tag, MetaC.describe()]

@@ -47,15 +47,16 @@
 - **AOT 类支持 pickle/copy**：我们的实例状态在 C 结构槽位里，`object.__getstate__` 认不出 ->
   `pickle.dumps` 报 `cannot pickle 'app.main.Point' object`。现在给 AOT 类挂原生 `__getstate__`/`__setstate__`
   （返回 `(托管字典, 槽位字典)`，与 CPython 一致），**不伪造 `__slots__` 属性**（保持 `hasattr` 语义一致）。
-
-### 改进
 - **槽位类 dunder 单独回退**：`WeakSet.__iter__` 这类生成器 dunder 以前拖累**整个类**回退；
   我们的 FromSpec 类型是 heap type，`SetAttr` 挂 Python 函数会触发 `update_slot`，槽位照样生效。
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
-### 新增
-- **类体 `del name`**：`del x` 以前整类回退；现在建类后把属性从类上删掉（`pydoc.Helper` / `textwrap.TextWrapper` 等受益）。
+
 ### 新增
 
+- **元类定义**（`class Meta(type)`）：`__new__` 按 CPython 语义套 **staticmethod**（原生描述符要取裸 `PyCFunction`）；
+  顺带修了零参 `super()` 在 `__new__` 里认错首参的问题（`mcls`，以前误用函数体里赋值的 `cls` 局部）；
+  `class C(metaclass=Meta, tag=7)` 现在正常 AOT。
+- **类体 `del name`**：`del x` 以前整类回退；现在建类后把属性从类上删掉（`pydoc.Helper` / `textwrap.TextWrapper` 等受益）。
 - **`match` 映射模式 `**rest`**：`case {"kind": k, **rest}:` —— `dict(subject)` 再删掉显式键（与 CPython 一致）。
 - **类体独立表达式**：`_months.insert(0, ...)` 这种 —— 建类后按源码执行（类命名空间当 locals），subset 不再拒绝。
 - **打包**：`onefile` 单文件 exe 与 `onedir` 目录发行版；**零落盘**运行；**字节级可复现**（同源两跑 sha256 一致）。

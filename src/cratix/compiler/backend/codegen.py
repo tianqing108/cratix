@@ -1672,6 +1672,35 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         out.append("            }")
         out.append("            Py_DECREF(cratix_items);")
         out.append("        }")
+        # **隐式 staticmethod** ✅：CPython 对 `__new__` 自动套 staticmethod ✅ ——
+        # 我们是建类后自己挂的 ✅ -> 不套的话 `Meta.__new__` 会被当成实例方法 ✅，
+        # 建类时报「descriptor '__new__' ... doesn't apply to a 'type' object」✅（实测 ✅）。
+        if any(_mn == "__new__" for _mn, _mg in cls.get("methods") or ()) or any(
+            _fb_name == "__new__" for _fb_name, _fb_src, _fb_line in cls.get("fallback_methods") or ()
+        ):
+            # **原生描述符要取裸 PyCFunction** ✅：staticmethod 包描述符时 ✅，
+            # 调用方传进来的是**类型**（不是类的实例 ✅）-> 描述符类型检查直接拒 ✅。
+            _nw_is_desc = "__new__" in descriptors
+            _nw_desc_idx = 0
+            for _mn3, _mg3 in cls.get("methods", []):
+                if _mn3 not in descriptors:
+                    continue
+                if _mn3 == "__new__":
+                    break
+                _nw_desc_idx += 1
+            out.append("        {")
+            if _nw_is_desc:
+                out.append("            PyObject *cratix_nw = PyCFunction_NewEx(&cratix_cls_" + c_ident(cls["name"]) + "_desc[" + str(_nw_desc_idx) + "], NULL, NULL);")
+            else:
+                out.append("            PyObject *cratix_nw = PyObject_GetAttrString(cls, \"__new__\");")
+            out.append("            if (cratix_nw != NULL) {")
+            out.append("                PyObject *cratix_nwm = PyStaticMethod_New(cratix_nw);")
+            out.append("                Py_DECREF(cratix_nw);")
+            out.append("                if (cratix_nwm == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("                if (PyObject_SetAttrString(cls, \"__new__\", cratix_nwm) < 0) { Py_DECREF(cratix_nwm); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("                Py_DECREF(cratix_nwm);")
+            out.append("            } else { PyErr_Clear(); }")
+            out.append("        }")
         # **隐式 classmethod** ✅：CPython 对 `__init_subclass__` / `__class_getitem__` 自动套 classmethod ✅。
         # 我们是建类后自己挂的方法 ✅ -> 要显式包一层 ✅（否则 `class C(Base, tag=...)` 会报
         # 「unbound method ... needs an argument」✅ —— 实测 ✅）。
@@ -2728,6 +2757,20 @@ class FunctionGen:
         # （嵌套 def 的"赋值"没走 emit_assign ✅ -> 以前漏了 ✅ -> 内层 KeyError ✅ 实测 ✅）
         if site["def_name"] in self.cell_names and self.cells_var:
             self.emit("if (PyDict_SetItemString(" + self.cells_var + ", " + c_string(site["def_name"]) + ", " + var + ") < 0) goto cratix_error;")
+
+    def _super_first_arg(self):
+        """零参 `super()` 用的“第一个参数” ✅（self / cls / mcls ✅）。"""
+        names = list((self.params or {}).get("names") or [])
+        if not names:
+            return None
+        first = names[0]
+        if first not in self.scope.locals_:
+            return None
+        if first in ("self", "cls"):
+            return first
+        if str(getattr(self, "func_name", "")).endswith(".__new__"):
+            return first
+        return None
 
     def bind_name(self, name: str, value_var: str) -> None:
         """把 value_var（**所有权转移** ✅）绑到名字上 ✅ —— 局部写局部 ✅，否则写模块全局 ✅。
@@ -4096,16 +4139,10 @@ class FunctionGen:
                 and len(node.kids) == 1
                 and not node.get("keywords")
                 and self.enclosing_class
-                and (
-                    "self" in self.scope.locals_
-                    # **隐式 classmethod** ✅（`__init_subclass__(cls, ...)` ✅）：首参是 `cls` ✅。
-                    # 零参 `super()` 在 classmethod 里也合法 ✅（CPython 用 `__class__` cell ✅）。
-                    # 这里不再要求参数顺序 ✅（`params` 的顺序不保证 ✅ —— 实测会漏掉 ✅）。
-                    or "cls" in self.scope.locals_
-                )
+                and self._super_first_arg() is not None
             ):
                 cls_ref = "cratix_type_" + c_ident(self.enclosing_class)
-                self_obj = self.local_var("self" if "self" in self.scope.locals_ else "cls")
+                self_obj = self.local_var(self._super_first_arg())
                 sup = self.new_tmp()
                 self.emit(sup + " = PyObject_CallFunctionObjArgs((PyObject *)&PySuper_Type, " + cls_ref + ", " + self_obj + ", NULL);")
                 self.emit("if (" + sup + " == NULL) goto cratix_error;")

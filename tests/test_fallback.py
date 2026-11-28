@@ -412,6 +412,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["class_dunder_fallback"], [[0, 1, 2]])
         # **类体 `del`** ✅
         self.assertEqual(data["class_del"], [False, True, 2])
+        # **元类本身** ✅（`class Meta(type)` + `__new__`）
+        self.assertEqual(data["class_metaclass"], [7, "MetaC:7"])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],

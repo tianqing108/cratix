@@ -3053,6 +3053,25 @@ subset 以前直接拒绝 ✅ -> 整个类回退 ✅（`pydoc.Helper` ✅ / `tex
 语料/协议 e2e 回归全绿 ✅；覆盖率 14754 / 0.969 / **0 崩溃** 不变 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1753.2 s** ✅ / **299 项测试** ✅）。
+## 追加：#302 元类定义 ✅（`class Meta(type)`）
+
+**背景** ✅：`class M(type)` 以前整类回退 ✅ —— 我们挂的 `__new__` 是**实例方法描述符** ✅，
+而 CPython 建类时把它当 `tp_new` 用（第一个参数是**类型**，不是实例 ✅）->
+「descriptor '__new__' for 'M' objects doesn't apply to a 'type' object」✅。
+
+**改法** ✅：
+
+1. `__new__` 按 CPython 语义套 **`PyStaticMethod`** ✅；原生描述符分支必须先取**裸 PyCFunction** ✅
+   （直接包描述符会保留“只接受实例”的类型检查 ✅）；
+2. 零参 `super()` 的首参选择改成读 `params['names'][0]` ✅ ——
+   以前“有 self 用 self，否则用 cls” ✅，在 `__new__` 体里赋值 `cls` 时会**误用还没赋值的局部** ✅
+   -> `super(Meta, <未定义>)` 报「Meta is not a subtype of super」✅（实测 ✅）；
+3. 去掉 driver 里对 `class M(type)` 的一刀切回退 ✅。
+
+**实测** ✅：语料新增 `Meta` + `MetaC(metaclass=Meta, tag=7)`：`MetaC.tag == 7` ✅、
+`MetaC.describe() == 'MetaC:7'` ✅；覆盖率：回退 476 -> **470** ✅、AOT 比例 **0.969** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1753.6 s** ✅ / **299 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
