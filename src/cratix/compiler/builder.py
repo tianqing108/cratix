@@ -260,15 +260,21 @@ def _match_pattern(node):
         return ("singleton", node.value)
     if isinstance(node, ast.MatchAs):
         if node.pattern is not None:
-            raise Unsupported("match 的 as 子模式")
+            # **`case pattern as name:`** ✅ —— 先匹配子模式 ✅，命中后再绑名字 ✅。
+            return ("as", (_match_pattern(node.pattern), node.name))
         return ("capture", node.name)
+
+    if isinstance(node, ast.MatchStar):
+        # **序列里的 `*rest`** ✅（只在 sequence 里出现 ✅）；`*_` 不绑定 ✅。
+        return ("star", node.name)
     if isinstance(node, ast.MatchOr):
         return ("or", [_match_pattern(item) for item in node.patterns])
     if isinstance(node, ast.MatchSequence):
-        # **序列模式** ✅（`case [a, b]:` / `case (a, b):` ✅）——
-        # `*rest` 暂不支持 ✅（回退 ✅ 语义正确 ✅）。
-        if any(isinstance(item, ast.MatchStar) for item in node.patterns):
-            raise Unsupported("match 序列模式带 *rest")
+        # **序列模式** ✅（`case [a, b]:` / `case [a, *rest]:` ✅）——
+        # `*rest` 支持一个 ✅（语法本来就只允许一个 ✅）。
+        stars = sum(1 for item in node.patterns if isinstance(item, ast.MatchStar))
+        if stars > 1:
+            raise Unsupported("match 序列模式带多个 *rest")
         return ("sequence", [_match_pattern(item) for item in node.patterns])
     raise Unsupported("match 模式：" + type(node).__name__)
 

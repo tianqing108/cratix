@@ -44,3 +44,31 @@ def nested_match(value, flag):
                     return "zero-false"
         case _:
             return "other"
+
+
+def star_rest(value):
+    match value:
+        case [*items]:
+            return items
+        case _:
+            return None
+
+
+def star_split(values):
+    match values:
+        case []:
+            return "empty"
+        case [only]:
+            return "one:" + str(only)
+        case [first, *rest]:
+            return "first:" + str(first) + " rest:" + str(rest)
+        case _:
+            return "other"
+
+
+def as_binding(value):
+    match value:
+        case (0 | 1) as small:
+            return "small:" + str(small)
+        case other as last:
+            return "other:" + str(last)

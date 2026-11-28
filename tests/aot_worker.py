@@ -367,6 +367,10 @@ def op_match(out_dir: Path) -> dict:
         "guards": [mod.guard_case(v) for v in (0, 5, 20)],
         "block": [mod.with_block(v) for v in (0, 3, 8)],
         "nested": [mod.nested_match(0, True), mod.nested_match(0, False), mod.nested_match(1, True)],
+        "star_rest": [mod.star_rest([1, 2, 3]), mod.star_rest((4,)), mod.star_rest("ab"), mod.star_rest(7)],
+        "star_split": [mod.star_split([]), mod.star_split([9]), mod.star_split([1, 2, 3]),
+                       mod.star_split((5, 6))],
+        "as_binding": [mod.as_binding(1), mod.as_binding("x")],
     }
 
 

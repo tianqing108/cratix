@@ -2722,6 +2722,27 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 “1 路并发” ✅ / `CRATIX_JOBS=abc` 退出码 3 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1657.8 s** ✅ / **292 项测试** ✅）。
+## 追加：#285 `match` 支持 `*rest` 与 `pattern as name` ✅
+
+**新增** ✅（以前这两种模式直接 `Unsupported` -> 整个函数回退 ✅）：
+
+| 模式 | 语义 |
+| --- | --- |
+| `case [first, *rest]:` | 固定前缀 + **列表** `rest`（元组主语也给列表 ✅，与 CPython 一致 ✅）；`*_` 不绑定 ✅ |
+| `case (0 \| 1) as small:` | 先匹配子模式 ✅，命中后绑定整个主语 ✅ |
+| `case other as last:` | 捕获 + 别名 ✅ |
+
+**实现** ✅：builder `MatchStar`/`MatchAs` -> IR（`star` / `as` 模式 ✅）；
+序列 case 生成器支持 `PySequence_GetSlice` -> `PySequence_List`（`rest` 必须是列表 ✅）；
+`_match_condition` / `_match_bind` 增加 `as` 分支 ✅。
+
+**语义细节** ✅：字符串/字节/非序列主语**不匹配**序列模式 ✅（`PyUnicode_Check`/`PyBytes_Check` 排除 ✅）；
+长度条件 `>= 固定个数` ✅；全部子模式成功后才绑定 ✅（`rest` 也不例外 ✅）。
+
+**实测** ✅：扩展 `tests/corpus/corpus_match.py`（`star_rest` / `star_split` / `as_binding` ✅），
+`test_25_match_statement` 断言：`[[1,2,3], [4], None, None]` ✅、`["empty", "one:9",
+"first:1 rest:[2, 3]", "first:5 rest:[6]"]` ✅、`["small:1", "other:x"]` ✅；语料 `fallback == []` ✅。
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1696.3 s** ✅ / **292 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

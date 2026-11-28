@@ -1975,30 +1975,62 @@ class FunctionGen:
         self.emit(done + ": ;")
 
     def _emit_sequence_case(self, case, subject, done, end) -> None:
-        """**序列模式** ✅ —— 长度对 ✅ + 逐元素匹配 ✅ + 捕获 ✅ + guard ✅。
+        """**序列模式** ✅ —— 长度对 ✅ + 逐元素匹配 ✅ + `*rest` ✅ + 捕获 ✅ + guard ✅。
 
-        语义要点 ✅：**全部子模式匹配之后才绑定** ✅（Python 在同一 case 内失败不会留下绑定 ✅）。
+        语义要点 ✅：**全部子模式匹配之后才绑定** ✅（Python 在同一 case 内失败不会留下绑定 ✅）；
+        `*rest` 绑定的是**列表** ✅（即使主语是元组 ✅）。
         """
         subs = case["pattern"][1]
+        star = next((index for index, sub in enumerate(subs) if sub[0] == "star"), None)
+        fixed = len(subs) - (1 if star is not None else 0)
         size = self.new_int_helper()
         self.emit("{")
         self.emit("    " + size + " = PySequence_Size(" + subject + ");")
         self.emit("    if (" + size + " < 0) { PyErr_Clear(); }")
-        self.emit("    else if (" + size + " == " + str(len(subs))
+        if star is None:
+            length_test = size + " == " + str(len(subs))
+        else:
+            length_test = size + " >= " + str(fixed)
+        self.emit("    else if (" + length_test
                   + " && !PyUnicode_Check(" + subject + ") && !PyBytes_Check(" + subject + ")) {")
         items = []
+        rest = None
         for pos, sub in enumerate(subs):
+            if sub[0] == "star":
+                # **中间段** ✅：`PySequence_GetSlice` -> 转 list（Python 语义 ✅）
+                tail = len(subs) - pos - 1
+                slice_tmp = self.new_tmp()
+                self.emit("        " + slice_tmp + " = PySequence_GetSlice(" + subject + ", "
+                          + str(pos) + ", " + size + " - " + str(tail) + ");")
+                self.emit("        if (" + slice_tmp + " == NULL) goto cratix_error;")
+                rest = self.new_tmp()
+                self.emit("        " + rest + " = PySequence_List(" + slice_tmp + ");")
+                self.emit("        Py_DECREF(" + slice_tmp + ");")
+                self.emit("        " + slice_tmp + " = NULL;")
+                self.emit("        if (" + rest + " == NULL) goto cratix_error;")
+                items.append(None)
+                continue
+            index = str(pos) if star is None or pos < star else "(" + size + " - " + str(len(subs) - pos) + ")"
             item = self.new_tmp()
-            self.emit("        " + item + " = PySequence_GetItem(" + subject + ", " + str(pos) + ");")
+            self.emit("        " + item + " = PySequence_GetItem(" + subject + ", " + index + ");")
             self.emit("        if (" + item + " == NULL) goto cratix_error;")
             items.append(item)
         conds = []
         for sub, item in zip(subs, items):
+            if item is None:
+                continue
             cond = self._match_condition(sub, item)
             if cond is not None:
                 conds.append("(" + cond + ")")
         self.emit("        if (" + (" && ".join(conds) if conds else "1") + ") {")
         for sub, item in zip(subs, items):
+            if item is None:
+                if rest is not None and sub[1]:
+                    value = self.new_tmp()
+                    self.emit("            " + value + " = " + rest + ";")
+                    self.emit("            " + rest + " = NULL;")
+                    self.emit_assign(_name_node(sub[1]), value)
+                continue
             self._match_bind(sub, item)
         if case["guard"] is not None:
             guard = self.emit_expr(case["guard"])
@@ -2038,6 +2070,9 @@ class FunctionGen:
                     return None
                 parts.append("(" + cond + ")")
             return " || ".join(parts)
+        if kind == "as":
+            # **`pattern as name`** ✅：条件只看子模式 ✅（名字在命中后绑定 ✅）。
+            return self._match_condition(payload[0], subject)
         raise Unsupported("match 条件")
 
     def _match_bind(self, pattern, subject) -> None:
@@ -2052,6 +2087,14 @@ class FunctionGen:
                 if sub[0] == "capture" and sub[1]:
                     self._match_bind(sub, subject)
                     break
+        elif kind == "as":
+            sub, name = payload
+            self._match_bind(sub, subject)
+            if name:
+                value = self.new_tmp()
+                self.emit(value + " = " + subject + ";")
+                self.emit("Py_INCREF(" + value + ");")
+                self.emit_assign(_name_node(name), value)
 
     def emit_inner_def(self, node) -> None:
         """**嵌套 def** ✅ —— 取模块级原生函数 ✅，有捕获就 `functools.partial(fn, cells)` ✅。"""

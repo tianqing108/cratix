@@ -25,6 +25,11 @@
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
 - **测试**：292 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
+### 新增
+
+- **`match` 支持 `*rest` 与 `pattern as name`**：`case [first, *rest]:` 绑定的是列表（元组主语也给列表，
+  与 CPython 一致）；`*_` 不绑定；`case (0 | 1) as small:` / `case other as last:` 先匹配子模式再绑名字。
+  非序列主语（字符串/数字）不匹配 ✅。结构模式（类/映射）仍按源码回退 ✅。
 ### 改进
 
 - **并发压缩路数可配**：`[build] jobs` / `--jobs N` / `CRATIX_JOBS`（优先级 CLI > 环境变量 > 配置）——

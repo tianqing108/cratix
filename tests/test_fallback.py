@@ -367,6 +367,11 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["guards"], ["zero", "small", "big"])
         self.assertEqual(data["block"], [0, 6, 99])
         self.assertEqual(data["nested"], ["zero-true", "zero-false", "other"])
+        # **`*rest`** ✅：绑定列表（元组/字符串/非序列的语义要与 CPython 一致）
+        self.assertEqual(data["star_rest"], [[1, 2, 3], [4], None, None])
+        self.assertEqual(data["star_split"], ["empty", "one:9", "first:1 rest:[2, 3]", "first:5 rest:[6]"])
+        # **`pattern as name`** ✅
+        self.assertEqual(data["as_binding"], ["small:1", "other:x"])
 
     def test_26_local_classes(self):
         """**函数体里的类** ✅：不捕获外层局部的能 AOT ✅，捕获的整函数回退 ✅（语义正确 ✅）。"""
