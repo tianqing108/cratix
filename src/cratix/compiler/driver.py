@@ -1339,6 +1339,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         # **类作用域里已经绑定的名字** ✅：非 const 类属性求值前要确认没引用它们 ✅
         # （类体局部作用域语义：`a = 1; b = a + 1` 里的 `a` 只能从类命名空间拿到 ✅）。
         _class_assigned: set = set()
+        # **方法名 -> 行号** ✅：非 const 类属性按源码求值时 ✅，只能看见**前面**定义的方法 ✅。
+        _class_method_lines: dict = {}
         for item in stmt.body:
             if isinstance(item, ast.FunctionDef):
                 if item.name in seen_method_names:
@@ -1413,6 +1415,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 # 换签名会让那里 `C2198 参数太少` ✅（实测 ✅）。模块级函数没有这个问题 ✅。
                 class_info["methods"].append((item.name, gen))
                 _class_assigned.add(item.name)
+                _class_method_lines[item.name] = getattr(item, "lineno", 0)
                 # **生成成功后**才登记 ✅（后面生成的兄弟方法可以直调它 ✅）
                 # **只登记描述符方法** ✅ —— 跳板方法（带装饰器）的参数里含 self ✅，
                 # 直调会少传一个参数 ✅（所以它们一律不直调 ✅）。
@@ -1514,6 +1517,12 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             # - 其他表达式 -> 建类时 `PyRun_String(..., Py_eval_input)` 求值 ✅（类体里常见 ✅）；
             # - 引用了**类作用域里已绑定的名字**（`a = 1; b = a + 1`）/ 枚举类 / 类体有 import ✅
             #   -> 整类源码回退 ✅（语义优先 ✅）。
+            # **属性名 -> 行号** ✅：非 const 属性可以引用**前面**的普通类属性 ✅
+            # （codegen 把已设置的属性也放进类体命名空间 ✅）。
+            _attr_lines = {
+                _e[0]: getattr(_e[3] if len(_e) > 3 else None, "lineno", 0)
+                for _e in class_info.get("attrs") or ()
+            }
             for _entry in class_info.get("attrs") or ():
                 _attr_name, _attr_ir = _entry[0], _entry[1]
                 if codegen.const_value_expr(_attr_ir) is not None:
@@ -1526,8 +1535,28 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     _n.id for _n in ast.walk(_value_node)
                     if isinstance(_n, ast.Name) and isinstance(_n.ctx, ast.Load)
                 }
-                if _loads & _class_assigned:
-                    class_broken = "类属性引用了类作用域里的名字：" + _attr_name
+                # **类作用域里的名字** ✅：只有“**前面**定义的方法”能在求值时看见 ✅
+                # （codegen 会把方法对象放进类体命名空间 ✅）；引用后面的名字/属性名 -> 整类回退 ✅。
+                _attr_line = getattr(_value_node, "lineno", 0)
+                def _visible_before(_nm: str) -> bool:
+                    # **`codec = codec`** ✅：右边的名字在赋值前**还没进类命名空间** ✅ ->
+                    # 按 Python 语义回落到**模块全局** ✅（`encodings/*` 全是这种写法 ✅）。
+                    if _nm == _attr_name:
+                        return True
+                    _mline = _class_method_lines.get(_nm, 0)
+                    if _mline and _mline < _attr_line:
+                        return True
+                    _aline = _attr_lines.get(_nm, 0)
+                    return bool(_aline and _aline < _attr_line)
+
+                _unresolved = sorted(
+                    _nm for _nm in (_loads & _class_assigned) if not _visible_before(_nm)
+                )
+                if _unresolved:
+                    class_broken = (
+                        "类属性引用了类作用域里稍后定义的名字：" + _attr_name
+                        + "（" + ", ".join(_unresolved[:4]) + "）"
+                    )
                     break
                 if any(isinstance(_n, (ast.Await, ast.Yield, ast.YieldFrom)) for _n in ast.walk(_value_node)):
                     class_broken = "类属性值不是常量：" + _attr_name

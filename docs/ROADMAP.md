@@ -2770,6 +2770,27 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 函数 AOT 14044 ✅、比例 0.952 ✅（比 0.965 低是**修 bug 的代价** ✅ —— 那些类以前是错的 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1481.0 s** ✅ / **292 项测试** ✅）。
+## 追加：#287 类属性求值补“类体可见性” ✅（AOT 比例回到 0.964）
+
+**背景** ✅：#286 把类属性从“静默 None”改成“建类时按源码求值” ✅ 之后 ✅，
+一批类因为**属性表达式引用了类体里的名字**整类回退 ✅（`firstweekday = property(get, set)` ✅ /
+`codec = codec` ✅ / `encode = codec.encode` ✅）✅ —— 比例掉到 0.952 ✅。
+
+**改动** ✅：
+
+| 场景 | 处理 |
+| --- | --- |
+| 引用**前面定义的方法** | 建类前先把方法对象放进**类体命名空间** ✅，求值时 `locals = 命名空间` ✅ |
+| 引用**前面定义的类属性** | 已设置的属性同步进命名空间 ✅ |
+| `codec = codec`（同名） | 右边在赋值前**看不到**类属性 ✅ -> 按 Python 语义取模块全局 ✅ |
+| 引用**后面**才定义的名字 / 类体 import / 枚举类 | 整类源码回退 ✅（与 CPython 的 NameError 行为一致 ✅） |
+
+**实测** ✅：`tests/corpus/corpus_match.py` 新增 `Props`（`value = property(_get, _set)` ✅）与
+`SelfAttr`（`GLOBAL_VALUE = GLOBAL_VALUE` ✅）：`class_method_attr == ["property", 42]` ✅、
+`class_self_attr == "global-42"` ✅；语料 36 项测试全绿 ✅；覆盖率重扫 **0 崩溃** ✅：
+函数回退 **634 -> 522** ✅、AOT 比例 **0.957 -> 0.964** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1443.5 s** ✅ / **292 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

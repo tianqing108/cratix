@@ -1092,6 +1092,30 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            if (t == NULL) { Py_DECREF(m); return NULL; }")
             out.append("            Py_DECREF(t);")
             out.append("        }")
+        # **类体命名空间** ✅：非 const 类属性的表达式按源码求值 ✅，
+        # 必须能看见**类体前面定义的方法** ✅（`firstweekday = property(get, set)` 这种 ✅）。
+        needs_ns = any(const_value_expr(_e[1]) is None for _e in cls.get("attrs") or ())
+        if needs_ns:
+            out.append("        PyObject *cratix_cns = PyDict_New();")
+            out.append("        if (cratix_cns == NULL) { Py_DECREF(m); return NULL; }")
+            for _idx, (_mname, _mgen) in enumerate(trampoline_methods):
+                out.append("        {")
+                out.append("            PyObject *fn = PyCFunction_NewEx(&" + table + "[" + str(_idx) + "], NULL, NULL);")
+                out.append("            if (fn == NULL) { Py_DECREF(m); return NULL; }")
+                out.append("            if (PyDict_SetItemString(cratix_cns, " + q + _mname + q + ", fn) < 0) { Py_DECREF(fn); Py_DECREF(m); return NULL; }")
+                out.append("            Py_DECREF(fn);")
+                out.append("        }")
+            _desc_idx = 0
+            for _mname, _mgen in cls.get("methods", []):
+                if _mname not in descriptors:
+                    continue
+                out.append("        {")
+                out.append("            PyObject *fn = PyCFunction_NewEx(&cratix_cls_" + c_ident(cls["name"]) + "_desc[" + str(_desc_idx) + "], NULL, NULL);")
+                out.append("            if (fn == NULL) { Py_DECREF(m); return NULL; }")
+                out.append("            if (PyDict_SetItemString(cratix_cns, " + q + _mname + q + ", fn) < 0) { Py_DECREF(fn); Py_DECREF(m); return NULL; }")
+                out.append("            Py_DECREF(fn);")
+                out.append("        }")
+                _desc_idx += 1
         # **建类** ✅ —— 有实例结构体的走 `PyType_FromSpec` ✅；
         # **继承的类**走 `type(name, (Base,), ns)` ✅（布局由基类决定 ✅，我们只挂方法 ✅）。
         maker_error_label = False
@@ -1304,14 +1328,24 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
                 _attr_src = _attr_entry[2] if len(_attr_entry) > 2 else ""
                 if not _attr_src:
                     raise Unsupported("类属性值不是常量：" + str(attr_name))
-                out.append("            PyObject *av = PyRun_String(" + c_string(_attr_src)
-                           + ", Py_eval_input, cratix_globals, cratix_globals);")
+                if needs_ns:
+                    # **locals = 类体命名空间** ✅（方法已就位 ✅；globals 仍是模块字典 ✅）。
+                    out.append("            PyObject *av = PyRun_String(" + c_string(_attr_src)
+                               + ", Py_eval_input, cratix_globals, cratix_cns);")
+                else:
+                    out.append("            PyObject *av = PyRun_String(" + c_string(_attr_src)
+                               + ", Py_eval_input, cratix_globals, cratix_globals);")
             else:
                 out.append("            PyObject *av = " + _attr_expr + ";")
             out.append("            if (av == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            if (PyObject_SetAttrString(cls, " + q + attr_name + q + ", av) < 0) { Py_DECREF(av); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            if needs_ns:
+                out.append("            if (cratix_cns != NULL && PyDict_SetItemString(cratix_cns, " + q + attr_name + q + ", av) < 0) { Py_DECREF(av); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            Py_DECREF(av);")
             out.append("        }")
+        if needs_ns:
+            out.append("        Py_DECREF(cratix_cns);")
+            out.append("        cratix_cns = NULL;")
 
         # **原生方法描述符** ✅ —— 建类后挂上去 ✅（PyDescr_NewMethod 需要类对象 ✅）。
         # 好处 ✅：调用时 `self` 由**描述符**绑定 ✅ -> 省掉 Python 跳板帧 ✅。

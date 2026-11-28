@@ -124,3 +124,30 @@ class DictAttrs:
 
 def const_attrs():
     return [str(ConstAttrs.T), str(ConstAttrs.L), str(sorted(ConstAttrs.S)), str(DictAttrs.D)]
+
+
+class Props:
+    def _get(self):
+        return 42
+
+    def _set(self, value):
+        pass
+
+    # **引用类体里前面定义的方法** ✅（`firstweekday = property(get, set)` 同款 ✅）
+    value = property(_get, _set)
+
+
+def class_method_attr():
+    return [type(Props.value).__name__, Props.value.fget(Props())]
+
+
+GLOBAL_VALUE = "global-42"
+
+
+class SelfAttr:
+    # **同名赋值** ✅：右边在赋值前看不到类属性 ✅ -> 取模块全局 ✅（`codec = codec` 同款）
+    GLOBAL_VALUE = GLOBAL_VALUE
+
+
+def class_self_attr():
+    return SelfAttr.GLOBAL_VALUE

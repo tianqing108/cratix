@@ -388,6 +388,8 @@ def op_match(out_dir: Path) -> dict:
             mod.class_pattern(5),
         ],
         "const_attrs": mod.const_attrs(),
+        "class_method_attr": mod.class_method_attr(),
+        "class_self_attr": mod.class_self_attr(),
         "class_errors": [
             _exc_name(lambda: mod.class_extra(mod.Point(1, 2, 3))),
             _exc_name(lambda: mod.class_attr_error(mod.Point(1, 2))),
