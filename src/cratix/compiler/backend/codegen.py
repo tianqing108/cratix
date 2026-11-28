@@ -2659,6 +2659,18 @@ class FunctionGen:
         if kind == "as":
             # **`pattern as name`** ✅：条件只看子模式 ✅（名字在命中后绑定 ✅）。
             return self._match_condition(payload[0], subject)
+        if kind == "class" and isinstance(payload, dict):
+            # **嵌套的类模式** ✅（`case {"kind": str()}:` ✅）—— 只支持**无子模式**的 ✅：
+            # 条件就是 isinstance ✅（带子模式的类模式会去读属性 ✅，这里不展开 ✅ -> 回退 ✅）。
+            if payload.get("pos") or payload.get("kw"):
+                raise Unsupported("match 条件（类模式带子模式）")
+            cls_value = self.emit_expr(payload["cls"])
+            # **整数要用 int helper** ✅：用 PyObject* 临时变量接 int ✅
+            # 会被收尾的 `Py_XDECREF` 当成指针释放 ✅ -> 0xC0000005 ✅（实测 ✅）。
+            isinstance_tmp = self.new_int_helper()
+            self.emit(isinstance_tmp + " = PyObject_IsInstance(" + subject + ", " + cls_value + ");")
+            self.emit("if (" + isinstance_tmp + " < 0) goto cratix_error;")
+            return "(" + isinstance_tmp + " == 1)"
         raise Unsupported("match 条件")
 
     def _match_bind(self, pattern, subject) -> None:

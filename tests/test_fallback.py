@@ -420,6 +420,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["class_matmul"], [12, 304])
         # **类体 `del` 删方法** ✅
         self.assertEqual(data["class_del_method"], [False, "keep"])
+        # **嵌套类模式** ✅
+        self.assertEqual(data["match_class_value"], ["typed", "kind-only", "other"])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],

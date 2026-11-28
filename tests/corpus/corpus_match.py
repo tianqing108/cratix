@@ -333,3 +333,14 @@ class DelMethod:
 
 def class_del_method():
     return [hasattr(DelMethod, 'drop'), DelMethod().keep()]
+
+
+def match_class_value(data):
+    # **嵌套类模式** ✅：映射模式的值是 `str()` / `int()` ✅（以前回退 ✅）
+    match data:
+        case {"kind": str(), "value": int()}:
+            return "typed"
+        case {"kind": str()}:
+            return "kind-only"
+        case _:
+            return "other"

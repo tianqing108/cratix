@@ -3127,6 +3127,22 @@ stdlib 里的重名大多是 `@property` + `@x.setter` 装饰器链 ✅（已加
   同样代码 **探针脚本里 `gc.collect()` 前崩** ✅ —— 说明是收尾期/善后路径 ✅，不是值语义 ✅。
 - 结论：实现方式没问题 ✅，卡点是 **CPython 收尾期与「运行期创建的生成器 + exec 源码函数」共存** ✅；
   下一步需要原生栈（cdb / WinDbg）或改用**模块状态**（`m_size`）承载辅助对象 ✅。
+## 追加：#306 嵌套类模式 ✅（`case {"kind": str()}`）
+
+**背景** ✅：映射/序列模式的**子模式**条件以前只支持 capture/value/singleton/or/as ✅；
+子模式是**类模式**（`case {"type": str()}` ✅ 常见于 pdb 的 DAP 消息处理 ✅）就整函数回退 ✅。
+
+**改法** ✅：`_match_condition` 支持**无子模式的类模式** ✅ —— `PyObject_IsInstance(subject, cls)` ✅；
+带子模式的类模式仍回退 ✅（要读属性 ✅，语义面更大 ✅）。
+
+**踩坑记录** ✅：第一版用 `PyObject *` 临时变量接 `PyObject_IsInstance` 的 **int** 返回值 ✅，
+收尾的 `Py_XDECREF` 把 `0x1` 当指针释放 ✅ -> `0xC0000005` ✅（实测 ✅）。改用 `new_int_helper()` ✅。
+
+**实测** ✅：语料新增 `match_class_value`（`{"kind": str(), "value": int()}` -> `typed` ✅、
+`{"kind": str()}` -> `kind-only` ✅、其它 -> `other` ✅）。
+覆盖率：AOT 14730 -> **14731** ✅、回退 467 -> **466** ✅、比例 **0.969** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1794.3 s** ✅ / **299 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
