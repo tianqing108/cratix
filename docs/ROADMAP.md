@@ -3181,6 +3181,19 @@ AOT 打包产物输出 `in_spec=True` / `highlighted=True` ✅、退出码 0 ✅
 **测试数** ✅：300 -> **301** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1871.8 s** ✅ / **301 项测试** ✅）。
+## 追加：#310 原生扩展真实包 e2e ✅（Pillow + PyMySQL）
+
+**动机** ✅：真实包链路再加**原生扩展**这一面 ✅ —— `Pillow` 带 `_imaging` 原生模块 ✅、
+依赖多个 DLL ✅（zlib/libjpeg/... ✅），是打包器最容易翻车的地方 ✅；`PyMySQL` 作为纯 Python 对照 ✅。
+
+**实测** ✅：`tests/e2e/test_real_packages.py::test_pillow_and_pymysql_run_aot` ✅
+- Pillow：内存里建图 -> 存 PNG -> 读回 ✅ `size=(4, 3)` ✅ / `pixel=(0, 255, 0)` ✅；
+- PyMySQL：`escape_string("a'b")` -> `a\'b` ✅、`charset_by_name('utf8mb4').name == 'utf8mb4'` ✅；
+- 同一 AOT 产物运行 ✅，退出码 0 ✅（三个真实包用例合计 107 s ✅）。
+
+**测试数** ✅：301 -> **302** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1912.2 s** ✅ / **302 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

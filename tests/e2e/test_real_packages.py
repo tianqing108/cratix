@@ -25,6 +25,37 @@ def _have_packages() -> bool:
     return True
 
 
+def _have_native_packages() -> bool:
+    try:
+        import PIL.Image  # noqa: F401
+        import pymysql.converters  # noqa: F401
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+NATIVE_MAIN = (
+    "import io\n"
+    "\n"
+    "from PIL import Image\n"
+    "from pymysql.charset import charset_by_name\n"
+    "from pymysql.converters import escape_string\n"
+    "\n"
+    "\n"
+    "def main():\n"
+    "    img = Image.new('RGB', (4, 3), (255, 0, 0))\n"
+    "    img.putpixel((1, 1), (0, 255, 0))\n"
+    "    buf = io.BytesIO()\n"
+    "    img.save(buf, format='PNG')\n"
+    "    reopened = Image.open(io.BytesIO(buf.getvalue()))\n"
+    "    print('size=' + str(reopened.size))\n"
+    "    print('pixel=' + str(reopened.getpixel((1, 1))))\n"
+    "    print('escaped=' + escape_string(\"a'b\"))\n"
+    "    print('charset=' + charset_by_name('utf8mb4').name)\n"
+    "    return 0\n"
+)
+
+
 def _have_docs_packages() -> bool:
     try:
         import docx  # noqa: F401
@@ -146,6 +177,41 @@ class RealPackagesTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, blob[-2000:])
             self.assertIn("docx_text=hello cratix", run.stdout or "", blob[-2000:])
             self.assertIn("pdf_pages=1", run.stdout or "", blob[-2000:])
+
+    @unittest.skipUnless(_have_native_packages(), "需要 Pillow 与 PyMySQL")
+    def test_pillow_and_pymysql_run_aot(self):
+        with tempfile.TemporaryDirectory(prefix="cratix_real_native_") as tmp:
+            proj = Path(tmp) / "proj"
+            (proj / "app").mkdir(parents=True)
+            (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
+            (proj / "app" / "main.py").write_text(NATIVE_MAIN, encoding="utf-8")
+            (proj / "cratix.toml").write_text(
+                '[project]\nname = "realnative"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
+                '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
+                '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n',
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
+            env.pop("CRATIX_ENTRY", None)
+            proc = subprocess.run(
+                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                cwd=str(proj), env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=3600,
+            )
+            out = (proc.stdout or "") + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 0, out[-2000:])
+            exe = next((proj / "build").rglob("realnative_0.1.0.exe"), None)
+            self.assertIsNotNone(exe, "没找到产物")
+            run_env = dict(env)
+            run_env.pop("PYTHONPATH", None)
+            run = subprocess.run([str(exe)], env=run_env, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=240)
+            blob = (run.stdout or "") + (run.stderr or "")
+            self.assertEqual(run.returncode, 0, blob[-2000:])
+            self.assertIn("size=(4, 3)", run.stdout or "", blob[-2000:])
+            self.assertIn("pixel=(0, 255, 0)", run.stdout or "", blob[-2000:])
+            self.assertIn("charset=utf8mb4", run.stdout or "", blob[-2000:])
 
 
 if __name__ == "__main__":
