@@ -1074,7 +1074,9 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
     out.append("static void cratix_module_free(void *m) {")
     out.append("    (void)m;")
     out.append("    cratix_globals = NULL;")
-    out.append("    cratix_helper_ns = NULL;")
+    # **helper ns 是我们自己 new 的** ✅ —— 泄漏它会在解释器收尾时留下循环 ✅
+    # （实测：用了生成器辅助对象的模块退出期 0xC0000005 ✅）。这里正常 DECREF ✅。
+    out.append("    Py_CLEAR(cratix_helper_ns);")
     out.append("    cratix_builtins = NULL;")
     out.append("    cratix_builtins_module = NULL;")
     out.append("}")
