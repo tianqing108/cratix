@@ -1541,6 +1541,17 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            if (cratix_esr == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            Py_DECREF(cratix_esr);")
             out.append("        }")
+        # **类体 `del name`** ✅：把属性从类上删掉 ✅（以前整类回退 ✅）
+        for _dnames, _dline in cls.get("dels") or ():
+            out.append("        {")
+            for _dn in _dnames:
+                out.append("            PyObject *cratix_dk = PyUnicode_FromString(" + c_string(_dn) + ");")
+                out.append("            if (cratix_dk == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+                if needs_ns:
+                    out.append("            if (cratix_cns != NULL) { if (PyDict_DelItem(cratix_cns, cratix_dk) < 0) PyErr_Clear(); }")
+                out.append("            if (PyObject_DelAttr(cls, cratix_dk) < 0) PyErr_Clear();")
+                out.append("            Py_DECREF(cratix_dk);")
+            out.append("        }")
         if needs_ns:
             out.append("        Py_DECREF(cratix_cns);")
             out.append("        cratix_cns = NULL;")

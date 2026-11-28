@@ -49,6 +49,8 @@
   我们的 FromSpec 类型是 heap type，`SetAttr` 挂 Python 函数会触发 `update_slot`，槽位照样生效。
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 ### 新增
+- **类体 `del name`**：`del x` 以前整类回退；现在建类后把属性从类上删掉（`pydoc.Helper` / `textwrap.TextWrapper` 等受益）。
+### 新增
 
 - **`match` 映射模式 `**rest`**：`case {"kind": k, **rest}:` —— `dict(subject)` 再删掉显式键（与 CPython 一致）。
 - **类体独立表达式**：`_months.insert(0, ...)` 这种 —— 建类后按源码执行（类命名空间当 locals），subset 不再拒绝。

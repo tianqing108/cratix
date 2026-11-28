@@ -3007,6 +3007,18 @@ case {**all_items}:        # 全部键
 比例 **0.969** ✅、**0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1700.3 s** ✅ / **298 项测试** ✅）。
+## 追加：#299 类体 `del name` ✅
+
+**背景** ✅：`def del_x()` 里 `del x` 在类体里合法 ✅（从类命名空间删名字 ✅）；
+subset 以前直接拒绝 ✅ -> 整个类回退 ✅（`pydoc.Helper` ✅ / `textwrap.TextWrapper` ✅ / `annotationlib._Stringifier` ✅）。
+
+**改法** ✅：subset 放行 ✅；driver 记 `dels`（名字 + 行号 ✅）；校验删除的名字必须是**前面**定义过的类属性 ✅；
+建类后逐个 `PyObject_DelAttr`（类体命名空间也在时一并删 ✅）。
+
+**实测** ✅：`corpus_match.DelAttr`（`x = 1; y = 2; del x`）-> `[False, True, 2]` ✅；
+语料 38 项 + 2 e2e 全绿 ✅；覆盖率：**AOT 函数 14671 -> 14754（+83）** ✅、回退 476 ✅、比例 **0.969** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1713.5 s** ✅ / **298 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

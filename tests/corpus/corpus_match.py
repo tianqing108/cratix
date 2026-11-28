@@ -249,3 +249,14 @@ class GenIt:
 
 def class_dunder_fallback():
     return [list(GenIt(3))]
+
+
+class DelAttr:
+    # **类体 `del`** ✅：建类后删掉属性 ✅
+    x = 1
+    y = 2
+    del x
+
+
+def class_del():
+    return [hasattr(DelAttr, "x"), hasattr(DelAttr, "y"), DelAttr.y]

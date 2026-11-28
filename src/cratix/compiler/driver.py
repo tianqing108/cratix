@@ -1511,6 +1511,12 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     break
                 class_info.setdefault("expr_stmts", []).append((_segment, item))
                 continue
+            elif isinstance(item, ast.Delete) and all(isinstance(_t, ast.Name) for _t in item.targets):
+                # **类体 `del name`** ✅：建类后把属性删掉 ✅（以前整类回退 ✅）。
+                class_info.setdefault("dels", []).append(
+                    ([_t.id for _t in item.targets], getattr(item, "lineno", 0))
+                )
+                continue
             elif isinstance(item, (ast.Assign, ast.AnnAssign)):
                 # **类属性** ✅（含带注解的 `x: int = 0` ✅ —— 真实代码里到处是 ✅）
                 if isinstance(item, ast.AnnAssign):
@@ -1693,6 +1699,20 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     break
                 if any(isinstance(_n, (ast.Await, ast.Yield, ast.YieldFrom)) for _n in ast.walk(_enode)):
                     class_broken = "类体下标/属性赋值：" + ast.unparse(_enode)[:40]
+                    break
+
+            for _dnames, _dline in class_info.get("dels") or ():
+                if class_broken:
+                    break
+                if _enum_like or class_info.get("imports"):
+                    class_broken = "类体 del（枚举类或类体有 import）"
+                    break
+                _dbad = sorted(
+                    _nm for _nm in _dnames
+                    if not (_attr_lines.get(_nm) and _attr_lines[_nm] < _dline)
+                )
+                if _dbad:
+                    class_broken = "类体 del 删除了还没定义的名字：" + ", ".join(_dbad[:4])
                     break
 
         if class_broken:

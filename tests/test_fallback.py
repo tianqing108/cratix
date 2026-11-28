@@ -410,6 +410,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["class_expr"], [1, 2])
         # **槽位类 dunder 单独回退** ✅（`__iter__` 生成器 ✅）
         self.assertEqual(data["class_dunder_fallback"], [[0, 1, 2]])
+        # **类体 `del`** ✅
+        self.assertEqual(data["class_del"], [False, True, 2])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],
