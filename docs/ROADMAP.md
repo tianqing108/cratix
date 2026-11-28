@@ -2827,6 +2827,30 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 覆盖率：**AOT 函数 14044 -> 14070** ✅、`嵌套定义` 回退 **15 -> 10** ✅、**0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1464.3 s** ✅ / **292 项测试** ✅）。
+## 追加：#290 类体解包赋值 ✅（`a, b = f()`）
+
+**问题** ✅：`fractions.Fraction` 这种类体 ✅：
+
+```python
+__add__, __radd__ = _operator_fallbacks(_add, operator.add)
+__sub__, __rsub__ = _operator_fallbacks(_sub, operator.sub)
+```
+
+subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调用就整类回退 ✅
+（原因：`类属性赋值目标不是简单名字` ✅）。
+
+**修法** ✅：
+
+1. subset 放宽：元组/列表目标 + 全是名字 ✅ 就交给 driver ✅；
+2. driver 记 `unpacks`（名字列表 + 源码 ✅），可见性校验同非 const 属性 ✅；
+3. codegen：建类后 `PyRun_String(..., Py_eval_input, globals, 类体命名空间)` 求值 ✅
+   -> `PySequence_Fast` + 长度校验（不符 `ValueError` ✅）-> 逐个 `SetAttr` ✅ 并写回命名空间 ✅。
+
+**实测** ✅：`corpus_match.Unpacked`：`class_unpack() == [10, 20, 30]` ✅；
+**真标准库** ✅：新增 `tests/e2e/test_stdlib_class_aot.py` —— AOT 产物里 `Fraction(1,3)+Fraction(1,6)`
+输出 `sum=1/2` ✅、`mul=1/2` ✅；覆盖率：**AOT 函数 14121** ✅、该类原因 12 -> 10 ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1515.0 s** ✅ / **293 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

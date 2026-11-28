@@ -174,3 +174,19 @@ def deep_nested(value):
         return level2
 
     return level1(2)(3) + value
+
+
+def _pair():
+    return (10, 20)
+
+
+class Unpacked:
+    # **类体解包赋值** ✅：右边是函数调用 ✅（以前整类回退 ✅）
+    left, right = _pair()
+
+    def total(self):
+        return self.left + self.right
+
+
+def class_unpack():
+    return [Unpacked.left, Unpacked.right, Unpacked().total()]

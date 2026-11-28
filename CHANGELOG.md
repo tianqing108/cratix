@@ -23,7 +23,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：292 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：293 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
@@ -42,6 +42,9 @@
 
 ### 改进
 
+- **类体解包赋值**（`__add__, __radd__ = _operator_fallbacks(...)`）：以前 subset 直接拒绝 -> 整类回退；
+  现在建类时求值一次、按 `PySequence_Fast` 解包再逐个挂属性（长度不符报 ValueError）。
+  实测 `fractions.Fraction` 整类进入 AOT；AOT 函数 14070 -> **14121**，0 崩溃。
 - **更深层嵌套 def**：`f` 里 `g` 里再定义 `h` 时，以前第二层漏登记 -> 外层整个函数回退（`嵌套定义（未登记）`）；
   现在递归收集所有嵌套 def，且只要更深的 def **不捕获 child 作用域之外的名字** 就照常 AOT ✅。
   实测 AOT 函数 14044 -> **14070**、`嵌套定义` 回退 15 -> 10，0 崩溃。

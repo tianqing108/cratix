@@ -59,10 +59,11 @@ def check_class(node: ast.ClassDef) -> None:
                     continue
                 if (
                     isinstance(target, (ast.Tuple, ast.List))
-                    and isinstance(stmt.value, (ast.Tuple, ast.List))
-                    and len(target.elts) == len(stmt.value.elts)
+                    and target.elts
                     and all(isinstance(elt, ast.Name) for elt in target.elts)
                 ):
+                    # **字面量解包**（`a, b = 1, 2`）与**任意可迭代解包**（`a, b = f()`）都交给 driver 处理
+                    # （后者以前整类回退 —— 实测 `fractions.Fraction`）。
                     continue
                 raise Unsupported("类属性赋值目标不是简单名字")
             continue

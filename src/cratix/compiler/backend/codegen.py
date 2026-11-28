@@ -1094,7 +1094,7 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("        }")
         # **类体命名空间** ✅：非 const 类属性的表达式按源码求值 ✅，
         # 必须能看见**类体前面定义的方法** ✅（`firstweekday = property(get, set)` 这种 ✅）。
-        needs_ns = any(const_value_expr(_e[1]) is None for _e in cls.get("attrs") or ())
+        needs_ns = bool(cls.get("unpacks")) or any(const_value_expr(_e[1]) is None for _e in cls.get("attrs") or ())
         if needs_ns:
             out.append("        PyObject *cratix_cns = PyDict_New();")
             out.append("        if (cratix_cns == NULL) { Py_DECREF(m); return NULL; }")
@@ -1317,6 +1317,30 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            if (PyObject_SetAttrString(cls, " + q + method_name + q + ", tbv) < 0) { Py_DECREF(tbv); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            Py_DECREF(tbv);")
             out.append("        }")
+        # **类体解包赋值** ✅（`a, b = f()` ✅）—— 建类后求值一次 ✅ 再逐个挂属性 ✅
+        for _unames, _uir, _usrc, _unode in cls.get("unpacks") or ():
+            out.append("        {")
+            out.append("            PyObject *cratix_uv = PyRun_String(" + c_string(_usrc)
+                       + ", Py_eval_input, cratix_globals, cratix_cns);")
+            out.append("            if (cratix_uv == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("            PyObject *cratix_useq = PySequence_Fast(cratix_uv, \"cannot unpack class attribute\");")
+            out.append("            Py_DECREF(cratix_uv);")
+            out.append("            if (cratix_useq == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("            if (PySequence_Fast_GET_SIZE(cratix_useq) != " + str(len(_unames)) + ") {")
+            out.append("                PyErr_SetString(PyExc_ValueError, \"cratix: unpack count mismatch\");")
+            out.append("                Py_DECREF(cratix_useq); Py_DECREF(cls); Py_DECREF(m); return NULL;")
+            out.append("            }")
+            for _ui, _uname in enumerate(_unames):
+                out.append("            {")
+                out.append("                PyObject *cratix_uit = PySequence_Fast_GET_ITEM(cratix_useq, " + str(_ui) + ");")
+                out.append("                Py_INCREF(cratix_uit);")
+                out.append("                if (PyObject_SetAttrString(cls, " + q + _uname + q + ", cratix_uit) < 0) { Py_DECREF(cratix_uit); Py_DECREF(cratix_useq); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+                out.append("                if (cratix_cns != NULL && PyDict_SetItemString(cratix_cns, " + q + _uname + q + ", cratix_uit) < 0) { Py_DECREF(cratix_uit); Py_DECREF(cratix_useq); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+                out.append("                Py_DECREF(cratix_uit);")
+                out.append("            }")
+            out.append("            Py_DECREF(cratix_useq);")
+            out.append("        }")
+
         # **类属性** ✅
         for _attr_entry in cls.get("attrs", []):
             attr_name, attr_ir = _attr_entry[0], _attr_entry[1]

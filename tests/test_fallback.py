@@ -394,6 +394,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["class_self_attr"], "global-42")
         # **两层嵌套 def** ✅：内层能看见外层捕获 ✅
         self.assertEqual(data["deep_nested"], [16, 19])
+        # **类体解包赋值** ✅（`a, b = f()`）
+        self.assertEqual(data["class_unpack"], [10, 20, 30])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],

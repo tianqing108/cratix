@@ -1535,6 +1535,18 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                                 (name_node.id, builder.build_expr(value_node), ast.unparse(value_node), value_node)
                             )
                             _class_assigned.add(name_node.id)
+                    elif (
+                        isinstance(target, (ast.Tuple, ast.List))
+                        and target.elts
+                        and all(isinstance(elt, ast.Name) for elt in target.elts)
+                    ):
+                        # **类体里的解包赋值** ✅（`a, b = f()` ✅ —— 右边不是字面量也没关系 ✅）：
+                        # 建类时求值一次 ✅ 再逐个 SetAttr ✅（以前整类回退 ✅）。
+                        _names = [elt.id for elt in target.elts]
+                        class_info.setdefault("unpacks", []).append(
+                            (_names, builder.build_expr(item.value), ast.unparse(item.value), item.value)
+                        )
+                        _class_assigned.update(_names)
                     else:
                         class_broken = "类属性赋值目标不是简单名字"
                         break
@@ -1551,6 +1563,19 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 _e[0]: getattr(_e[3] if len(_e) > 3 else None, "lineno", 0)
                 for _e in class_info.get("attrs") or ()
             }
+            for _names, _uir, _usrc, _unode in class_info.get("unpacks") or ():
+                for _nm in _names:
+                    _attr_lines[_nm] = getattr(_unode, "lineno", 0)
+
+            def _visible_at(_nm: str, _line: int, _own: set) -> bool:
+                if _nm in _own:
+                    return True
+                _mline = _class_method_lines.get(_nm, 0)
+                if _mline and _mline < _line:
+                    return True
+                _aline = _attr_lines.get(_nm, 0)
+                return bool(_aline and _aline < _line)
+
             for _entry in class_info.get("attrs") or ():
                 _attr_name, _attr_ir = _entry[0], _entry[1]
                 if codegen.const_value_expr(_attr_ir) is not None:
@@ -1566,19 +1591,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 # **类作用域里的名字** ✅：只有“**前面**定义的方法”能在求值时看见 ✅
                 # （codegen 会把方法对象放进类体命名空间 ✅）；引用后面的名字/属性名 -> 整类回退 ✅。
                 _attr_line = getattr(_value_node, "lineno", 0)
-                def _visible_before(_nm: str) -> bool:
-                    # **`codec = codec`** ✅：右边的名字在赋值前**还没进类命名空间** ✅ ->
-                    # 按 Python 语义回落到**模块全局** ✅（`encodings/*` 全是这种写法 ✅）。
-                    if _nm == _attr_name:
-                        return True
-                    _mline = _class_method_lines.get(_nm, 0)
-                    if _mline and _mline < _attr_line:
-                        return True
-                    _aline = _attr_lines.get(_nm, 0)
-                    return bool(_aline and _aline < _attr_line)
-
                 _unresolved = sorted(
-                    _nm for _nm in (_loads & _class_assigned) if not _visible_before(_nm)
+                    _nm for _nm in (_loads & _class_assigned)
+                    if not _visible_at(_nm, _attr_line, {_attr_name})
                 )
                 if _unresolved:
                     class_broken = (
@@ -1588,6 +1603,31 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     break
                 if any(isinstance(_n, (ast.Await, ast.Yield, ast.YieldFrom)) for _n in ast.walk(_value_node)):
                     class_broken = "类属性值不是常量：" + _attr_name
+                    break
+
+            for _names, _uir, _usrc, _unode in class_info.get("unpacks") or ():
+                if class_broken:
+                    break
+                if _enum_like or class_info.get("imports"):
+                    class_broken = "类体解包赋值（枚举类或类体有 import）：" + _names[0]
+                    break
+                _uline = getattr(_unode, "lineno", 0)
+                _uloads = {
+                    _n.id for _n in ast.walk(_unode)
+                    if isinstance(_n, ast.Name) and isinstance(_n.ctx, ast.Load)
+                }
+                _ubad = sorted(
+                    _nm for _nm in (_uloads & _class_assigned)
+                    if not _visible_at(_nm, _uline, set(_names))
+                )
+                if _ubad:
+                    class_broken = (
+                        "类体解包赋值引用了类作用域里稍后定义的名字：" + _names[0]
+                        + "（" + ", ".join(_ubad[:4]) + "）"
+                    )
+                    break
+                if any(isinstance(_n, (ast.Await, ast.Yield, ast.YieldFrom)) for _n in ast.walk(_unode)):
+                    class_broken = "类体解包赋值：" + _names[0]
                     break
 
         if class_broken:
