@@ -1,7 +1,7 @@
 # AOT 覆盖率报告 ✅（自动生成 ✅）
 
 > 由 `scripts/coverage_report.py` 生成 ✅ —— 扫的是**本机标准库** ✅，不是抽样 ✅。
-> 时间 ✅：2026-11-29 05:17
+> 时间 ✅：2026-11-29 07:16
 > Python ✅：3.14.7（cpython-314）
 
 ## 总览
@@ -12,24 +12,24 @@
 | **编译成功模块** | **640** |
 | 模块级回退 | 2 |
 | **崩溃** | **0** |
-| **函数 AOT** | **14747** |
-| 函数回退 | 459 |
-| AOT 比例 | **0.970** |
+| **函数 AOT** | **14892** |
+| 函数回退 | 439 |
+| AOT 比例 | **0.971** |
 
 ## 函数级回退原因（top 12）
 
 | 次数 | 原因 |
 | --- | --- |
-| 187 | 生成器 |
+| 189 | 生成器 |
 | 142 | async 方法 |
 | 33 | yield |
-| 26 | 重名方法 |
 | 21 | async 函数 |
 | 11 | 模块级语句回退 |
 | 9 | 表达式类型：YieldFrom |
 | 5 | match 条件 |
 | 5 | 函数体过大 |
 | 3 | 方法体过大 |
+| 3 | 重名方法 |
 | 1 | 类属性引用了类作用域里稍后定义的名字：__slots__ |
 | 1 | 类属性引用了类作用域里稍后定义的名字：last_refresh_cache |
 
@@ -37,12 +37,12 @@
 
 | 次数 | 原因 | 例子（模块.函数 ✅） |
 | --- | --- | --- |
-| 187 | 生成器 | _ast_unparse.buffered<br>_ast_unparse.block<br>_ast_unparse.delimit |
+| 189 | 生成器 | _ast_unparse.buffered<br>_ast_unparse.block<br>_ast_unparse.delimit |
 | 142 | async 方法 | asyncio.base_events.drain<br>asyncio.base_events.restore<br>asyncio.base_events.start_serving |
 | 33 | yield | _py_warnings._cratix_inner_4<br>concurrent.futures._base._cratix_inner_0<br>ctypes.macholib.dyld._cratix_inner_0 |
-| 26 | 重名方法 | asyncio.futures.Future<br>csv.DictReader<br>idlelib.config_key.GetKeysWindow |
 | 21 | async 函数 | asyncio.runners.run<br>asyncio.staggered.staggered_race<br>asyncio.streams.open_connection |
 | 11 | 模块级语句回退 | _pyrepl.types.<module stmt TypeAlias><br>_pyrepl.types.<module stmt TypeAlias><br>_pyrepl.types.<module stmt TypeAlias> |
+| 9 | 表达式类型：YieldFrom | glob._cratix_inner_2<br>glob._cratix_inner_3<br>glob._cratix_inner_4 |
 
 ## 模块级回退原因（top 12）
 
@@ -68,8 +68,8 @@
 | 10 | asyncio/selector_events.py |
 | 10 | asyncio/proactor_events.py |
 | 9 | asyncio/tasks.py |
-| 8 | weakref.py |
 | 8 | ipaddress.py |
+| 8 | _pyrepl/types.py |
 
 ## 真实第三方包：pip ✅
 
@@ -81,17 +81,17 @@
 | 编译成功 | **396** |
 | 模块级回退 | 8 |
 | **崩溃** | **0** |
-| **函数 AOT** | **3979** |
-| 函数回退 | 296 |
-| AOT 比例 | **0.931** |
+| **函数 AOT** | **4202** |
+| 函数回退 | 300 |
+| AOT 比例 | **0.933** |
 
 | 次数 | 回退原因 |
 | --- | --- |
-| 239 | 生成器 |
+| 254 | 生成器 |
 | 27 | yield |
-| 18 | 重名方法 |
 | 8 | 模块级：同一模块内有重名顶层函数 |
 | 5 | 表达式类型：YieldFrom |
+| 4 | 重名方法 |
 | 1 | 类属性值不是常量：candidate |
 | 1 | 函数体过大 |
 | 1 | 类属性值不是常量：_is_directory |

@@ -408,6 +408,7 @@ def op_match(out_dir: Path) -> dict:
         "class_del_method": mod.class_del_method(),
         "match_class_value": [mod.match_class_value({"kind": "a", "value": 1}), mod.match_class_value({"kind": "a"}), mod.match_class_value({"other": 1})],
         "mdef_nested": mod.class_mdef_nested(),
+        "property_chain": mod.class_property_chain(),
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

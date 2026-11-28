@@ -1377,6 +1377,34 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         # 以前直接整类回退 ✅ -> 现在跳过前面的 ✅，只编译最后一个 ✅。
         _last_method_at: dict = {}
         _skipped_dupes: set = set()
+        # **property 链** ✅（`@property` + `@x.setter/getter/deleter` ✅）：
+        # 它们互相引用 ✅ -> 单独编译做不到 ✅；**整组按源码 exec 到类命名空间** ✅ 语义完全一致 ✅，
+        # 类本身仍然是 AOT ✅（以前整类回退 ✅）。
+        def _prop_chain_kind(node):
+            decs = list(node.decorator_list)
+            if len(decs) != 1:
+                return None
+            dec = decs[0]
+            if isinstance(dec, ast.Name) and dec.id == "property":
+                return "first"
+            if (isinstance(dec, ast.Attribute) and isinstance(dec.value, ast.Name)
+                    and dec.value.id == node.name
+                    and dec.attr in ("setter", "getter", "deleter")):
+                return dec.attr
+            return None
+
+        _prop_groups: dict = {}
+        _by_name: dict = {}
+        for _node in stmt.body:
+            if isinstance(_node, ast.FunctionDef):
+                _by_name.setdefault(_node.name, []).append(_node)
+        for _pname, _pnodes in _by_name.items():
+            if len(_pnodes) < 2:
+                continue
+            _kinds = [_prop_chain_kind(_n) for _n in _pnodes]
+            if _kinds[0] != "first" or any(_k is None for _k in _kinds[1:]):
+                continue
+            _prop_groups[_pname] = _pnodes
         for _bi, _bitem in enumerate(stmt.body):
             if isinstance(_bitem, ast.FunctionDef):
                 _last_method_at[_bitem.name] = _bi
@@ -1387,6 +1415,21 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         _class_method_lines: dict = {}
         for _body_index, item in enumerate(stmt.body):
             if isinstance(item, ast.FunctionDef):
+                if item.name in _prop_groups:
+                    # **整组只登记一次** ✅：拼成一份源码 ✅，在类命名空间里按顺序执行 ✅
+                    # （`@x.setter` 需要看见前面的 `x` ✅ -> 必须 exec 到同一个 locals ✅）。
+                    if item.name not in seen_method_names:
+                        seen_method_names.add(item.name)
+                        _segs = [_source_segment(source, _n, dedent=True) for _n in _prop_groups[item.name]]
+                        if any(_s is None for _s in _segs):
+                            class_broken = "property 链取不到源码：" + item.name
+                            break
+                        class_info.setdefault("prop_groups", []).append(
+                            (item.name, chr(10) + chr(10).join(_s.strip(chr(10)) for _s in _segs) + chr(10))
+                        )
+                        _class_method_lines[item.name] = getattr(item, "lineno", 0)
+                        _class_assigned.add(item.name)
+                    continue
                 if item.name in seen_method_names:
                     # **前面那个同名 def** ✅：无装饰器就直接跳过 ✅（定义本身无副作用 ✅）；
                     # 有装饰器就得求值 ✅ -> 整类回退（语义安全 ✅）。

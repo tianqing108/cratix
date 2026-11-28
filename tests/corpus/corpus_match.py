@@ -357,3 +357,23 @@ if True:
 
 def class_mdef_nested():
     return mdef_outer(2)
+
+
+class PropChain:
+    # **property 链** ✅（`@property` + `@x.setter` ✅）—— 以前整类回退 ✅
+    def __init__(self):
+        self._x = 1
+
+    @property
+    def x(self):
+        return self._x
+
+    @x.setter
+    def x(self, value):
+        self._x = value * 2
+
+
+def class_property_chain():
+    obj = PropChain()
+    obj.x = 3
+    return [obj.x, isinstance(type(obj).x, property)]

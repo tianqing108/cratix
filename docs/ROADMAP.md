@@ -3242,6 +3242,26 @@ AOT 打包产物输出 `in_spec=True` / `highlighted=True` ✅、退出码 0 ✅
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1967.4 s** ✅ / **303 项测试** ✅ / 文档 12 份 ✅）。
 下轮按「先枚举所有直调点 ✅、再统一改签名」的顺序重做 ✅。
+## 追加：#314 property 链 ✅（`@property` + `@x.setter`）
+
+**背景** ✅：类里出现同名方法时（`@property def x` + `@x.setter def x` ✅）以前**整类回退** ✅；
+这类写法在 stdlib 里非常多 ✅（`enum` / `pathlib` / `os` / `re` / `datetime` ✅）。
+
+**为什么不能只编译一个** ✅：`@x.setter` 要求值时的 `x` 是**类命名空间里**的 property 对象 ✅ ——
+分开编译拿不到它 ✅；而且两个函数体都要保留 ✅。
+
+**改法** ✅：
+
+1. driver 识别「property 链」✅：第一个装饰器 `@property` ✅ + 后续全是 `@x.setter/getter/deleter` ✅；
+   把整组**拼成一份源码** ✅，登记成一条 `prop_groups` ✅（不再逐个编译 ✅）；
+2. codegen 保证类命名空间（`needs_ns` ✅），在释放 `cns` **之前** `PyRun_String(..., globals, cns)` ✅
+   执行整组源码 ✅（`LOAD_NAME` 先 locals ✅ -> `x.setter` 能看见前面的 property ✅），再把最终 `x` 挂到类上 ✅。
+
+**实测** ✅：语料新增 `PropChain`（setter 里 `*2` ✅）-> `obj.x = 3; obj.x == 6` ✅、
+`isinstance(type(obj).x, property)` ✅；语料/类/codegen_edges 回归 **42 项全绿** ✅。
+覆盖率：AOT 14747 -> **14892（+145）** ✅、回退 459 -> **439** ✅、比例 **0.971** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2005.4 s** ✅ / **303 项测试** ✅；pip 覆盖扫描 AOT **4202** ✅、**0 崩溃** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

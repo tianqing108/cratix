@@ -1199,6 +1199,7 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         # **类体命名空间** ✅：非 const 类属性的表达式按源码求值 ✅，
         # 必须能看见**类体前面定义的方法** ✅（`firstweekday = property(get, set)` 这种 ✅）。
         needs_ns = (bool(cls.get("unpacks")) or bool(cls.get("expr_stmts"))
+                    or bool(cls.get("prop_groups"))
                     or any(const_value_expr(_e[1]) is None for _e in cls.get("attrs") or ()))
         if needs_ns:
             out.append("        PyObject *cratix_cns = PyDict_New();")
@@ -1576,6 +1577,19 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
                     out.append("            if (cratix_cns != NULL) { if (PyDict_DelItem(cratix_cns, cratix_dk) < 0) PyErr_Clear(); }")
                 out.append("            if (PyObject_DelAttr(cls, cratix_dk) < 0) PyErr_Clear();")
                 out.append("            Py_DECREF(cratix_dk);")
+            out.append("        }")
+        # **property 链** ✅：整组成源码 exec 到**类命名空间** ✅（`@x.setter` 要看见前面的 `x` ✅），
+        # 再把最终对象挂到类上 ✅（`x` 最终是 property ✅）。必须在 `cns` 释放**之前** ✅。
+        for _pname, _psrc in cls.get("prop_groups") or ():
+            out.append("        {")
+            out.append("            PyObject *cratix_pgr = PyRun_String(" + c_string(_psrc) + ", Py_file_input, cratix_globals, cratix_cns);")
+            out.append("            if (cratix_pgr == NULL) { Py_DECREF(cratix_cns); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("            Py_DECREF(cratix_pgr);")
+            out.append("            PyObject *cratix_pgv = PyDict_GetItemString(cratix_cns, " + q + _pname + q + ");")
+            out.append("            if (cratix_pgv == NULL) { Py_DECREF(cratix_cns); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("            Py_INCREF(cratix_pgv);")
+            out.append("            if (PyObject_SetAttrString(cls, " + q + _pname + q + ", cratix_pgv) < 0) { Py_DECREF(cratix_pgv); Py_DECREF(cratix_cns); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("            Py_DECREF(cratix_pgv);")
             out.append("        }")
         if needs_ns:
             out.append("        Py_DECREF(cratix_cns);")
