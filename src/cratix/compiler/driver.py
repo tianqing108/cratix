@@ -1723,10 +1723,21 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 if _enum_like or class_info.get("imports"):
                     class_broken = "类体 del（枚举类或类体有 import）"
                     break
-                _dbad = sorted(
-                    _nm for _nm in _dnames
-                    if not (_attr_lines.get(_nm) and _attr_lines[_nm] < _dline)
-                )
+                def _defined_before(_nm):
+                    # **属性**或**方法**都算 ✅：类体 `del` 可以删掉前面定义的名字 ✅。
+                    _line = _attr_lines.get(_nm) or _class_method_lines.get(_nm)
+                    return bool(_line) and _line < _dline
+
+                _dbad = sorted(_nm for _nm in _dnames if not _defined_before(_nm))
+                if not _dbad:
+                    _redefined = sorted(
+                        _nm for _nm in _dnames
+                        if (_attr_lines.get(_nm) or 0) > _dline
+                        or (_class_method_lines.get(_nm) or 0) > _dline
+                    )
+                    if _redefined:
+                        class_broken = "类体 del 之后又重新定义：" + ", ".join(_redefined[:4])
+                        break
                 if _dbad:
                     class_broken = "类体 del 删除了还没定义的名字：" + ", ".join(_dbad[:4])
                     break

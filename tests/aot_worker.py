@@ -405,6 +405,7 @@ def op_match(out_dir: Path) -> dict:
         "class_metaclass": mod.class_metaclass(),
         "class_dup_method": mod.class_dup_method(),
         "class_matmul": mod.class_matmul(),
+        "class_del_method": mod.class_del_method(),
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

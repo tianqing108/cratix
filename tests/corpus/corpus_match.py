@@ -318,3 +318,18 @@ def class_matmul():
     n = Mat(3)
     n @= Mat(4)
     return [m.value, n.value]
+
+
+class DelMethod:
+    # **类体 `del` 删方法** ✅（以前只有属性可以 ✅）
+    def keep(self):
+        return 'keep'
+
+    def drop(self):
+        return 'drop'
+
+    del drop
+
+
+def class_del_method():
+    return [hasattr(DelMethod, 'drop'), DelMethod().keep()]

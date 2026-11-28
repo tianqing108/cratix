@@ -1154,6 +1154,12 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         # **每个类自己的描述符集合** ✅（循环不隔离作用域 ✅ —— 复用上一个类的集合会漏跳过 ✅）
         descriptors = set(cls.get("descriptor_methods") or ())
         _method_names = {_name for _name, _gen in cls.get("methods", [])}
+        # **类体 `del` 删掉的名字** ✅：方法干脆**不挂** ✅（属性在 del 块里删 ✅）。
+        _deleted_names = {
+            _dn
+            for _dnames, _dline in (cls.get("dels") or ())
+            for _dn in _dnames
+        }
         table = "cratix_cls_" + c_ident(cls["name"]) + "_methods"
         out.append("    {")
         pass
@@ -1576,6 +1582,9 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         for method_name, _gen in cls.get("methods", []):
             if method_name not in descriptors:
                 continue
+            if method_name in _deleted_names:
+                desc_index += 1
+                continue
             out.append("        {")
             out.append("            PyObject *cratix_d = PyDescr_NewMethod((PyTypeObject *)cls, &cratix_cls_" + c_ident(cls["name"]) + "_desc[" + str(desc_index) + "]);")
             out.append("            if (cratix_d == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
@@ -1604,6 +1613,8 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("        }")
         # **回退方法** ✅ —— 把源码 exec 进模块字典 ✅ -> 挂到类上 ✅ -> 删掉临时名 ✅
         for fb_name, fb_source, _fb_order in (cls.get("fallback_methods") or []):
+            if fb_name in _deleted_names:
+                continue
             out.append("        {")
             out.append("            PyObject *cratix_fbm = PyRun_String(" + c_string(fb_source) + ", Py_file_input, cratix_globals, cratix_globals);")
             out.append("            if (cratix_fbm == NULL) { Py_DECREF(cls); return -1; }")
