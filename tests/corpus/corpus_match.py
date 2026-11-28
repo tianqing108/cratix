@@ -204,3 +204,14 @@ class Registry:
 
 def class_stmt_assign():
     return [Registry.store["v"](Registry())]
+
+
+def deep_capture(value):
+    # **跨层捕获** ✅：`level2` 读**祖父** `value` ✅（cell 字典父链 ✅）。
+    def level1(add):
+        def level2(mul):
+            return (value + add) * mul
+
+        return level2
+
+    return level1(2)(3)

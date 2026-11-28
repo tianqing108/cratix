@@ -785,7 +785,13 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 if not isinstance(child, ast.FunctionDef):
                     continue
                 inner_scope = analyze_function(child, module_globals)
-                captured = inner_scope.free & outer.locals_
+                # **跨层捕获** ✅：`f` 里 `g` 里 `h` 用 `f` 的变量 ✅ ——
+                # `g` 已从 `f` 捕获的名字 ✅ 也要算进 `h` 的捕获 ✅（cell 字典有父链 ✅）。
+                _outer_key = (getattr(func_node, "lineno", 0), getattr(func_node, "col_offset", 0))
+                _outer_caps = set()
+                if _outer_key in inner_sites:
+                    _outer_caps = set(inner_sites[_outer_key].get("captures") or ())
+                captured = (inner_scope.free & (outer.locals_ | _outer_caps))
                 key = (getattr(child, "lineno", 0), getattr(child, "col_offset", 0))
                 if key in inner_sites:
                     continue
@@ -797,23 +803,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 written_back = writes & captured
                 if written_back:
                     inner_written.setdefault(func_node.name, set()).update(written_back)
-                # **更深嵌套** ✅：以前一律跳过 ✅ -> 外层整个函数回退 ✅。
-                # 现在只要更深的 def **不引用 child 作用域之外的名字** ✅ 就照常登记 ✅
-                # （没有跨层捕获 ✅ -> cell 字典不需要跨层传递 ✅，语义安全 ✅）。
-                _deeper = [
-                    sub for sub in ast.walk(child)
-                    if isinstance(sub, ast.FunctionDef) and sub is not child
-                ]
-                if _deeper:
-                    _child_locals = analyze_function(child, module_globals).locals_
-                    _blocked = False
-                    for _sub_def in _deeper:
-                        _free = analyze_function(_sub_def, module_globals).free
-                        if _free - _child_locals - set(module_globals):
-                            _blocked = True
-                            break
-                    if _blocked:
-                        continue
+                # **更深嵌套** ✅：以前一律跳过 ✅（跨层捕获不支持 ✅）；
+                # 现在 cell 字典有**父链** ✅ -> 任意层都能登记 ✅。
                 name = "_cratix_inner_" + str(len(inner_sites))
                 child._cratix_owner = func_node.name
                 inner_sites[key] = {
@@ -1040,6 +1031,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 lambda_names=lambda_names,
                 inner_sites=inner_sites,
                 closure_names=set(inner_captured),
+                # **内层函数自己的 cell 字典** ✅：它的局部变量被更内层捕获时要镜像 ✅
+                # （`inner_cells` 按外层函数名登记 ✅ —— 以前内层 gen 没收到 ✅）。
+                cell_names=inner_cells.get(getattr(inner_node, "name", ""), set()),
                 package=module_name.rpartition(".")[0],
             )
             inner_gen.inline_class_sources = dict(result.inline_class_sources)

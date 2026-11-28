@@ -391,6 +391,7 @@ def op_match(out_dir: Path) -> dict:
         "class_method_attr": mod.class_method_attr(),
         "class_self_attr": mod.class_self_attr(),
         "deep_nested": [mod.deep_nested(1), mod.deep_nested(4)],
+        "deep_capture": [mod.deep_capture(1), mod.deep_capture(4)],
         "class_unpack": mod.class_unpack(),
         "class_stmt_assign": mod.class_stmt_assign(),
         "mapping_pattern": [

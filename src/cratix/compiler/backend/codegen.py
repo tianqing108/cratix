@@ -2284,9 +2284,13 @@ class FunctionGen:
         """**cell 字典** ✅ —— 被内层函数捕获的局部变量放这里 ✅（内层按名字读 ✅ 晚绑定 ✅）。"""
         if not self.cell_names:
             return
+        _parent_cells = self.local_var("_cratix_cells") if self.closure_names else None
         self.cells_var = self.new_tmp()
         self.emit(self.cells_var + " = PyDict_New();")
         self.emit("if (" + self.cells_var + " == NULL) goto cratix_error;")
+        if _parent_cells:
+            # **父链** ✅：自己没存的名字沿链去父函数找 ✅（跨层捕获 ✅）。
+            self.emit("if (PyDict_SetItemString(" + self.cells_var + ", \"\\001parent\", " + _parent_cells + ") < 0) goto cratix_error;")
         # **只预置"参数"** ✅ —— 函数体里赋值的名字此刻还是 NULL ✅，
         # 往字典里塞 NULL 会直接崩 ✅（实测：访问违例 ✅）；它们的值由**赋值路径**镜像进去 ✅。
         for name in sorted(self.cell_names & set(self.scope.params)):
@@ -2660,7 +2664,12 @@ class FunctionGen:
 
         value = self.new_tmp()
         if site["captures"]:
-            if not self.cells_var:
+            _cells_expr = self.cells_var
+            if not _cells_expr and self.closure_names:
+                # **自己没有 cell 字典** ✅ 但**捕获了父层变量** ✅ -> 直接把父层字典传下去 ✅
+                # （子函数会建自己的字典 ✅ 并挂父链 ✅）。
+                _cells_expr = self.local_var("_cratix_cells")
+            if not _cells_expr:
                 raise Unsupported("嵌套定义捕获了变量但没有 cell 字典")
             fmod = self.new_tmp()
             part = self.new_tmp()
@@ -2670,7 +2679,7 @@ class FunctionGen:
             self.emit("Py_DECREF(" + fmod + ");")
             self.emit(fmod + " = NULL;")
             self.emit("if (" + part + " == NULL) goto cratix_error;")
-            self.emit(value + " = PyObject_CallFunctionObjArgs(" + part + ", " + fn + ", " + self.cells_var + ", NULL);")
+            self.emit(value + " = PyObject_CallFunctionObjArgs(" + part + ", " + fn + ", " + _cells_expr + ", NULL);")
             self.emit("Py_DECREF(" + part + ");")
             self.emit(part + " = NULL;")
             self.emit("if (" + value + " == NULL) goto cratix_error;")
@@ -3916,7 +3925,7 @@ class FunctionGen:
             if name in self.closure_names or name in self.cells_only:
                 # **闭包自由变量** ✅ —— 从 cell 字典读 ✅（晚绑定 ✅）
                 cells = self.local_var("_cratix_cells")
-                self.emit(t + " = PyDict_GetItemString(" + cells + ", " + c_string(name) + ");")
+                self.emit(t + " = cratix_cells_get(" + cells + ", " + c_string(name) + ");")
                 self.emit("if (" + t + " == NULL) {")
                 self.emit("    PyErr_SetString(PyExc_NameError, \"cratix: free variable not bound\");")
                 self.emit("    goto cratix_error;")

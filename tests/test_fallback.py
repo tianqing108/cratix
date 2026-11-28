@@ -394,6 +394,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["class_self_attr"], "global-42")
         # **两层嵌套 def** ✅：内层能看见外层捕获 ✅
         self.assertEqual(data["deep_nested"], [16, 19])
+        # **跨层捕获** ✅：内层读祖父变量 ✅
+        self.assertEqual(data["deep_capture"], [9, 18])
         # **类体解包赋值** ✅（`a, b = f()`）
         self.assertEqual(data["class_unpack"], [10, 20, 30])
         # **类体下标赋值** ✅（`store["v"] = _value`）

@@ -117,6 +117,20 @@ static PyObject *cratix_empty_tuple(void) {
     return Py_NewRef(cached);
 }
 
+/* **闭包 cell 链** ✅：跨层捕获（`f` -> `g` -> `h` 读 `f` 的变量）——
+   每个函数的 cell 字典用 `"\001parent"` 指向父字典 ✅，读的时候沿链找 ✅。 */
+static PyObject *cratix_cells_get(PyObject *d, const char *name) {
+    PyObject *cur = d;
+    while (cur != NULL && PyDict_Check(cur)) {
+        PyObject *v = PyDict_GetItemString(cur, name);
+        if (v != NULL) {
+            return v;
+        }
+        cur = PyDict_GetItemString(cur, "\001parent");
+    }
+    return NULL;
+}
+
 static int cratix_truth(PyObject *o) {
     int r = PyObject_IsTrue(o);
     if (r < 0) {
