@@ -414,6 +414,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["class_del"], [False, True, 2])
         # **元类本身** ✅（`class Meta(type)` + `__new__`）
         self.assertEqual(data["class_metaclass"], [7, "MetaC:7"])
+        # **重名方法** ✅：只有最后一个生效 ✅
+        self.assertEqual(data["class_dup_method"], [2, "x"])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],

@@ -279,3 +279,19 @@ class MetaC(metaclass=Meta, tag=7):
 
 def class_metaclass():
     return [MetaC.tag, MetaC.describe()]
+
+
+class DupMethod:
+    # **重名方法** ✅：只有最后一个留在类上 ✅
+    def value(self):
+        return 1
+
+    def other(self):
+        return 'x'
+
+    def value(self):
+        return 2
+
+
+def class_dup_method():
+    return [DupMethod().value(), DupMethod().other()]

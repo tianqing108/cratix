@@ -1366,15 +1366,34 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 _enum_like = True
                 break
         seen_method_names: set = set()
+        # **重名方法** ✅：CPython 里只有**最后一个**会留在类字典 ✅（前面的定义无副作用 ✅）。
+        # 以前直接整类回退 ✅ -> 现在跳过前面的 ✅，只编译最后一个 ✅。
+        _last_method_at: dict = {}
+        _skipped_dupes: set = set()
+        for _bi, _bitem in enumerate(stmt.body):
+            if isinstance(_bitem, ast.FunctionDef):
+                _last_method_at[_bitem.name] = _bi
         # **类作用域里已经绑定的名字** ✅：非 const 类属性求值前要确认没引用它们 ✅
         # （类体局部作用域语义：`a = 1; b = a + 1` 里的 `a` 只能从类命名空间拿到 ✅）。
         _class_assigned: set = set()
         # **方法名 -> 行号** ✅：非 const 类属性按源码求值时 ✅，只能看见**前面**定义的方法 ✅。
         _class_method_lines: dict = {}
-        for item in stmt.body:
+        for _body_index, item in enumerate(stmt.body):
             if isinstance(item, ast.FunctionDef):
                 if item.name in seen_method_names:
-                    class_broken = "类里有重名方法：" + item.name
+                    # **前面那个同名 def** ✅：无装饰器就直接跳过 ✅（定义本身无副作用 ✅）；
+                    # 有装饰器就得求值 ✅ -> 整类回退（语义安全 ✅）。
+                    if item.decorator_list:
+                        class_broken = "类里有重名方法（带装饰器）：" + item.name
+                        break
+                    continue
+                if _last_method_at.get(item.name, _body_index) != _body_index:
+                    _skipped_dupes.add(item.name)
+                    continue
+                if item.decorator_list and item.name in _skipped_dupes:
+                    # **装饰器链** ✅（`@property` + `@value.setter` ✅）：装饰器要引用前面的定义 ✅
+                    # -> 跳过会 NameError ✅，老实整类回退 ✅。
+                    class_broken = "重名方法（装饰器链）：" + item.name
                     break
                 seen_method_names.add(item.name)
                 if item.decorator_list:

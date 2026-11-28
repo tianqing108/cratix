@@ -26,7 +26,7 @@ def _have_msvc() -> bool:
 
 APP = textwrap.dedent(
     '''
-    """一个生成器 + 一个重名方法（两类回退）。"""
+    """一个生成器 + 一个 async 方法（两类回退）。"""
 
 
     def gen(n):
@@ -42,7 +42,7 @@ APP = textwrap.dedent(
         def value(self):
             return self.x
 
-        def value(self):
+        async def fetch(self):
             return self.x + 1
 
 
@@ -96,7 +96,7 @@ class StrictAllowTest(unittest.TestCase):
         self.assertIn("1 个函数回退", out)
 
     def test_03_full_allow_succeeds(self):
-        proc, out = self._build("--strict-aot-allow", "生成器", "--strict-aot-allow", "重名方法")
+        proc, out = self._build("--strict-aot-allow", "生成器", "--strict-aot-allow", "async")
         self.assertEqual(proc.returncode, 0, out[-1500:])
         self.assertIn("放行 2 处", out)
 
