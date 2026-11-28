@@ -873,22 +873,48 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("    return 0;")
             out.append("}")
             out.append("")
-        # **tp_new** ✅：分配实例 ✅（初始化交给 tp_init ✅；没有原生 __init__ 时才自己调 ✅）
+        if not has_native_init:
+            # **没有原生 `__init__`** ✅：tp_init 里按属性查 `self.__init__` 再调 ✅。
+            # **不能放在 tp_new 里** ✅ —— `cls.__new__(cls)` 也会跑 tp_new ✅，
+            # 那时不该调 `__init__` ✅（实测：`copy.copy` -> `copyreg.__newobj__` ->
+            # `P.__init__() missing 1 required positional argument` ✅）。
+            out.append("static int cratix_init_" + c_ident(cls["name"]) + "(PyObject *self, PyObject *args, PyObject *kwargs) {")
+            # **在 MRO 的 `tp_dict` 里找 `__init__`** ✅（**不能**用属性查找 ✅ ——
+            # 找不到时拿到的是 object 的 slot wrapper ✅，它的实现就是回调 `tp_init` ✅
+            # -> 无限递归 ✅，实测 RecursionError ✅）。
+            out.append("    PyObject *init = NULL;")
+            out.append("    PyObject *mro = ((PyTypeObject *)Py_TYPE(self))->tp_mro;")
+            out.append("    Py_ssize_t nmro = mro ? PyTuple_GET_SIZE(mro) : 0;")
+            out.append("    for (Py_ssize_t i = 0; i < nmro; i++) {")
+            out.append("        PyObject *base = PyTuple_GET_ITEM(mro, i);")
+            out.append("        if (base == (PyObject *)&PyBaseObject_Type) continue;")
+            out.append("        PyObject *bd = ((PyTypeObject *)base)->tp_dict;")
+            out.append("        if (bd == NULL) continue;")
+            out.append("        PyObject *cand = PyDict_GetItemString(bd, \"__init__\");")
+            # **跳过堆类型自动挂的 slot wrapper** ✅：它包的就是 `tp_init` 本身 ✅
+            # -> 再调一次就无限递归 ✅（实测 RecursionError ✅）；
+            # 静态 C 基类（list/dict）的 wrapper 包的是真正的 C 初始化 ✅ -> 可以用 ✅。
+            out.append("        if (cand != NULL && Py_TYPE(cand) == &PyWrapperDescr_Type")
+            out.append("            && (((PyTypeObject *)base)->tp_flags & Py_TPFLAGS_HEAPTYPE)) { continue; }")
+            out.append("        if (cand != NULL) { init = cand; break; }")
+            out.append("    }")
+            out.append("    if (init == NULL) return 0;")
+            out.append("    Py_ssize_t n = PyTuple_GET_SIZE(args);")
+            out.append("    PyObject *cargs = PyTuple_New(n + 1);")
+            out.append("    if (cargs == NULL) return -1;")
+            out.append("    PyTuple_SET_ITEM(cargs, 0, Py_NewRef(self));")
+            out.append("    for (Py_ssize_t i = 0; i < n; i++) PyTuple_SET_ITEM(cargs, i + 1, Py_NewRef(PyTuple_GET_ITEM(args, i)));")
+            out.append("    { PyObject *res = PyObject_Call(init, cargs, kwargs);")
+            out.append("      Py_DECREF(cargs);")
+            out.append("      if (res == NULL) return -1;")
+            out.append("      Py_DECREF(res);")
+            out.append("      return 0; }")
+            out.append("}")
+            out.append("")
+        # **tp_new** ✅：只分配实例 ✅（初始化交给 tp_init ✅ —— 与 CPython 一致 ✅）
         out.append("static PyObject *cratix_new_" + c_ident(cls["name"]) + "(PyTypeObject *type, PyObject *args, PyObject *kwargs) {")
-        out.append("    PyObject *self = type->tp_alloc(type, 0);")
-        out.append("    PyObject *init; PyObject *res;")
-        out.append("    if (self == NULL) return NULL;")
-        if has_native_init:
-            out.append("    (void)init; (void)res; (void)args; (void)kwargs;")
-            out.append("    return self;")
-        else:
-            out.append("    init = PyObject_GetAttrString(self, \"__init__\");")
-            out.append("    if (init == NULL) { Py_DECREF(self); return NULL; }")
-            out.append("    res = PyObject_Call(init, args, kwargs);")
-            out.append("    Py_DECREF(init);")
-            out.append("    if (res == NULL) { Py_DECREF(self); return NULL; }")
-            out.append("    Py_DECREF(res);")
-            out.append("    return self;")
+        out.append("    (void)args; (void)kwargs;")
+        out.append("    return type->tp_alloc(type, 0);")
         out.append("}")
         out.append("")
         # **实例结构体 = 属性槽位** ✅（M5 ✅）—— 属性存在 C 结构里 ✅，
@@ -896,6 +922,13 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         # 仍然保留 MANAGED_DICT ✅ -> 没声明过的属性照旧可以挂在实例字典上 ✅。
         slots = list(cls.get("slots") or ())
         struct_name = "cratix_inst_" + c_ident(cls["name"])
+        # **`__dict__` 访问器** ✅：`Py_TPFLAGS_MANAGED_DICT` 只给存储 ✅，不给 `__dict__` 属性 ✅
+        # -> `obj.__dict__.update(...)`（copy/pickle 默认路径 ✅）会 AttributeError ✅（实测 ✅）。
+        out.append("static PyGetSetDef cratix_cls_" + c_ident(cls["name"]) + "_getset[] = {")
+        out.append("    {\"__dict__\", PyObject_GenericGetDict, PyObject_GenericSetDict, NULL, NULL},")
+        out.append("    {NULL, NULL, NULL, NULL, NULL}")
+        out.append("};" )
+        out.append("" )
         out.append("static PyMemberDef cratix_cls_" + c_ident(cls["name"]) + "_members[] = {")
         for index, slot_name in enumerate(slots):
             # **Py_T_OBJECT_EX** ✅：3.12+ 的公开名字 ✅（`structmember.h` 里的 T_OBJECT_EX 已废弃 ✅）
@@ -962,8 +995,8 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         out.append("static PyType_Slot cratix_cls_" + c_ident(cls["name"]) + "_slots[] = {")
         out.append("    {Py_tp_new, (void *)cratix_new_" + c_ident(cls["name"]) + "},")
         out.append("    {Py_tp_members, (void *)cratix_cls_" + c_ident(cls["name"]) + "_members},")
-        if has_native_init:
-            out.append("    {Py_tp_init, (void *)cratix_init_" + c_ident(cls["name"]) + "},")
+        out.append("    {Py_tp_getset, (void *)cratix_cls_" + c_ident(cls["name"]) + "_getset},")
+        out.append("    {Py_tp_init, (void *)cratix_init_" + c_ident(cls["name"]) + "},")
         out.append("    {Py_tp_traverse, (void *)cratix_traverse_" + c_ident(cls["name"]) + "},")
         out.append("    {Py_tp_clear, (void *)cratix_clear_" + c_ident(cls["name"]) + "},")
         out.append("    {0, NULL}")
@@ -1294,6 +1327,19 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("        Py_DECREF(cratix_bases);")
         else:
             out.append("        PyObject *cls = (PyObject *)PyType_FromSpec(&cratix_cls_" + c_ident(cls["name"]) + "_spec);")
+            # **`PyType_FromSpec` 会自动往类字典里塞 `__init__`/`__new__` 的 slot wrapper** ✅
+            # -> `cls.__dict__` 里凭空多出这两个名字 ✅ —— `dataclasses` 一看 `__init__` 已存在 ✅
+            # 就不生成自己的 ✅（实测：`P(1, 2)` 之后没有 `x` ✅）。删掉 ✅（type_call 直接走槽位 ✅，
+            # 不依赖类字典 ✅），再 `PyType_Modified` 让缓存失效 ✅。
+            out.append("        if (cls != NULL) {")
+            out.append("            PyTypeObject *cratix_tt = (PyTypeObject *)cls;")
+            out.append("            if (cratix_tt->tp_dict != NULL) {")
+            out.append("                if (PyDict_DelItemString(cratix_tt->tp_dict, \"__init__\") < 0) PyErr_Clear();")
+            # **`__new__` 保留** ✅ —— `copyreg.__newobj__` 会走 `cls.__new__(cls)` ✅，
+            # 删掉就落到 `object.__new__` ✅ -> 「object.__new__(P) is not safe」✅。
+            out.append("                PyType_Modified(cratix_tt);")
+            out.append("            }")
+            out.append("        }")
         out.append("        if (cls == NULL) { Py_DECREF(m); return NULL; }")
         out.append("        cratix_type_" + c_ident(cls["name"]) + " = cls;")
         out.append("        Py_INCREF(cratix_type_" + c_ident(cls["name"]) + ");")
@@ -1489,7 +1535,11 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         if ann_sources:
             # **放进一个临时类体里 exec** ✅ —— 模块级的 `x: int` 会把注解写进
             # **模块的** `__annotations__` ✅（不是 locals ✅）-> 必须借一个类体 ✅
-            ann_src = "class _CratixAnnTmp:" + chr(10) + chr(10).join("    " + line for line in ann_sources) + chr(10)
+            _ann_head = ""
+            if cls.get("future_annotations"):
+                # **`from __future__ import annotations`** ✅：注解要存**字符串** ✅（与 CPython 一致 ✅）
+                _ann_head = "from __future__ import annotations" + chr(10)
+            ann_src = _ann_head + "class _CratixAnnTmp:" + chr(10) + chr(10).join("    " + line for line in ann_sources) + chr(10)
             out.append("        {")
             out.append("            PyObject *cratix_ann_ns = PyDict_New();")
             out.append("            if (cratix_ann_ns == NULL) { Py_DECREF(cls); return -1; }")

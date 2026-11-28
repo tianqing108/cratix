@@ -1297,6 +1297,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             "bases": [builder.build_expr(base) for base in stmt.bases],
             "doc": _doc_of(stmt),
             "descriptor_methods": [],
+            # **future 注解** ✅：类体注解要存字符串 ✅（与 CPython 一致 ✅）
+            "future_annotations": _future_annotations,
             # **只有注解的类体条目** ✅（`x: int` ✅ —— 只进 `__annotations__` ✅）
             "ann_only": [],
             # **回退方法** ✅（(名字, 源码, 行号) ✅ —— 建类时 exec 出来挂到类上 ✅）
@@ -1518,6 +1520,14 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     _attr_ir = builder.build_expr(item.value)
                     class_info["attrs"].append((item.target.id, _attr_ir, ast.unparse(item.value), item.value))
                     _class_assigned.add(item.target.id)
+                    # **带值的注解也要进 `__annotations__`** ✅（`y: int = 0` ✅）——
+                    # 以前只记无值注解 ✅ -> `dataclasses` 看不到字段 ✅（实测：生成 `__init__(self)` ✅
+                    # -> `P.__init__() takes 2 positional arguments but 3 were given` ✅）。
+                    # 只放**注解** ✅（值由 attrs 求值 ✅ —— 两处都放会重复求值 ✅，
+                    # 引用类作用域时还会 NameError ✅）。
+                    class_info.setdefault("ann_only", []).append(
+                        ast.unparse(item.target) + ": " + ast.unparse(item.annotation)
+                    )
                 else:
                     target = item.targets[0]
                     if isinstance(target, ast.Name):

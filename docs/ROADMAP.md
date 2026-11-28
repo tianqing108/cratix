@@ -2869,6 +2869,23 @@ subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调
 输出 `rt=(3, 4)` ✅、`ops=[1, {'a': 2}]` ✅（协议 4 ✅）。覆盖率重扫 **0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1527.6 s** ✅ / **294 项测试** ✅）。
+## 追加：#292 AOT 类协议三连修 ✅（dataclass / copy / __dict__）
+
+**背景** ✅：想验证 AOT 类能不能被 `dataclasses` / `copy` 用 ✅ —— 一口气踩到 **4 个真 bug** ✅：
+
+| 现象 | 根因 | 修法 |
+| --- | --- | --- |
+| `P(1, 2)` 后没有 `x` | `dataclasses` 看不到 `y: int = 0` 的注解 | 带值注解也进 `__annotations__`（只取注解、不重复求值）|
+| 同上（第二个原因） | `PyType_FromSpec` 往类字典塞了 `__init__` wrapper，dataclass 以为已定义 | 建类后删掉这个 wrapper + `PyType_Modified` |
+| `copy.copy` -> `P.__init__() missing 1 required positional` | 构造器调用放在 `tp_new` 里，`cls.__new__(cls)` 也会跑 | 移到 `tp_init`；MRO 的 `tp_dict` 里找 `__init__`（跳过堆类型 wrapper，避免递归）|
+| `copy` -> `obj.__dict__.update` AttributeError | `MANAGED_DICT` 只给存储，没有 `__dict__` 属性 | 给每个 AOT 类加 `Py_tp_getset` 的 `__dict__`（GenericGetDict/SetDict）|
+
+**实测** ✅：新增 `tests/e2e/test_stdlib_dataclass_aot.py` —— AOT 产物里
+`@dataclass` 的 `P(1, 2)` ✅、`copy.copy` ✅、`deepcopy` ✅、`==` ✅、`repr` ✅、`p.__dict__ == ['x','y']` ✅、
+`class L(list)` ✅；此前两个 stdlib e2e（fractions / pickle）继续通过 ✅。
+语料 36 项 + 覆盖率重扫 **0 崩溃** ✅（AOT 14347 / 0.965 不变 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1558.9 s** ✅ / **295 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
