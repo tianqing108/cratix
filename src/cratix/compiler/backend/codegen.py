@@ -1229,6 +1229,31 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             for tmp in base_tmps:
                 out.append("        Py_DECREF(" + tmp + ");")
             out.append("        if (cratix_bases == NULL) return -1;")
+            # **类定义关键字参数** ✅：值在这里求值 ✅；`metaclass=` 单独拿出来当元类 ✅，
+            # 其余原样传给元类 ✅（`class C(B, tag=1)` -> `__init_subclass__(tag=1)` ✅）。
+            out.append("        PyObject *cratix_kwds = PyDict_New();")
+            out.append("        if (cratix_kwds == NULL) { Py_DECREF(cratix_bases); return -1; }")
+            out.append("        PyObject *cratix_metacls = NULL;")
+            for _kw_idx, (_kw_name, _kw_ir) in enumerate(cls.get("keywords") or ()):
+                _kw_gen = FunctionGen("<class kw>", None, [], _ScopeStub(), None)
+                _kw_tmp = _kw_gen.emit_expr(_kw_ir)
+                _kw_prefix = "cratix_kw" + str(_kw_idx) + "_"
+
+                def _kw_rename(text: str, _prefix=_kw_prefix) -> str:
+                    return text.replace("cratix_t", _prefix + "t").replace("cratix_h", _prefix + "h")
+
+                for tmp in _kw_gen.tmp_names:
+                    out.append("        PyObject *" + _kw_rename(tmp) + " = NULL;")
+                out.extend("    " + _kw_rename(line) for line in _kw_gen.lines)
+                _kw_tmp = _kw_rename(_kw_tmp)
+                maker_error_label = True
+                out.append("        PyObject *cratix_kwv" + str(_kw_idx) + " = " + _kw_tmp + ";")
+                out.append("        " + _kw_tmp + " = NULL;")
+                if _kw_name == "metaclass":
+                    out.append("        cratix_metacls = cratix_kwv" + str(_kw_idx) + ";")
+                else:
+                    out.append("        if (PyDict_SetItemString(cratix_kwds, " + q + _kw_name + q + ", cratix_kwv" + str(_kw_idx) + ") < 0) { Py_DECREF(cratix_kwv" + str(_kw_idx) + "); Py_DECREF(cratix_kwds); Py_DECREF(cratix_bases); return -1; }")
+                    out.append("        Py_DECREF(cratix_kwv" + str(_kw_idx) + ");")
             # **用了 `__mro_entries__` 要留 `__orig_bases__`** ✅ ——
             # 否则 `Generic.__init_subclass__` 报 `Cannot inherit from plain Generic` ✅（实测 ✅）。
             out.append("        PyObject *cratix_orig_bases = NULL;")
@@ -1276,8 +1301,18 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             # ① 不调 `__prepare__`（`Enum` 需要它塞 `_member_names` ✅）；
             # ② 不处理 `__mro_entries__`（`Generic[T]` 这类带下标的基类 ✅）。
             # 现在：取第一个基类的**元类** ✅ -> 调它的 `__prepare__` ✅ -> 再调元类本身 ✅。
-            out.append("        PyObject *cratix_mt = cratix_bases != NULL && PyTuple_GET_SIZE(cratix_bases) > 0")
-            out.append("            ? (PyObject *)Py_TYPE(PyTuple_GET_ITEM(cratix_bases, 0)) : (PyObject *)&PyType_Type;")
+            out.append("        PyObject *cratix_mt = cratix_metacls != NULL")
+            out.append("            ? cratix_metacls")
+            out.append("            : (cratix_bases != NULL && PyTuple_GET_SIZE(cratix_bases) > 0")
+            out.append("                ? (PyObject *)Py_TYPE(PyTuple_GET_ITEM(cratix_bases, 0)) : (PyObject *)&PyType_Type);")
+            # **显式 metaclass 的合法性** ✅：必须是类型 ✅，且是所有基类元类的子类 ✅（CPython 的 winner 规则 ✅）。
+            out.append("        if (cratix_metacls != NULL) {")
+            out.append("            if (!PyType_Check(cratix_metacls)) { PyErr_SetString(PyExc_TypeError, \"metaclass must be a type\"); Py_DECREF(cratix_metacls); Py_DECREF(cratix_kwds); Py_DECREF(cratix_bases); return -1; }")
+            out.append("            for (Py_ssize_t cratix_mi = 0; cratix_mi < PyTuple_GET_SIZE(cratix_bases); cratix_mi++) {")
+            out.append("                PyObject *cratix_mb = PyTuple_GET_ITEM(cratix_bases, cratix_mi);")
+            out.append("                if (!PyObject_IsInstance(cratix_mt, (PyObject *)Py_TYPE(cratix_mb))) { PyErr_Format(PyExc_TypeError, \"metaclass conflict: %s\", ((PyTypeObject *)cratix_mt)->tp_name); Py_DECREF(cratix_metacls); Py_DECREF(cratix_kwds); Py_DECREF(cratix_bases); return -1; }")
+            out.append("            }")
+            out.append("        }")
             # **探 `__prepare__` 之前先把残留异常清掉** ✅ —— 取不到是**预期情况** ✅，
             # 但 CPython 会认为"内建方法在有异常的情况下返回了值" ✅ ->
             # `<built-in method __prepare__ ...> returned a result with an exception set` ✅（实测 ✅）。
@@ -1343,7 +1378,11 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
                 out.append("            if (PyDict_SetItemString(cratix_ns, \"__annotations__\", cratix_anns) < 0) { Py_DECREF(cratix_anns); Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
                 out.append("            Py_DECREF(cratix_anns);")
                 out.append("        }")
-            out.append("        PyObject *cls = PyObject_CallFunctionObjArgs(cratix_mt, cratix_cname, cratix_bases, cratix_ns, NULL);")
+            out.append("        PyObject *cratix_cargs = PyTuple_Pack(3, cratix_cname, cratix_bases, cratix_ns);")
+            out.append("        if (cratix_cargs == NULL) { Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); Py_DECREF(cratix_kwds); return -1; }")
+            out.append("        PyObject *cls = PyObject_Call(cratix_mt, cratix_cargs, cratix_kwds);")
+            out.append("        Py_DECREF(cratix_cargs);")
+            out.append("        Py_DECREF(cratix_kwds);")
             out.append("        Py_DECREF(cratix_ns);")
             out.append("        Py_DECREF(cratix_cname);")
             out.append("        Py_DECREF(cratix_bases);")

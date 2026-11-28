@@ -2933,6 +2933,28 @@ subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调
 **验证** ✅：hooks e2e ✅、protocols/dataclass/pickle e2e ✅、语料 38 项 ✅、覆盖率重扫 **0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1630.6 s** ✅ / **297 项测试** ✅）。
+## 追加：#295 类定义关键字参数 ✅（`metaclass=` / `class C(B, tag=1)`）
+
+**背景** ✅：`abc.ABC` 就是 `class ABC(metaclass=ABCMeta)` ✅，subset 以前一律拒绝 ✅ ->
+整个类回退 ✅；`typing` / `numbers` / `_collections_abc` 里一批类同样 ✅。
+
+**改动** ✅：
+
+| 关键字 | 处理 |
+| --- | --- |
+| `metaclass=M` | 求值后直接当元类 ✅；检查是类型 ✅、且是所有基类元类的子类（winner 规则 ✅）|
+| 其它别名（`tag=1` ✅） | 求值后作为 `**kwds` 传给元类 ✅（于是 `__init_subclass__(tag=1)` 能收到 ✅）|
+| `**kwargs` | subset 仍拒绝 ✅（回退 ✅，语义安全 ✅）|
+
+**实现** ✅：`class_info["keywords"]` 存（名字 + IR ✅）；maker 的元类分支先求值关键字 ✅
+-> 建 `cratix_kwds` ✅ -> `PyObject_Call(mt, (name, bases, ns), kwds)` ✅；
+关键字里的名字也进 intern 表 ✅。
+
+**实测** ✅：新增 `tests/e2e/test_class_keywords.py` —— 自定义元类收 `tag` ✅、`type(Child) is Meta` ✅、
+`class Tagged(Hook, tag="t9")` 经过 `__init_subclass__` ✅；
+覆盖率：**AOT 函数 14347 -> 14494** ✅、回退 516 -> **490** ✅、比例 **0.967** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1663.7 s** ✅ / **298 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

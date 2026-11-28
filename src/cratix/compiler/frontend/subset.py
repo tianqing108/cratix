@@ -42,8 +42,11 @@ def check_class(node: ast.ClassDef) -> None:
     创建走 `type(name, (Base,), ns)` ✅）。多基类 / metaclass 仍不支持 ⬜。
     """
     # **多基类** ✅ 已支持 ✅（`type(name, (A, B), ns)` ✅ —— MRO 交给 CPython ✅）
-    if node.keywords:
-        raise Unsupported("类定义带关键字参数（metaclass 等）")
+    # **类定义关键字参数** ✅：`class C(B, metaclass=M)` / `class C(B, tag=1)` ✅ 都支持 ✅
+    # （关键字值在建类时求值 ✅，`metaclass=` 直接当元类用 ✅，其余原样传给元类 ✅）。
+    for _kw in node.keywords:
+        if _kw.arg is None:
+            raise Unsupported("类定义带 **kwargs")
     # **类装饰器** ✅：建类之后在运行期按逆序应用 ✅（见 backend/codegen.py ✅）
     for stmt in node.body:
         if isinstance(stmt, ast.FunctionDef):

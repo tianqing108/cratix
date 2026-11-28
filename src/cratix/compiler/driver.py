@@ -1285,8 +1285,11 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         # **继承** ✅：非 object 基类 -> 类**不用槽位** ✅（实例布局由基类决定 ✅），
         # 创建走 `type(name, (Base,), ns)` ✅（这样 `slot_tp_init` 才会调我们的 `__init__` ✅）。
         inherited = bool(stmt.bases) or bool(getattr(stmt, "keywords", None))
-        # **基类表达式里的名字要 intern** ✅（`cratix_key_v_Exception` ✅ —— 生成基类表达式时要用 ✅）
-        for base in stmt.bases:
+        # **基类/关键字表达式里的名字要 intern** ✅（`cratix_key_v_Exception` ✅ —— 生成表达式时要用 ✅）
+        _expr_roots = list(stmt.bases) + [
+            _kw.value for _kw in (getattr(stmt, "keywords", None) or ()) if _kw.arg is not None
+        ]
+        for base in _expr_roots:
             for sub in ast.walk(base):
                 if isinstance(sub, ast.Name):
                     key_names.append(sub.id)
@@ -1295,6 +1298,12 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             "ns_attrs": [],
             "inherited": inherited,
             "bases": [builder.build_expr(base) for base in stmt.bases],
+            # **类定义关键字参数** ✅（`metaclass=...` / 其它别名的值 ✅）
+            "keywords": [
+                (_kw.arg, builder.build_expr(_kw.value))
+                for _kw in (getattr(stmt, "keywords", None) or ())
+                if _kw.arg is not None
+            ],
             "doc": _doc_of(stmt),
             "descriptor_methods": [],
             # **future 注解** ✅：类体注解要存字符串 ✅（与 CPython 一致 ✅）
