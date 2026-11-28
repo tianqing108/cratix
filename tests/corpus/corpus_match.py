@@ -233,3 +233,19 @@ class Mutates:
 
 def class_expr():
     return list(Mutates.items)
+
+
+class GenIt:
+    # **槽位类 dunder 单独回退** ✅：`__iter__` 是生成器 ✅ -> 只回退这个方法 ✅
+    def __init__(self, n):
+        self.n = n
+
+    def __iter__(self):
+        i = 0
+        while i < self.n:
+            yield i
+            i += 1
+
+
+def class_dunder_fallback():
+    return [list(GenIt(3))]

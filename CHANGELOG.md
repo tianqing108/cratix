@@ -44,6 +44,10 @@
   `pickle.dumps` 报 `cannot pickle 'app.main.Point' object`。现在给 AOT 类挂原生 `__getstate__`/`__setstate__`
   （返回 `(托管字典, 槽位字典)`，与 CPython 一致），**不伪造 `__slots__` 属性**（保持 `hasattr` 语义一致）。
 
+### 改进
+- **槽位类 dunder 单独回退**：`WeakSet.__iter__` 这类生成器 dunder 以前拖累**整个类**回退；
+  我们的 FromSpec 类型是 heap type，`SetAttr` 挂 Python 函数会触发 `update_slot`，槽位照样生效。
+  现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 ### 新增
 
 - **`match` 映射模式 `**rest`**：`case {"kind": k, **rest}:` —— `dict(subject)` 再删掉显式键（与 CPython 一致）。

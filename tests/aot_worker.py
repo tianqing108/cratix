@@ -400,6 +400,7 @@ def op_match(out_dir: Path) -> dict:
         "class_unpack": mod.class_unpack(),
         "class_stmt_assign": mod.class_stmt_assign(),
         "class_expr": mod.class_expr(),
+        "class_dunder_fallback": mod.class_dunder_fallback(),
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

@@ -363,7 +363,8 @@ class FunctionFallbackTest(unittest.TestCase):
         data = run_worker("match")
         # **非 const 类属性（如字典）现在按源码在建类时求值** ✅：
         # 以前会被静默写成 None ✅（那才是 bug ✅）。
-        self.assertEqual(data["fallback"], [])
+        # **方法级回退**（生成器 dunder，如 `__iter__`）允许 ✅；类/函数级回退必须为空 ✅。
+        self.assertEqual([n for n in data["fallback"] if not n.startswith("__")], [])
         self.assertIn("class_pattern", data["supported"])
         self.assertEqual(data["classify"], ["zero", "small", "small", "none", "other:7"])
         # **guard 失败必须落到下一个 case** ✅（以前直接结束 ✅ -> 返回 None ✅）
@@ -407,6 +408,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["class_stmt_assign"], [7])
         # **类体独立表达式** ✅（`items.append(2)`）
         self.assertEqual(data["class_expr"], [1, 2])
+        # **槽位类 dunder 单独回退** ✅（`__iter__` 生成器 ✅）
+        self.assertEqual(data["class_dunder_fallback"], [[0, 1, 2]])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],
