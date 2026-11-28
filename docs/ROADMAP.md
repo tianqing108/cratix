@@ -3169,6 +3169,18 @@ AOT 打包产物输出 `in_spec=True` / `highlighted=True` ✅、退出码 0 ✅
 **测试数** ✅：299 -> **300** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1833.8 s** ✅ / **300 项测试** ✅）。
+## 追加：#309 真实包 e2e 扩展 ✅（pypdf + python-docx）
+
+**动机** ✅：继续「真实使用形态找 bug」✅，这轮覆盖**文档类包** ✅：
+`python-docx`（依赖原生 `lxml` ✅ / zip ✅ / XML 命名空间 ✅）+ `pypdf`（纯 Python ✅ / 大包 ✅）。
+
+**实测** ✅：`tests/e2e/test_real_packages.py::test_pypdf_and_docx_run_aot` ✅
+生成 docx 再读回（`docx_text=hello cratix` ✅）、生成 PDF 再读回（`pdf_pages=1` ✅），退出码 0 ✅。
+整条链路 AOT 打包 + 原生 lxml DLL 随包 ✅，无崩溃 ✅。
+
+**测试数** ✅：300 -> **301** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1871.8 s** ✅ / **301 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
