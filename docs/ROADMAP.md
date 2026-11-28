@@ -3194,6 +3194,18 @@ AOT 打包产物输出 `in_spec=True` / `highlighted=True` ✅、退出码 0 ✅
 **测试数** ✅：301 -> **302** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1912.2 s** ✅ / **302 项测试** ✅）。
+## 追加：#311 覆盖率报告带**回退示例** ✅
+
+**问题** ✅：`docs/aot-coverage.md` 以前只有「原因 + 次数」✅ —— 看到「生成器 187」也不知道
+具体是哪些模块/函数 ✅，清理时要再跑一次脚本 ✅。
+
+**改法** ✅：`scripts/coverage_report.py` 收集每个原因的前 3 个 `模块.函数` 例子 ✅，
+新增「回退原因示例」表 ✅（top 6 原因 ✅）。
+
+**实测** ✅：报告已重新生成 ✅ —— 例：「生成器」-> `_ast_unparse.buffered` / `block` / `delimit` ✅；
+「async 方法」-> `asyncio.events.AbstractEventLoop...` 等 ✅（见 `docs/aot-coverage.md` ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1927.8 s** ✅ / **302 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

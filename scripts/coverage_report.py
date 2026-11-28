@@ -35,6 +35,7 @@ def collect():
     aot = fallback = 0
     module_reasons = collections.Counter()
     func_reasons = collections.Counter()
+    func_examples = collections.defaultdict(list)
     slowest = []
     for path in sorted(stdlib.rglob("*.py")):
         rel = str(path.relative_to(stdlib)).replace(chr(92), "/")
@@ -57,13 +58,19 @@ def collect():
         fallback += len(mc.fallback_names)
         bad = [plan for plan in mc.plans if not plan.supported]
         for plan in bad:
-            func_reasons[plan.reason.split(chr(65288))[0].strip()[:48]] += 1
+            reason = plan.reason.split(chr(65288))[0].strip()[:48]
+            func_reasons[reason] += 1
+            # **每个原因留几个例子** ✅ —— 报告要能直接指到"哪个模块的哪个函数" ✅
+            # （以前只有次数 ✅ -> 想清理还得另外跑脚本 ✅）。
+            if len(func_examples[reason]) < 3:
+                func_examples[reason].append(rel[:-3].replace("/", ".") + "." + plan.name)
         if bad:
             slowest.append((len(bad), rel))
     return {
         "total": total, "ok": ok, "module_fallback": module_fallback, "crashes": crashes,
         "aot": aot, "fallback": fallback,
         "module_reasons": module_reasons, "func_reasons": func_reasons,
+        "func_examples": func_examples,
         "with_fallback": sorted(slowest, reverse=True)[:15],
     }
 
@@ -129,6 +136,17 @@ def render(data) -> str:
     for reason, count in data["func_reasons"].most_common(12):
         lines.append("| " + str(count) + " | " + reason.replace("|", "/") + " |")
     lines.append("")
+    examples = data.get("func_examples") or {}
+    if examples:
+        lines.append("## 回退原因示例（top 6 ✅ 每个最多 3 个 ✅）")
+        lines.append("")
+        lines.append("| 次数 | 原因 | 例子（模块.函数 ✅） |")
+        lines.append("| --- | --- | --- |")
+        for reason, count in data["func_reasons"].most_common(6):
+            shown = examples.get(reason) or []
+            cell = "<br>".join(_ for _ in shown) if shown else "-"
+            lines.append("| " + str(count) + " | " + reason.replace("|", "/") + " | " + cell.replace("|", "/") + " |")
+        lines.append("")
     lines.append("## 模块级回退原因（top 12）")
     lines.append("")
     lines.append("| 次数 | 原因 |")

@@ -1,7 +1,7 @@
 # AOT 覆盖率报告 ✅（自动生成 ✅）
 
 > 由 `scripts/coverage_report.py` 生成 ✅ —— 扫的是**本机标准库** ✅，不是抽样 ✅。
-> 时间 ✅：2026-11-29 02:52
+> 时间 ✅：2026-11-29 05:17
 > Python ✅：3.14.7（cpython-314）
 
 ## 总览
@@ -32,6 +32,17 @@
 | 3 | 方法体过大 |
 | 1 | 类属性引用了类作用域里稍后定义的名字：__slots__ |
 | 1 | 类属性引用了类作用域里稍后定义的名字：last_refresh_cache |
+
+## 回退原因示例（top 6 ✅ 每个最多 3 个 ✅）
+
+| 次数 | 原因 | 例子（模块.函数 ✅） |
+| --- | --- | --- |
+| 187 | 生成器 | _ast_unparse.buffered<br>_ast_unparse.block<br>_ast_unparse.delimit |
+| 142 | async 方法 | asyncio.base_events.drain<br>asyncio.base_events.restore<br>asyncio.base_events.start_serving |
+| 33 | yield | _py_warnings._cratix_inner_4<br>concurrent.futures._base._cratix_inner_0<br>ctypes.macholib.dyld._cratix_inner_0 |
+| 26 | 重名方法 | asyncio.futures.Future<br>csv.DictReader<br>idlelib.config_key.GetKeysWindow |
+| 21 | async 函数 | asyncio.runners.run<br>asyncio.staggered.staggered_race<br>asyncio.streams.open_connection |
+| 11 | 模块级语句回退 | _pyrepl.types.<module stmt TypeAlias><br>_pyrepl.types.<module stmt TypeAlias><br>_pyrepl.types.<module stmt TypeAlias> |
 
 ## 模块级回退原因（top 12）
 
