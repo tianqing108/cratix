@@ -15,6 +15,15 @@
   另外把「调用 `__init__`」从 `tp_new` 移进 `tp_init`（`cls.__new__(cls)` 不再误调构造器），
   并在 MRO 的 `tp_dict` 里找 `__init__`（不碰 object 的 slot wrapper，避免无限递归）。
 
+### 修复
+
+- **AOT 类协议补齐**（protocols e2e 抓出来的）：
+  1. `typing.NamedTuple` 看不到注解 -> `_fields` 为空；现在建类前把注解放进**元类命名空间**；
+  2. 抽象基类能直接实例化（方法建类后才挂，`ABCMeta` 看不到 `@abstractmethod`）；
+     挂完方法后调 `_abc._abc_init` 重算 `__abstractmethods__`；
+  3. 我们自己的 `tp_new` 补上抽象类检查（`Py_TPFLAGS_IS_ABSTRACT` -> TypeError）；
+  4. AOT 实例不支持 `weakref`：类型加 `Py_TPFLAGS_MANAGED_WEAKREF`。
+
 ### 新增
 - **打包**：`onefile` 单文件 exe 与 `onedir` 目录发行版；**零落盘**运行；**字节级可复现**（同源两跑 sha256 一致）。
 - **AOT 编译器**：自研 IR + C 后端（产出真 `.pyd`，不经 Cython/mypyc），运行期从**内存**加载；
@@ -31,7 +40,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：295 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：296 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；

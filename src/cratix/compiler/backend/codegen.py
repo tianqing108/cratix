@@ -914,6 +914,12 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         # **tp_new** ✅：只分配实例 ✅（初始化交给 tp_init ✅ —— 与 CPython 一致 ✅）
         out.append("static PyObject *cratix_new_" + c_ident(cls["name"]) + "(PyTypeObject *type, PyObject *args, PyObject *kwargs) {")
         out.append("    (void)args; (void)kwargs;")
+        # **抽象类检查** ✅：`object.__new__` 会拦 ✅，我们自己的 tp_new 要补上 ✅
+        # （实测：`abc.ABC` 的抽象基类以前能直接实例化 ✅）。
+        out.append("    if (PyType_HasFeature(type, Py_TPFLAGS_IS_ABSTRACT)) {")
+        out.append("        PyErr_Format(PyExc_TypeError, \"Can't instantiate abstract class %s\", type->tp_name);")
+        out.append("        return NULL;")
+        out.append("    }")
         out.append("    return type->tp_alloc(type, 0);")
         out.append("}")
         out.append("")
@@ -1007,7 +1013,7 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         out.append("    sizeof(" + struct_name + "), 0,")
         # **MANAGED_DICT 必须配 HAVE_GC** ✅ —— 托管字典的指针存在对象**前置头**里 ✅，
         # 没有 GC 标志就不会预留那块空间 ✅ -> 成员偏移与托管字典**重叠** ✅ -> 堆损坏 ✅（实测 ✅）。
-        out.append("    Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_MANAGED_DICT,")
+        out.append("    Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_MANAGED_DICT | Py_TPFLAGS_MANAGED_WEAKREF,")
         out.append("    cratix_cls_" + c_ident(cls["name"]) + "_slots")
         out.append("};")
         out.append("")
@@ -1321,6 +1327,22 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            Py_DECREF(cratix_obk);")
             out.append("            Py_DECREF(cratix_orig_bases);")
             out.append("        }")
+            # **注解先放进命名空间** ✅：元类（`typing.NamedTuple`/Enum）建类时会读它 ✅。
+            if cls.get("ann_entries"):
+                out.append("        {")
+                out.append("            PyObject *cratix_anns = PyDict_New();")
+                out.append("            if (cratix_anns == NULL) { Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
+                for _an_name, _an_src in cls.get("ann_entries") or ():
+                    if cls.get("future_annotations"):
+                        out.append("            { PyObject *av = PyUnicode_FromString(" + c_string(_an_src) + ");")
+                    else:
+                        out.append("            { PyObject *av = PyRun_String(" + c_string(_an_src) + ", Py_eval_input, cratix_globals, cratix_ns);")
+                    out.append("              if (av == NULL) { Py_DECREF(cratix_anns); Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
+                    out.append("              if (PyDict_SetItemString(cratix_anns, " + q + _an_name + q + ", av) < 0) { Py_DECREF(av); Py_DECREF(cratix_anns); Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
+                    out.append("              Py_DECREF(av); }")
+                out.append("            if (PyDict_SetItemString(cratix_ns, \"__annotations__\", cratix_anns) < 0) { Py_DECREF(cratix_anns); Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
+                out.append("            Py_DECREF(cratix_anns);")
+                out.append("        }")
             out.append("        PyObject *cls = PyObject_CallFunctionObjArgs(cratix_mt, cratix_cname, cratix_bases, cratix_ns, NULL);")
             out.append("        Py_DECREF(cratix_ns);")
             out.append("        Py_DECREF(cratix_cname);")
@@ -1565,6 +1587,34 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            if (PyObject_SetAttrString(cls, " + q + inner_name + q + ", cratix_inner) < 0) { Py_DECREF(cratix_inner); Py_DECREF(cls); return -1; }")
             out.append("            Py_DECREF(cratix_inner);")
             out.append("            if (PyDict_DelItemString(cratix_globals, " + q + inner_name + q + ") < 0) { PyErr_Clear(); }")
+            out.append("        }")
+        if cls.get("inherited"):
+            # **抽象类重算** ✅：方法是我们**建类之后**才挂上去的 ✅，`ABCMeta.__new__` 在建类时
+            # 看不见它们 ✅ -> `__abstractmethods__` 为空 ✅ -> 抽象基类居然能实例化 ✅（实测 ✅）。
+            # 挂完方法后调用 CPython 自己的 `_abc._abc_init` 重算一次 ✅（与 abc.py 同一入口 ✅）。
+            out.append("        {")
+            out.append("            PyObject *cratix_abcmod = PyImport_ImportModule(\"abc\");")
+            out.append("            if (cratix_abcmod != NULL) {")
+            out.append("                PyObject *cratix_abcm = PyObject_GetAttrString(cratix_abcmod, \"ABCMeta\");")
+            out.append("                Py_DECREF(cratix_abcmod);")
+            out.append("                if (cratix_abcm != NULL) {")
+            out.append("                    int cratix_isabc = PyObject_IsSubclass((PyObject *)Py_TYPE(cls), cratix_abcm);")
+            out.append("                    Py_DECREF(cratix_abcm);")
+            out.append("                    if (cratix_isabc > 0) {")
+            out.append("                        PyObject *cratix_mod2 = PyImport_ImportModule(\"_abc\");")
+            out.append("                        if (cratix_mod2 != NULL) {")
+            out.append("                            PyObject *cratix_init = PyObject_GetAttrString(cratix_mod2, \"_abc_init\");")
+            out.append("                            Py_DECREF(cratix_mod2);")
+            out.append("                            if (cratix_init != NULL) {")
+            out.append("                                PyObject *cratix_ar = PyObject_CallOneArg(cratix_init, cls);")
+            out.append("                                Py_DECREF(cratix_init);")
+            out.append("                                if (cratix_ar == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("                                Py_DECREF(cratix_ar);")
+            out.append("                            } else { PyErr_Clear(); }")
+            out.append("                        } else { PyErr_Clear(); }")
+            out.append("                    } else if (cratix_isabc < 0) { PyErr_Clear(); }")
+            out.append("                }")
+            out.append("            } else { PyErr_Clear(); }")
             out.append("        }")
         # **类装饰器** ✅：建类之后按逆序应用 ✅（@a @b class C -> a(b(C)) ✅）
         for segment in reversed(cls.get("decorators") or []):

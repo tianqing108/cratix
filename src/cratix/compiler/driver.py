@@ -1516,6 +1516,11 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         segment = _source_segment(source, item, dedent=True)
                         if segment:
                             class_info["ann_only"].append(segment)
+                        # **元类建类分支要在建类前把注解放进命名空间** ✅
+                        # （`typing.NamedTuple` 的元类直接读 ns['__annotations__'] 生成字段 ✅）。
+                        class_info.setdefault("ann_entries", []).append(
+                            (item.target.id, ast.unparse(item.annotation))
+                        )
                         continue
                     _attr_ir = builder.build_expr(item.value)
                     class_info["attrs"].append((item.target.id, _attr_ir, ast.unparse(item.value), item.value))
@@ -1527,6 +1532,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     # 引用类作用域时还会 NameError ✅）。
                     class_info.setdefault("ann_only", []).append(
                         ast.unparse(item.target) + ": " + ast.unparse(item.annotation)
+                    )
+                    class_info.setdefault("ann_entries", []).append(
+                        (item.target.id, ast.unparse(item.annotation))
                     )
                 else:
                     target = item.targets[0]

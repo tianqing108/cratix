@@ -2886,6 +2886,30 @@ subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调
 语料 36 项 + 覆盖率重扫 **0 崩溃** ✅（AOT 14347 / 0.965 不变 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1558.9 s** ✅ / **295 项测试** ✅）。
+## 追加：#293 AOT 类协议补齐 ✅（NamedTuple / ABC / weakref）
+
+**实测矩阵** ✅（`tests/e2e/test_stdlib_protocols_aot.py` ✅）：
+
+| 协议 | 结果 | 修的 bug |
+| --- | --- | --- |
+| `@dataclass(frozen=True)` | eq/hash/FrozenInstanceError ✅ | — |
+| `@dataclass(slots=True)` | 实例无 `__dict__` ✅ | — |
+| `typing.NamedTuple` | `_fields=('a','b')` ✅、`NT(1)` ✅ | 注解没进元类命名空间 ✅ -> `_fields` 空 ✅ |
+| `enum.Enum` + 方法 | 成员/取值/方法 ✅ | — |
+| `abc.ABC` | 子类可实例化 ✅、抽象基类 TypeError ✅ | 方法建类后才挂 ✅、tp_new 没查抽象标志 ✅ |
+| `weakref.ref` | 存活引用 ✅ | 类型没有 weakref 槽位 ✅ |
+
+**改法** ✅：
+
+1. `ann_entries`（名字 + 注解源码 ✅）-> 元类分支**建类前**求值成 `__annotations__` 放进 ns ✅
+   （`typing.NamedTuple` 的元类直接读它 ✅）；
+2. 继承/元类分支在挂完方法后，若元类是 `abc.ABCMeta` 子类 ✅ -> 调 `_abc._abc_init(cls)` 重算 ✅；
+3. `cratix_new_*` 检查 `Py_TPFLAGS_IS_ABSTRACT` -> `TypeError: Can't instantiate abstract class ...` ✅；
+4. 类型 flags 加 `Py_TPFLAGS_MANAGED_WEAKREF` ✅（3.12+ 托管 weakref ✅）。
+
+**验证** ✅：语料 36 项 ✅、3 个 stdlib e2e（protocols/dataclass/pickle）✅、覆盖率重扫 **0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1593.5 s** ✅ / **296 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
