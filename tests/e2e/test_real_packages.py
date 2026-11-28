@@ -1,0 +1,85 @@
+"""真实第三方包：packaging + pygments（纯 Python ✅）走 AOT 打包 ✅。"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "src"
+
+
+def _have_msvc() -> bool:
+    return Path(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe").exists()
+
+
+def _have_packages() -> bool:
+    try:
+        import packaging.version  # noqa: F401
+        import pygments.lexers  # noqa: F401
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+MAIN = (
+    "from packaging.version import Version\n"
+    "from packaging.specifiers import SpecifierSet\n"
+    "from pygments import highlight\n"
+    "from pygments.formatters import TerminalFormatter\n"
+    "from pygments.lexers import PythonLexer\n"
+    "\n"
+    "\n"
+    "def main():\n"
+    "    version = Version('1.4.2')\n"
+    "    spec = SpecifierSet('>=1.0,<2.0')\n"
+    "    print('in_spec=' + str(version in spec))\n"
+    "    text = highlight('x = 1\\n', PythonLexer(), TerminalFormatter())\n"
+    "    print('highlighted=' + str(len(text) > 0))\n"
+    "    return 0\n"
+)
+
+
+@unittest.skipUnless(_have_msvc(), "需要 MSVC 工具链")
+@unittest.skipUnless(_have_packages(), "需要 packaging 与 pygments")
+class RealPackagesTest(unittest.TestCase):
+
+    def test_packaging_and_pygments_run_aot(self):
+        with tempfile.TemporaryDirectory(prefix="cratix_real_") as tmp:
+            proj = Path(tmp) / "proj"
+            (proj / "app").mkdir(parents=True)
+            (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
+            (proj / "app" / "main.py").write_text(MAIN, encoding="utf-8")
+            (proj / "cratix.toml").write_text(
+                '[project]\nname = "realpkg"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
+                '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
+                '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n',
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
+            env.pop("CRATIX_ENTRY", None)
+            proc = subprocess.run(
+                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                cwd=str(proj), env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=3600,
+            )
+            out = (proc.stdout or "") + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 0, out[-2000:])
+            exe = next((proj / "build").rglob("realpkg_0.1.0.exe"), None)
+            self.assertIsNotNone(exe, "没找到产物")
+            run_env = dict(env)
+            run_env.pop("PYTHONPATH", None)
+            run = subprocess.run([str(exe)], env=run_env, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=180)
+            blob = (run.stdout or "") + (run.stderr or "")
+            self.assertEqual(run.returncode, 0, blob[-2000:])
+            self.assertIn("in_spec=True", run.stdout or "", blob[-2000:])
+            self.assertIn("highlighted=True", run.stdout or "", blob[-2000:])
+
+
+if __name__ == "__main__":
+    unittest.main()

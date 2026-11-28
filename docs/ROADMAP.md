@@ -3157,6 +3157,18 @@ stdlib 里的重名大多是 `@property` + `@x.setter` 装饰器链 ✅（已加
 覆盖率：AOT 14731 -> **14747** ✅、回退 466 -> **459** ✅、比例 **0.970** ✅、**0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1806.5 s** ✅ / **299 项测试** ✅；pip 覆盖扫描 396/404 模块 ✅、3979 AOT 函数 ✅、**0 崩溃** ✅）。
+## 追加：#308 真实第三方包 e2e ✅（packaging + pygments）
+
+**动机** ✅：ROADMAP 的「按真实使用形态找 bug」✅ —— 之前 e2e 主要覆盖 openpyxl ✅，
+本轮加一条**纯 Python 真实包**链路 ✅：`packaging`（版本/约束解析 ✅）+ `pygments`（大包 ✅、正则多 ✅、导入图深 ✅）。
+
+**实测** ✅：`tests/e2e/test_real_packages.py` ✅ ——
+AOT 打包产物输出 `in_spec=True` / `highlighted=True` ✅、退出码 0 ✅（构建 42 s ✅）。
+顺带确认 AOT 编译对这两个包的处理路径稳定（0 崩溃 ✅）。
+
+**测试数** ✅：299 -> **300** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1833.8 s** ✅ / **300 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
