@@ -272,12 +272,10 @@ def _match_pattern(node):
         return ("class", {"cls": build_expr(node.cls), "pos": pos, "kw": kw})
 
     if isinstance(node, ast.MatchMapping):
-        # **映射模式** ✅（`case {"kind": k}:` ✅）—— `**rest` 暂不支持 ✅（回退 ✅）。
-        if node.rest:
-            raise Unsupported("match 映射模式带 **rest")
+        # **映射模式** ✅（`case {"kind": k}:` ✅ / `case {**rest}:` ✅）
         keys = [build_expr(item) for item in node.keys]
         pats = [_match_pattern(item) for item in node.patterns]
-        return ("mapping", (keys, pats))
+        return ("mapping", (keys, pats, node.rest))
 
     if isinstance(node, ast.MatchStar):
         # **序列里的 `*rest`** ✅（只在 sequence 里出现 ✅）；`*_` 不绑定 ✅。

@@ -77,8 +77,9 @@ def check_class(node: ast.ClassDef) -> None:
         if isinstance(stmt, (ast.AnnAssign,)):
             # 类属性 `x: int = 0` ✅（driver 会处理 ✅）
             continue
-        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
-            continue  # 文档字符串 ✅
+        if isinstance(stmt, ast.Expr):
+            # 文档字符串 ✅ / **独立表达式** ✅（`_months.insert(0, ...)` ✅ —— driver 建类后执行 ✅）
+            continue
         if isinstance(stmt, ast.ImportFrom):
             # **类体里的 `from x import y`** ✅ —— 名字变成类属性 ✅（driver 处理 ✅）
             continue

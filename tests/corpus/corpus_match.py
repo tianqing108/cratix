@@ -215,3 +215,21 @@ def deep_capture(value):
         return level2
 
     return level1(2)(3)
+
+
+def mapping_rest(value):
+    match value:
+        case {"kind": k, **rest}:
+            return [k, sorted(rest), sorted(rest.items())]
+        case {**all_items}:
+            return ["all", sorted(all_items)]
+
+
+class Mutates:
+    # **类体独立表达式** ✅：建类后按源码执行 ✅
+    items = [1]
+    items.append(2)
+
+
+def class_expr():
+    return list(Mutates.items)

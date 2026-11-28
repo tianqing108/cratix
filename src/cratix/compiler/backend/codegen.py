@@ -2508,7 +2508,7 @@ class FunctionGen:
         - 子模式全部成功后才绑定 ✅。
         `**rest` 在 builder 里就回退了 ✅（语义安全 ✅）。
         """
-        keys, pats = case["pattern"][1]
+        keys, pats, rest_name = case["pattern"][1]
         self.emit("{")
         self.emit("    int cratix_mok = 1;")
         self.emit("    int cratix_mis = 0;")
@@ -2524,6 +2524,7 @@ class FunctionGen:
         self.emit("    if (cratix_mis < 0) goto cratix_error;")
         self.emit("    if (cratix_mis) {")
         items = []
+        key_vars = []
         for key_ir, pat in zip(keys, pats):
             self.emit("        if (cratix_mok) {")
             key_var = self.emit_expr(key_ir)
@@ -2540,7 +2541,17 @@ class FunctionGen:
             self.emit("            }")
             self.emit("        }")
             items.append(item)
+            key_vars.append(key_var)
         self.emit("        if (cratix_mok) {")
+        if rest_name:
+            # **`**rest`** ✅：`dict(subject)` 再删掉显式键 ✅（与 CPython 一致 ✅）。
+            _rest = self.new_tmp()
+            self.emit("            " + _rest + " = PyObject_CallOneArg((PyObject *)&PyDict_Type, " + subject + ");")
+            self.emit("            if (" + _rest + " == NULL) goto cratix_error;")
+            for _kv in key_vars:
+                self.emit("            if (PyDict_DelItem(" + _rest + ", " + _kv + ") < 0) PyErr_Clear();")
+            # `bind_name` 是**所有权转移** ✅（内部会把变量置 NULL ✅）—— 不要再 DECREF ✅。
+            self.bind_name(rest_name, _rest)
         for pat, item in zip(pats, items):
             self._match_bind(pat, item)
         if case["guard"] is not None:

@@ -2973,6 +2973,25 @@ subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调
 语料 39 项 + 3 个 e2e 全绿 ✅；覆盖率：**AOT 函数 14494 -> 14505** ✅、回退 490 -> **482** ✅、`嵌套定义` 清零 ✅、**0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1671.8 s** ✅ / **298 项测试** ✅）。
+## 追加：#297 映射模式 `**rest` + 类体独立表达式 ✅
+
+**1. `match` 映射模式 `**rest`** ✅（以前 builder 直接回退 ✅）：
+
+```python
+case {"kind": k, **rest}:   # rest = dict(subject) 减掉 'kind'
+case {**all_items}:        # 全部键
+```
+
+实现 ✅：匹配成功后 `PyObject_CallOneArg(&PyDict_Type, subject)` ✅ 再逐个 `PyDict_DelItem` ✅，
+然后 `bind_name`（**所有权转移** ✅ —— 多 DECREF 一次会访问违例 ✅，实测踩过 ✅）。
+
+**2. 类体独立表达式** ✅（以前 subset 一律拒绝 ✅）：`_months.insert(0, lambda x: "")` ✅；
+建类后按源码 exec（类命名空间当 locals ✅），可见性校验与非 const 属性同一套 ✅。
+
+**实测** ✅：`corpus_match.mapping_rest`（`['k', ['a','b'], ...]` ✅）、`Mutates`（`items.append(2)` -> `[1, 2]` ✅）；
+语料 38 项 + 2 e2e 全绿 ✅；覆盖率：AOT 函数 **14508** ✅、回退 **481** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1684.8 s** ✅ / **298 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

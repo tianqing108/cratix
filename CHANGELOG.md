@@ -14,35 +14,40 @@
   3. 实例没有 `__dict__` 属性 -> `copy`/`pickle` 的 `obj.__dict__.update(state)` 直接 AttributeError。
   另外把「调用 `__init__`」从 `tp_new` 移进 `tp_init`（`cls.__new__(cls)` 不再误调构造器），
   并在 MRO 的 `tp_dict` 里找 `__init__`（不碰 object 的 slot wrapper，避免无限递归）。
-
-### 修复
-
 - **AOT 类协议补齐**（protocols e2e 抓出来的）：
   1. `typing.NamedTuple` 看不到注解 -> `_fields` 为空；现在建类前把注解放进**元类命名空间**；
   2. 抽象基类能直接实例化（方法建类后才挂，`ABCMeta` 看不到 `@abstractmethod`）；
      挂完方法后调 `_abc._abc_init` 重算 `__abstractmethods__`；
   3. 我们自己的 `tp_new` 补上抽象类检查（`Py_TPFLAGS_IS_ABSTRACT` -> TypeError）；
   4. AOT 实例不支持 `weakref`：类型加 `Py_TPFLAGS_MANAGED_WEAKREF`。
-
-### 修复
-
 - **AOT 类钩子补齐**（hooks e2e 抓出来的）：
   1. `__set_name__` 从不调用（属性/方法都是建类后才挂）-> 建完类按类字典补调 `__set_name__(owner, name)`；
   2. `__init_subclass__` / `__class_getitem__` 没按 CPython 隐式包 classmethod -> `class C(Base, tag=...)`
      报「unbound method ... needs an argument」；现在包成 classmethod（原生描述符要先取裸 `PyCFunction`）；
   3. 零参 `super()` 在 `cls` 首参的方法里没被改写成 `super(本类, cls)`（依赖参数顺序判断，不可靠）-> 改成看名字。
+- **类属性被静默写成 `None`**：`class C: X = (1, 2)` / `__match_args__ = ("x", "y")` / `codec = _codecs.lookup(...)`
+  以前一律 `const_expr(ir.get("value"))` -> 非 const 节点取不到 value -> 属性变 `None`（产物语义错）。
+  现在：常量容器（元组/列表/集合）生成常量表达式；其他表达式建类时按源码求值；
+  引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+
 - **类定义关键字参数**：`class C(B, metaclass=M)` / `class C(B, tag=1)` 以前整类回退（subset 直接拒绝）；
   现在关键字值在建类时求值：`metaclass=` 当元类用（带 winner 合法性检查），其余原样传给元类/`__init_subclass__`。
   AOT 函数 14347 -> **14494**，AOT 比例 0.965 -> **0.967**（`abc.ABC` / `numbers.Number` / `typing` 的一批类进入 AOT）。
-
-### 改进
 - **跨层闭包捕获**：`f` 里 `g` 里 `h` 读 `f` 的变量 —— cell 字典加**父链**（`\001parent` 键 + `cratix_cells_get` 沿链查），
   内层函数也拿到自己的 `cell_names`。以前这类更深的嵌套一律回退（`嵌套定义`），现在正常 AOT。
   AOT 函数 14494 -> **14505**，`嵌套定义` 回退清零，比例 **0.968**。
+- **类体下标/属性赋值**（`dispatch[int] = save_long`）：subset 放宽 + driver 记 `expr_stmts` + 建类时按源码执行
+  （`dispatch`/方法名都从类体命名空间解析）；实测 `pickle` 的两个类因此进入 AOT，AOT 函数 +226。
+- **AOT 类支持 pickle/copy**：我们的实例状态在 C 结构槽位里，`object.__getstate__` 认不出 ->
+  `pickle.dumps` 报 `cannot pickle 'app.main.Point' object`。现在给 AOT 类挂原生 `__getstate__`/`__setstate__`
+  （返回 `(托管字典, 槽位字典)`，与 CPython 一致），**不伪造 `__slots__` 属性**（保持 `hasattr` 语义一致）。
 
 ### 新增
+
+- **`match` 映射模式 `**rest`**：`case {"kind": k, **rest}:` —— `dict(subject)` 再删掉显式键（与 CPython 一致）。
+- **类体独立表达式**：`_months.insert(0, ...)` 这种 —— 建类后按源码执行（类命名空间当 locals），subset 不再拒绝。
 - **打包**：`onefile` 单文件 exe 与 `onedir` 目录发行版；**零落盘**运行；**字节级可复现**（同源两跑 sha256 一致）。
 - **AOT 编译器**：自研 IR + C 后端（产出真 `.pyd`，不经 Cython/mypyc），运行期从**内存**加载；
   指纹增量（命中即跳过 cl+link，热构建约 3 s）。
@@ -59,7 +64,6 @@
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
 - **测试**：298 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
-
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。
@@ -67,23 +71,6 @@
   `case (0 | 1) as small:` / `case other as last:` 先匹配子模式再绑名字；
   `case Point(0, 1):` / `case Point(x=0):` 类模式（`__match_args__` 位置属性 + 关键字属性，
   位置过多 -> TypeError、属性缺失 -> AttributeError）；映射模式仍按源码回退。
-
-### 修复
-
-- **类属性被静默写成 `None`**：`class C: X = (1, 2)` / `__match_args__ = ("x", "y")` / `codec = _codecs.lookup(...)`
-  以前一律 `const_expr(ir.get("value"))` -> 非 const 节点取不到 value -> 属性变 `None`（产物语义错）。
-  现在：常量容器（元组/列表/集合）生成常量表达式；其他表达式建类时按源码求值；
-  引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
-
-### 改进
-
-- **类体下标/属性赋值**（`dispatch[int] = save_long`）：subset 放宽 + driver 记 `expr_stmts` + 建类时按源码执行
-  （`dispatch`/方法名都从类体命名空间解析）；实测 `pickle` 的两个类因此进入 AOT，AOT 函数 +226。
-- **AOT 类支持 pickle/copy**：我们的实例状态在 C 结构槽位里，`object.__getstate__` 认不出 ->
-  `pickle.dumps` 报 `cannot pickle 'app.main.Point' object`。现在给 AOT 类挂原生 `__getstate__`/`__setstate__`
-  （返回 `(托管字典, 槽位字典)`，与 CPython 一致），**不伪造 `__slots__` 属性**（保持 `hasattr` 语义一致）。
-
-### 新增
 - **类体解包赋值**（`__add__, __radd__ = _operator_fallbacks(...)`）：以前 subset 直接拒绝 -> 整类回退；
   现在建类时求值一次、按 `PySequence_Fast` 解包再逐个挂属性（长度不符报 ValueError）。
   实测 `fractions.Fraction` 整类进入 AOT；AOT 函数 14070 -> **14121**，0 崩溃。

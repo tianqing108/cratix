@@ -392,8 +392,14 @@ def op_match(out_dir: Path) -> dict:
         "class_self_attr": mod.class_self_attr(),
         "deep_nested": [mod.deep_nested(1), mod.deep_nested(4)],
         "deep_capture": [mod.deep_capture(1), mod.deep_capture(4)],
+        "mapping_rest": [
+            mod.mapping_rest({"kind": "k", "a": 1, "b": 2}),
+            mod.mapping_rest({"z": 3}),
+            mod.mapping_rest([1]),
+        ],
         "class_unpack": mod.class_unpack(),
         "class_stmt_assign": mod.class_stmt_assign(),
+        "class_expr": mod.class_expr(),
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

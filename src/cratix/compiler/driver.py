@@ -1502,6 +1502,17 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     raise Unsupported("类体里的类（取不到源码）")
                 class_info["inner_classes"].append((item.name, item.lineno, inner_source))
                 _class_assigned.add(item.name)
+            elif isinstance(item, ast.Expr):
+                # **类体里的独立表达式** ✅（`_months.insert(0, ...)` 这种 ✅）——
+                # 建类后按源码执行 ✅（类命名空间当 locals ✅）。文档字符串跳过 ✅。
+                if isinstance(item.value, ast.Constant):
+                    continue
+                _segment = _source_segment(source, item, dedent=True)
+                if not _segment:
+                    class_broken = "类体语句取源码失败：Expr"
+                    break
+                class_info.setdefault("expr_stmts", []).append((_segment, item))
+                continue
             elif isinstance(item, (ast.Assign, ast.AnnAssign)):
                 # **类属性** ✅（含带注解的 `x: int = 0` ✅ —— 真实代码里到处是 ✅）
                 if isinstance(item, ast.AnnAssign):

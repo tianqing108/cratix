@@ -398,8 +398,15 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["deep_capture"], [9, 18])
         # **类体解包赋值** ✅（`a, b = f()`）
         self.assertEqual(data["class_unpack"], [10, 20, 30])
+        # **映射模式 `**rest`** ✅：剩余键进字典 ✅
+        self.assertEqual(
+            data["mapping_rest"],
+            [["k", ["a", "b"], [["a", 1], ["b", 2]]], ["all", ["z"]], None],
+        )
         # **类体下标赋值** ✅（`store["v"] = _value`）
         self.assertEqual(data["class_stmt_assign"], [7])
+        # **类体独立表达式** ✅（`items.append(2)`）
+        self.assertEqual(data["class_expr"], [1, 2])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],
