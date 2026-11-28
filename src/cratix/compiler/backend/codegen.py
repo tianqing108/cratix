@@ -705,6 +705,15 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
     # **模块字典要有 __builtins__** ✅ —— exec/eval 源码时（回退函数 ✅/跳板 ✅/lambda ✅）
     # CPython 会去 globals 找它 ✅；没有就往上找帧 ✅ -> 没有帧时 `KeyError: '__builtins__'` ✅（实测 ✅）
     out.append("    if (PyDict_SetItemString(cratix_globals, \"__builtins__\", cratix_builtins) < 0) return -1;")
+    # **`__package__`** ✅：相对导入（`from . import x`）要靠它 ✅。
+    # 以前模块字典里没有 ✅ -> 回退函数里的相对导入报「相对导入没有包上下文」✅（实测 ✅）。
+    _pkg = module_name.rpartition(".")[0]
+    out.append("    {")
+    out.append("        PyObject *cratix_pkg = PyUnicode_FromString(" + c_string(_pkg) + ");")
+    out.append("        if (cratix_pkg == NULL) return -1;")
+    out.append("        if (PyDict_SetItemString(cratix_globals, \"__package__\", cratix_pkg) < 0) { Py_DECREF(cratix_pkg); return -1; }")
+    out.append("        Py_DECREF(cratix_pkg);")
+    out.append("    }")
     if source_file:
         # **`__file__` 保真** ✅ —— 源码路径在编译期就知道 ✅（运行期不去猜 ✅）
         out.append("    {")

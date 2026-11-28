@@ -7,10 +7,11 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+
+- **`__package__` 缺失**：模块字典以前没有它，回退函数里的相对导入（`from . import helper`）报
+  「相对导入没有包上下文」；现在模块初始化时按模块名写入父包（顶层模块为空串）。
 - **辅助命名空间泄漏**：`cratix_helper_ns` 是我们自己 new 的字典，模块释放时以前只置 NULL（泄漏 + 收尾期循环）；
   现在 `Py_CLEAR` 正常释放。生成器/生成器表达式/类工厂的辅助函数都住在这里。
-### 修复
-
 - **AOT 类实例状态三连修**（`dataclasses` / `copy` / `__dict__` e2e 抓出来的）：
   1. 带值注解（`y: int = 0`）以前不进 `__annotations__` -> `dataclasses` 少了字段；
   2. `PyType_FromSpec` 自动塞进类字典的 `__init__` slot wrapper 让 `dataclasses` 以为已定义 -> 不生成 `__init__`；
@@ -72,7 +73,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：298 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：299 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。

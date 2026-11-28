@@ -3040,6 +3040,19 @@ subset 以前直接拒绝 ✅ -> 整个类回退 ✅（`pydoc.Helper` ✅ / `tex
 或让生成器辅助对象不进入 GC 循环 ✅；语义层（prep/cont 拆分 ✅、惰性 ✅、close/throw 边界 ✅）已验证可用 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1712.4 s** ✅ / **298 项测试** ✅）。
+## 追加：#301 模块 `__package__` ✅（回退函数里的相对导入）
+
+**背景** ✅：回退函数是 `exec` 出来的 ✅，跑的时候 `IMPORT_NAME` 需要 `globals['__package__']` ✅；
+我们以前只设 `__name__` / `__file__` / `__builtins__` ✅ -> `from . import helper` 直接报
+「相对导入没有包上下文」✅。
+
+**改法** ✅：模块初始化时按 `module_name.rpartition('.')[0]` 写入 `__package__` ✅（顶层模块空串 ✅，与 CPython 一致 ✅）。
+
+**实测** ✅：新增 `tests/e2e/test_relative_import_fallback.py` —— 包 `app` 里 `util.py` 的生成器函数
+（走回退 ✅）`from . import helper` + `yield helper.VALUE` ✅；AOT 产物输出 `value=42` ✅。
+语料/协议 e2e 回归全绿 ✅；覆盖率 14754 / 0.969 / **0 崩溃** 不变 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1753.2 s** ✅ / **299 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
