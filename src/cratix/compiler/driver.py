@@ -1336,6 +1336,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 _enum_like = True
                 break
         seen_method_names: set = set()
+        # **类作用域里已经绑定的名字** ✅：非 const 类属性求值前要确认没引用它们 ✅
+        # （类体局部作用域语义：`a = 1; b = a + 1` 里的 `a` 只能从类命名空间拿到 ✅）。
+        _class_assigned: set = set()
         for item in stmt.body:
             if isinstance(item, ast.FunctionDef):
                 if item.name in seen_method_names:
@@ -1409,6 +1412,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 # **方法不切 FASTCALL** ✅ —— 直调路径是按"旧签名 + 元组"生成的 ✅，
                 # 换签名会让那里 `C2198 参数太少` ✅（实测 ✅）。模块级函数没有这个问题 ✅。
                 class_info["methods"].append((item.name, gen))
+                _class_assigned.add(item.name)
                 # **生成成功后**才登记 ✅（后面生成的兄弟方法可以直调它 ✅）
                 # **只登记描述符方法** ✅ —— 跳板方法（带装饰器）的参数里含 self ✅，
                 # 直调会少传一个参数 ✅（所以它们一律不直调 ✅）。
@@ -1461,6 +1465,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 if not inner_source:
                     raise Unsupported("类体里的类（取不到源码）")
                 class_info["inner_classes"].append((item.name, item.lineno, inner_source))
+                _class_assigned.add(item.name)
             elif isinstance(item, (ast.Assign, ast.AnnAssign)):
                 # **类属性** ✅（含带注解的 `x: int = 0` ✅ —— 真实代码里到处是 ✅）
                 if isinstance(item, ast.AnnAssign):
@@ -1479,11 +1484,15 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         if segment:
                             class_info["ann_only"].append(segment)
                         continue
-                    class_info["attrs"].append((item.target.id, builder.build_expr(item.value)))
+                    _attr_ir = builder.build_expr(item.value)
+                    class_info["attrs"].append((item.target.id, _attr_ir, ast.unparse(item.value), item.value))
+                    _class_assigned.add(item.target.id)
                 else:
                     target = item.targets[0]
                     if isinstance(target, ast.Name):
-                        class_info["attrs"].append((target.id, builder.build_expr(item.value)))
+                        _attr_ir = builder.build_expr(item.value)
+                        class_info["attrs"].append((target.id, _attr_ir, ast.unparse(item.value), item.value))
+                        _class_assigned.add(target.id)
                     elif isinstance(target, (ast.Tuple, ast.List)) and isinstance(
                         item.value, (ast.Tuple, ast.List)
                     ) and len(target.elts) == len(item.value.elts) and all(
@@ -1491,10 +1500,39 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     ):
                         # **类体里的元组解包赋值** ✅（`a, b = 1, 2` ✅）—— 逐个变成类属性 ✅
                         for name_node, value_node in zip(target.elts, item.value.elts):
-                            class_info["attrs"].append((name_node.id, builder.build_expr(value_node)))
+                            class_info["attrs"].append(
+                                (name_node.id, builder.build_expr(value_node), ast.unparse(value_node), value_node)
+                            )
+                            _class_assigned.add(name_node.id)
                     else:
                         class_broken = "类属性赋值目标不是简单名字"
                         break
+        if not class_broken:
+            # **类属性值** ✅：以前一律 `const_expr(ir.get("value"))` ✅ -> 非 const 节点被**静默写成 None** ✅
+            # （实测：`__match_args__ = ("x", "y")` -> None ✅）。现在：
+            # - 常量容器（元组/列表/集合 ✅）直接生成常量表达式 ✅；
+            # - 其他表达式 -> 建类时 `PyRun_String(..., Py_eval_input)` 求值 ✅（类体里常见 ✅）；
+            # - 引用了**类作用域里已绑定的名字**（`a = 1; b = a + 1`）/ 枚举类 / 类体有 import ✅
+            #   -> 整类源码回退 ✅（语义优先 ✅）。
+            for _entry in class_info.get("attrs") or ():
+                _attr_name, _attr_ir = _entry[0], _entry[1]
+                if codegen.const_value_expr(_attr_ir) is not None:
+                    continue
+                if _enum_like or class_info.get("imports"):
+                    class_broken = "类属性值不是常量：" + _attr_name
+                    break
+                _value_node = _entry[3]
+                _loads = {
+                    _n.id for _n in ast.walk(_value_node)
+                    if isinstance(_n, ast.Name) and isinstance(_n.ctx, ast.Load)
+                }
+                if _loads & _class_assigned:
+                    class_broken = "类属性引用了类作用域里的名字：" + _attr_name
+                    break
+                if any(isinstance(_n, (ast.Await, ast.Yield, ast.YieldFrom)) for _n in ast.walk(_value_node)):
+                    class_broken = "类属性值不是常量：" + _attr_name
+                    break
+
         if class_broken:
             segment = _source_segment(source, stmt)
             if segment:

@@ -216,6 +216,45 @@ def const_expr(value) -> str:
     raise Unsupported("常量类型：" + type(value).__name__)
 
 
+def const_value_expr(node) -> str | None:
+    """**常量类属性** -> C 表达式 ✅（返回新引用 ✅；不支持返回 None ✅）。
+
+    以前类属性一律走 `const_expr(ir.get("value"))` ✅ -> 非 const 节点取不到 value ✅
+    -> **静默写成 None** ✅（实测：`__match_args__ = ("x", "y")` 变成 None ✅）。
+    现在支持：常量 ✅ / 负号常量 ✅ / 元组 ✅ / 列表 ✅ / 集合 ✅（全常量元素 ✅）。
+    """
+    kind = getattr(node, "kind", None)
+    if kind == "const":
+        try:
+            return const_expr(node.get("value"))
+        except Unsupported:
+            return None
+    if kind == "unaryop" and node.get("op") in ("-", "+") and node.kids:
+        inner = node.kids[0]
+        if getattr(inner, "kind", None) != "const":
+            return None
+        value = inner.get("value")
+        if isinstance(value, bool) or not isinstance(value, (int, float, complex)):
+            return None
+        try:
+            return const_expr(-value if node.get("op") == "-" else +value)
+        except Unsupported:
+            return None
+    if kind in ("tuple", "list", "set"):
+        parts = [const_value_expr(kid) for kid in node.kids]
+        if any(part is None for part in parts):
+            return None
+        packed = "PyTuple_Pack(" + str(len(parts))
+        if parts:
+            packed += ", " + ", ".join(parts)
+        packed += ")"
+        if kind == "tuple":
+            return packed
+        if kind == "list":
+            return "PySequence_List(" + packed + ")"
+        return "PySet_New(" + packed + ")"
+    return None
+
 def _name_node(name: str):
     """临时造一个 name IR 节点 ✅（海象运算符赋值用 ✅）。"""
     from .. import ir as _ir
@@ -1151,7 +1190,8 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("        }")
             # **枚举成员必须建类前就在命名空间里** ✅（#195 ✅）——
             # Enum 靠命名空间里的赋值**认成员** ✅；建类后再 SetAttr 它就不认了 ✅（实测 ✅）。
-            for _na_name, _na_ir in cls.get("ns_attrs") or ():
+            for _na_entry in cls.get("ns_attrs") or ():
+                _na_name, _na_ir = _na_entry[0], _na_entry[1]
                 out.append("        {")
                 out.append("            PyObject *nav = " + const_expr(_na_ir.get("value")) + ";")
                 out.append("            if (nav == NULL) { Py_DECREF(cratix_ns); Py_DECREF(cratix_cname); Py_DECREF(cratix_bases); return -1; }")
@@ -1254,9 +1294,20 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            Py_DECREF(tbv);")
             out.append("        }")
         # **类属性** ✅
-        for attr_name, attr_ir in cls.get("attrs", []):
+        for _attr_entry in cls.get("attrs", []):
+            attr_name, attr_ir = _attr_entry[0], _attr_entry[1]
+            _attr_expr = const_value_expr(attr_ir)
             out.append("        {")
-            out.append("            PyObject *av = " + const_expr(attr_ir.get("value")) + ";")
+            if _attr_expr is None:
+                # **非 const 类属性** ✅：建类时按源码求值 ✅（globals 里找名字 ✅；
+                # driver 已确认没引用类作用域里的名字 ✅）。
+                _attr_src = _attr_entry[2] if len(_attr_entry) > 2 else ""
+                if not _attr_src:
+                    raise Unsupported("类属性值不是常量：" + str(attr_name))
+                out.append("            PyObject *av = PyRun_String(" + c_string(_attr_src)
+                           + ", Py_eval_input, cratix_globals, cratix_globals);")
+            else:
+                out.append("            PyObject *av = " + _attr_expr + ";")
             out.append("            if (av == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            if (PyObject_SetAttrString(cls, " + q + attr_name + q + ", av) < 0) { Py_DECREF(av); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            Py_DECREF(av);")
@@ -1940,6 +1991,9 @@ class FunctionGen:
             if case["pattern"][0] == "sequence":
                 self._emit_sequence_case(case, subject, done, end)
                 continue
+            if case["pattern"][0] == "class":
+                self._emit_class_case(case, subject, done, end)
+                continue
             cond = self._match_condition(case["pattern"], subject)
             if cond is None:
                 # **通配 / 纯捕获** ✅ -> 命中 ✅（guard 不成立就整体结束 ✅ —— 与 Python 一致 ✅）
@@ -2047,6 +2101,81 @@ class FunctionGen:
         self.emit("    }")
         self.emit("}")
 
+    def _emit_class_case(self, case, subject, done, end) -> None:
+        """**类模式** ✅ —— `isinstance` + `__match_args__` 取位置属性 + 关键字属性 ✅。
+
+        语义要点 ✅（与 CPython 一致 ✅）：
+        - `isinstance` 不成立 -> 本 case 失败 ✅（继续下一个 ✅）；
+        - 位置子模式多于 `__match_args__` -> **TypeError** ✅（不是静默失败 ✅）；
+        - 属性不存在 -> AttributeError 向外抛 ✅；
+        - 子模式（值/单例/捕获/as/或/序列 ✅）全部匹配后才绑定 ✅。
+        嵌套的类/映射子模式仍由 `_match_condition` 抛 Unsupported ✅（整个函数回退 ✅，语义安全 ✅）。
+        """
+        info = case["pattern"][1]
+        cls_expr = info["cls"]
+        pos = info["pos"]
+        kw = info["kw"]
+        # **直接用表达式结果** ✅：另建临时变量再赋值 = 两个所有者 ✅
+        # -> 出口 DECREF 两次 ✅ -> 类对象被提前释放 ✅（实测：段错误 ✅）。
+        cls_tmp = self.emit_expr(cls_expr)
+        ok_flags = self.new_int_helper()
+        self.emit("{")
+        self.emit("    if (" + cls_tmp + " == NULL) goto cratix_error;")
+        self.emit("    " + ok_flags + " = PyObject_IsInstance(" + subject + ", " + cls_tmp + ");")
+        self.emit("    if (" + ok_flags + " < 0) goto cratix_error;")
+        self.emit("    if (" + ok_flags + ") {")
+        items = []
+        if pos:
+            ma = self.new_tmp()
+            self.emit("        " + ma + " = PyObject_GetAttrString(" + cls_tmp + ", \"__match_args__\");")
+            self.emit("        if (" + ma + " == NULL) {")
+            self.emit("            PyErr_Clear();")
+            self.emit("            PyErr_SetString(PyExc_TypeError, \"cratix: class pattern without __match_args__\");")
+            self.emit("            goto cratix_error;")
+            self.emit("        }")
+            self.emit("        if (!PyTuple_Check(" + ma + ") || PyTuple_GET_SIZE(" + ma + ") < " + str(len(pos)) + ") {")
+            self.emit("            PyErr_SetString(PyExc_TypeError, \"cratix: too many positional sub-patterns\");")
+            self.emit("            goto cratix_error;")
+            self.emit("        }")
+            for index in range(len(pos)):
+                name = self.new_tmp()
+                self.emit("        " + name + " = PyTuple_GET_ITEM(" + ma + ", " + str(index) + ");")
+                self.emit("        if (" + name + " == NULL) goto cratix_error;")
+                # **`PyTuple_GET_ITEM` 是借用引用** ✅ —— 临时变量出口会 DECREF ✅
+                # （不 INCREF 就把元组里的字符串引用计数减成 0 ✅ -> 元组变悬垂指针 ✅ -> 崩溃 ✅）。
+                self.emit("        Py_INCREF(" + name + ");")
+                item = self.new_tmp()
+                self.emit("        " + item + " = PyObject_GetAttr(" + subject + ", " + name + ");")
+                self.emit("        if (" + item + " == NULL) goto cratix_error;")
+                items.append(item)
+        for attr, _pat in kw:
+            item = self.new_tmp()
+            self.emit("        " + item + " = PyObject_GetAttrString(" + subject + ", " + c_string(attr) + ");")
+            self.emit("        if (" + item + " == NULL) goto cratix_error;")
+            items.append(item)
+        conds = []
+        pats = list(pos) + [pat for _attr, pat in kw]
+        for pat, item in zip(pats, items):
+            cond = self._match_condition(pat, item)
+            if cond is not None:
+                conds.append("(" + cond + ")")
+        self.emit("        if (" + (" && ".join(conds) if conds else "1") + ") {")
+        for pat, item in zip(pats, items):
+            self._match_bind(pat, item)
+        if case["guard"] is not None:
+            guard = self.emit_expr(case["guard"])
+            self.emit("            if (cratix_truth(" + guard + ")) {")
+            for stmt in case["body"]:
+                self.emit_stmt(stmt)
+            self.emit("                goto " + done + ";")
+            self.emit("            }")
+        else:
+            for stmt in case["body"]:
+                self.emit_stmt(stmt)
+            self.emit("            goto " + done + ";")
+        self.emit("        }")
+        self.emit("    }")
+        self.emit("}")
     def _match_condition(self, pattern, subject):
         """返回一个 C 布尔表达式 ✅；通配/捕获返回 None ✅（无条件命中 ✅）。"""
         kind, payload = pattern

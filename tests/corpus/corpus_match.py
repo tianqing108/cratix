@@ -72,3 +72,55 @@ def as_binding(value):
             return "small:" + str(small)
         case other as last:
             return "other:" + str(last)
+
+
+class Point:
+    __match_args__ = ("x", "y")
+
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
+def class_pattern(value):
+    match value:
+        case Point(0, 1):
+            return "pos01"
+        case Point(x=0, y=0):
+            return "origin"
+        case Point(x=x, y=y) if x == y:
+            return "diag:" + str(x)
+        case Point(x=0):
+            return "x-zero:" + str(value.y)
+        case _:
+            return "other"
+
+
+def class_extra(value):
+    match value:
+        case Point(1, 2, 3):
+            return "three"
+        case _:
+            return "other"
+
+
+def class_attr_error(value):
+    match value:
+        case Point(z=1):
+            return "z"
+        case _:
+            return "other"
+
+
+class ConstAttrs:
+    T = (1, 2)
+    L = [3, 4]
+    S = {5, 6}
+
+
+class DictAttrs:
+    D = {"a": 1}
+
+
+def const_attrs():
+    return [str(ConstAttrs.T), str(ConstAttrs.L), str(sorted(ConstAttrs.S)), str(DictAttrs.D)]

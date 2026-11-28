@@ -264,6 +264,13 @@ def _match_pattern(node):
             return ("as", (_match_pattern(node.pattern), node.name))
         return ("capture", node.name)
 
+    if isinstance(node, ast.MatchClass):
+        # **类模式** ✅（`case Point(x=0, y=0):` / `case Point(0, 0):` ✅）——
+        # 语义：isinstance + 按 `__match_args__` 取位置属性 ✅ + 关键字属性 ✅。
+        pos = [_match_pattern(item) for item in node.patterns]
+        kw = [(attr, _match_pattern(pat)) for attr, pat in zip(node.kwd_attrs, node.kwd_patterns)]
+        return ("class", {"cls": build_expr(node.cls), "pos": pos, "kw": kw})
+
     if isinstance(node, ast.MatchStar):
         # **序列里的 `*rest`** ✅（只在 sequence 里出现 ✅）；`*_` 不绑定 ✅。
         return ("star", node.name)

@@ -358,6 +358,14 @@ def op_local_class(out_dir: Path) -> dict:
     }
 
 
+def _exc_name(fn):
+    try:
+        fn()
+    except Exception as exc:  # noqa: BLE001 - 只看类型名
+        return type(exc).__name__
+    return "no-error"
+
+
 def op_match(out_dir: Path) -> dict:
     mc, mod = _compile("corpus_match.py", "cratix_corpus_match", out_dir)
     return {
@@ -371,6 +379,19 @@ def op_match(out_dir: Path) -> dict:
         "star_split": [mod.star_split([]), mod.star_split([9]), mod.star_split([1, 2, 3]),
                        mod.star_split((5, 6))],
         "as_binding": [mod.as_binding(1), mod.as_binding("x")],
+        "class_pattern": [
+            mod.class_pattern(mod.Point(0, 1)),
+            mod.class_pattern(mod.Point(0, 0)),
+            mod.class_pattern(mod.Point(2, 2)),
+            mod.class_pattern(mod.Point(0, 5)),
+            mod.class_pattern(mod.Point(3, 4)),
+            mod.class_pattern(5),
+        ],
+        "const_attrs": mod.const_attrs(),
+        "class_errors": [
+            _exc_name(lambda: mod.class_extra(mod.Point(1, 2, 3))),
+            _exc_name(lambda: mod.class_attr_error(mod.Point(1, 2))),
+        ],
     }
 
 

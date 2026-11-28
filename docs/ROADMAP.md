@@ -2743,6 +2743,33 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 `test_25_match_statement` 断言：`[[1,2,3], [4], None, None]` ✅、`["empty", "one:9",
 "first:1 rest:[2, 3]", "first:5 rest:[6]"]` ✅、`["small:1", "other:x"]` ✅；语料 `fallback == []` ✅。
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1696.3 s** ✅ / **292 项测试** ✅）。
+## 追加：#286 修「类属性被静默写成 None」+ `match` 类模式 ✅
+
+**背景** ✅：做 `match` 类模式时发现 ✅：`Point.__match_args__` 编译出来是 `None` ✅。
+根因不在 match ✅，在**类属性发射** ✅：一律 `const_expr(attr_ir.get("value"))` ✅ ——
+非 `const` 节点取不到 `value` ✅ -> `const_expr(None)` 返回 `Py_NewRef(Py_None)` ✅ -> **属性静默变 None** ✅。
+受害的不止 `__match_args__` ✅：`firstweekday = property(...)`、`codec = _codecs.lookup(...)` 等全部中招 ✅。
+
+**修法** ✅：
+
+| 类属性值 | 处理 |
+| --- | --- |
+| `const` / 负号常量 | 直接生成常量表达式 ✅ |
+| 元组 / 列表 / 集合（全常量） | `PyTuple_Pack` / `PySequence_List` / `PySet_New` ✅ |
+| 其他表达式（不引用类作用域） | 建类时 `PyRun_String(..., Py_eval_input, globals, globals)` ✅ |
+| 引用类作用域名字 / 枚举类 / 类体有 import | **整类源码回退** ✅（语义优先 ✅） |
+
+**`match` 类模式** ✅（顺带完成 ✅）：`case Point(0, 1):` ✅ / `case Point(x=0):` ✅ ——
+`isinstance` + `__match_args__` 位置属性 + 关键字属性 ✅；位置子模式过多 -> TypeError ✅、
+属性不存在 -> AttributeError ✅（与 CPython 一致 ✅）；嵌套类/映射子模式仍回退 ✅。
+**踩到两个引用计数坑** ✅（都实测段错误 ✅）：借用引用 `PyTuple_GET_ITEM` 要 INCREF ✅；
+类对象临时变量不能双持有 ✅。
+
+**实测** ✅：`tests/test_fallback.py::test_25` 扩展 —— 类模式输出 ✅、TypeError/AttributeError ✅、
+`const_attrs`（元组/列表/集合/字典类属性）全部原样 ✅；覆盖率重扫 **0 崩溃** ✅：
+函数 AOT 14044 ✅、比例 0.952 ✅（比 0.965 低是**修 bug 的代价** ✅ —— 那些类以前是错的 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1481.0 s** ✅ / **292 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -361,7 +361,10 @@ class FunctionFallbackTest(unittest.TestCase):
     def test_25_match_statement(self):
         """**match** ✅（字面量/单例/捕获/通配/或 + guard ✅，guard 不成立要继续试 ✅）。"""
         data = run_worker("match")
+        # **非 const 类属性（如字典）现在按源码在建类时求值** ✅：
+        # 以前会被静默写成 None ✅（那才是 bug ✅）。
         self.assertEqual(data["fallback"], [])
+        self.assertIn("class_pattern", data["supported"])
         self.assertEqual(data["classify"], ["zero", "small", "small", "none", "other:7"])
         # **guard 失败必须落到下一个 case** ✅（以前直接结束 ✅ -> 返回 None ✅）
         self.assertEqual(data["guards"], ["zero", "small", "big"])
@@ -372,6 +375,19 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["star_split"], ["empty", "one:9", "first:1 rest:[2, 3]", "first:5 rest:[6]"])
         # **`pattern as name`** ✅
         self.assertEqual(data["as_binding"], ["small:1", "other:x"])
+        # **类模式** ✅：`__match_args__` 位置属性 + 关键字属性 + guard
+        self.assertEqual(
+            data["class_pattern"],
+            ["pos01", "origin", "diag:2", "x-zero:5", "other", "other"],
+        )
+        # **位置子模式过多 -> TypeError** ✅；**属性不存在 -> AttributeError** ✅（与 CPython 一致）
+        self.assertEqual(data["class_errors"], ["TypeError", "AttributeError"])
+        # **类属性常量** ✅：元组/列表/集合要原样进去 ✅（以前会被静默写成 None ✅）；
+        # 字典类属性不支持 -> 整类源码回退 ✅（值仍然正确 ✅）
+        self.assertEqual(
+            data["const_attrs"],
+            ["(1, 2)", "[3, 4]", "[5, 6]", "{'a': 1}"],
+        )
 
     def test_26_local_classes(self):
         """**函数体里的类** ✅：不捕获外层局部的能 AOT ✅，捕获的整函数回退 ✅（语义正确 ✅）。"""

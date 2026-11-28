@@ -25,11 +25,18 @@
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
 - **测试**：292 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
-### 新增
+- **`match` 结构模式**：`case [first, *rest]:` 的 `rest` 绑定**列表**（元组主语也给列表）；`*_` 不绑定；
+  `case (0 | 1) as small:` / `case other as last:` 先匹配子模式再绑名字；
+  `case Point(0, 1):` / `case Point(x=0):` 类模式（`__match_args__` 位置属性 + 关键字属性，
+  位置过多 -> TypeError、属性缺失 -> AttributeError）；映射模式仍按源码回退。
 
-- **`match` 支持 `*rest` 与 `pattern as name`**：`case [first, *rest]:` 绑定的是列表（元组主语也给列表，
-  与 CPython 一致）；`*_` 不绑定；`case (0 | 1) as small:` / `case other as last:` 先匹配子模式再绑名字。
-  非序列主语（字符串/数字）不匹配 ✅。结构模式（类/映射）仍按源码回退 ✅。
+### 修复
+
+- **类属性被静默写成 `None`**：`class C: X = (1, 2)` / `__match_args__ = ("x", "y")` / `codec = _codecs.lookup(...)`
+  以前一律 `const_expr(ir.get("value"))` -> 非 const 节点取不到 value -> 属性变 `None`（产物语义错）。
+  现在：常量容器（元组/列表/集合）生成常量表达式；其他表达式建类时按源码求值；
+  引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
+
 ### 改进
 
 - **并发压缩路数可配**：`[build] jobs` / `--jobs N` / `CRATIX_JOBS`（优先级 CLI > 环境变量 > 配置）——
