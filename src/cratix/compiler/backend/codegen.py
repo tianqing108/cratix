@@ -568,6 +568,10 @@ def generate_function(gen: FunctionGen) -> str:
     lines.append("    goto cratix_unwind;")
     lines.append("cratix_error:")
     lines.extend(gen.emit_try_handlers())
+    # **未捕获异常** ✅ 才补 AOT 位置提示 ✅（已捕获的走 handler ✅ 不加 ✅）。
+    _where_name = getattr(gen, "module_name", "") or ""
+    if _where_name and gen.func_name and not str(gen.func_name).startswith("_cratix"):
+        lines.append("    if (PyErr_Occurred()) cratix_annotate_exc(" + c_string(_where_name + ":" + str(gen.func_name)) + ");")
     lines.append("    result = NULL;")
     lines.append("    goto cratix_done;")
     lines.append("cratix_unwind:")
@@ -658,6 +662,7 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         for _method_name, gen in cls.get("methods", []):
             all_gens.append(gen)
     for gen in all_gens:
+        gen.module_name = module_name
         out.append(generate_function(gen))
         out.append("")
     out.append("static PyMethodDef cratix_methods[] = {")

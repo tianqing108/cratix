@@ -131,6 +131,33 @@ static PyObject *cratix_cells_get(PyObject *d, const char *name) {
     return NULL;
 }
 
+/* **给异常加一条 AOT 位置提示** ✅ —— 只在**未捕获**路径调用 ✅（不增加正常路径开销 ✅）。
+ * AOT 函数是 PyCFunction ✅，Python traceback 里没有它的帧 ✅（#205 ✅）；
+ * 用 `BaseException.add_note` 补一条 `cratix AOT: 模块:函数` ✅ —— traceback 里能看到调用链 ✅。
+ */
+static void cratix_annotate_exc(const char *where) {
+    PyObject *exc = PyErr_GetRaisedException();
+    PyObject *note;
+    PyObject *res;
+    if (exc == NULL) {
+        return;
+    }
+    note = PyUnicode_FromFormat("cratix AOT: %s", where);
+    if (note == NULL) {
+        PyErr_Clear();
+        PyErr_SetRaisedException(exc);
+        return;
+    }
+    res = PyObject_CallMethod(exc, "add_note", "O", note);
+    Py_DECREF(note);
+    if (res == NULL) {
+        PyErr_Clear();
+    } else {
+        Py_DECREF(res);
+    }
+    PyErr_SetRaisedException(exc);
+}
+
 static int cratix_truth(PyObject *o) {
     int r = PyObject_IsTrue(o);
     if (r < 0) {

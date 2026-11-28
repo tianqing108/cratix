@@ -3206,6 +3206,24 @@ AOT 打包产物输出 `in_spec=True` / `highlighted=True` ✅、退出码 0 ✅
 「async 方法」-> `asyncio.events.AbstractEventLoop...` 等 ✅（见 `docs/aot-coverage.md` ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1927.8 s** ✅ / **302 项测试** ✅）。
+## 追加：#312 AOT 异常提示（`cratix AOT: 模块:函数`）✅
+
+**背景** ✅：AOT 函数是 PyCFunction ✅ —— Python traceback 里**没有它的帧** ✅（#205 ✅），
+用户看到的是「异常在某个不存在的行」或只有 C 调用点 ✅，定位困难 ✅。
+
+**改法** ✅：编译函数在**未捕获**路径（try 处理之后仍带异常 ✅）调用 `cratix_annotate_exc(模块:函数)` ✅：
+`PyErr_GetRaisedException` -> `add_note("cratix AOT: ...")` -> 恢复异常 ✅。
+- **只在异常路径** ✅：正常路径零开销 ✅；
+- **已捕获的异常不加** ✅（注释放在 `emit_try_handlers()` 之后 ✅）；
+- 逐层传播 -> traceback 里能看到**调用链** ✅（`inner` -> `outer` ✅）。
+
+**实测** ✅：`tests/e2e/test_aot_exception_notes.py` ✅ —— 未捕获的嵌套 `ValueError` 带 **2 条**备注 ✅
+（`app.main:inner` / `app.main:outer` ✅）；同一函数里 `try/except` 捕获的异常 **0 条** ✅。
+语料/构建/类回归 36 项全绿 ✅。
+
+**测试数** ✅：302 -> **303** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1985.6 s** ✅ / **303 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
