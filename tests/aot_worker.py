@@ -390,6 +390,7 @@ def op_match(out_dir: Path) -> dict:
         "const_attrs": mod.const_attrs(),
         "class_method_attr": mod.class_method_attr(),
         "class_self_attr": mod.class_self_attr(),
+        "deep_nested": [mod.deep_nested(1), mod.deep_nested(4)],
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

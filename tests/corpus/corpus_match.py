@@ -163,3 +163,14 @@ def mapping_pattern(value):
             return "empty-map"
         case _:
             return "other"
+
+
+def deep_nested(value):
+    # **两层嵌套 def** ✅（以前第二层漏登记 ✅ -> 外层整个回退 ✅）
+    def level1(add):
+        def level2(mul):
+            return 5 * mul
+
+        return level2
+
+    return level1(2)(3) + value

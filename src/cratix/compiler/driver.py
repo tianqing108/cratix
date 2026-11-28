@@ -761,6 +761,22 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             _owners.extend(entry for entry in stmt.body if isinstance(entry, ast.FunctionDef))
     for _node in mdef_nodes:
         _owners.append(_node)
+    # **递归收集所有嵌套 def** ✅：以前只看一层 ✅ -> `f` 里 `g` 里的 `h` 漏登记 ✅
+    # -> codegen 报「嵌套定义（未登记）」✅（实测：`dataclasses.make_dataclass` ✅ /
+    # `reprlib.recursive_repr` ✅ / `pydoc._url_handler` ✅）。
+    _owner_keys: set = set()
+    _owner_queue = list(_owners)
+    while _owner_queue:
+        _fn = _owner_queue.pop()
+        _fn_key = (getattr(_fn, "lineno", 0), getattr(_fn, "col_offset", 0))
+        if _fn_key in _owner_keys:
+            continue
+        _owner_keys.add(_fn_key)
+        for _child in _nested_defs(_fn):
+            if isinstance(_child, ast.FunctionDef):
+                _owners.append(_child)
+                _owner_queue.append(_child)
+
     if True:
         for func_node in _owners:
             outer = analyze_function(func_node, module_globals)
@@ -781,11 +797,23 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 written_back = writes & captured
                 if written_back:
                     inner_written.setdefault(func_node.name, set()).update(written_back)
-                if any(
-                    isinstance(sub, ast.FunctionDef) and sub is not child
-                    for sub in ast.walk(child)
-                ):
-                    continue
+                # **更深嵌套** ✅：以前一律跳过 ✅ -> 外层整个函数回退 ✅。
+                # 现在只要更深的 def **不引用 child 作用域之外的名字** ✅ 就照常登记 ✅
+                # （没有跨层捕获 ✅ -> cell 字典不需要跨层传递 ✅，语义安全 ✅）。
+                _deeper = [
+                    sub for sub in ast.walk(child)
+                    if isinstance(sub, ast.FunctionDef) and sub is not child
+                ]
+                if _deeper:
+                    _child_locals = analyze_function(child, module_globals).locals_
+                    _blocked = False
+                    for _sub_def in _deeper:
+                        _free = analyze_function(_sub_def, module_globals).free
+                        if _free - _child_locals - set(module_globals):
+                            _blocked = True
+                            break
+                    if _blocked:
+                        continue
                 name = "_cratix_inner_" + str(len(inner_sites))
                 child._cratix_owner = func_node.name
                 inner_sites[key] = {
