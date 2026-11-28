@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import platforms
-from . import builder
+from . import builder, ir
 from .backend import codegen
 from .backend.runtime import HEADER_NAME, RUNTIME_H
 from .frontend.scope import Scope, analyze_function, module_bindings
@@ -479,15 +479,38 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
 
     # --- 模块级语句 ✅ ---
     module_stmts = []
+    # **模块体的“源码顺序”清单** ✅：`(kind, node)` ✅ —— kind 为 stmt / def ✅。
+    # 顶层 def 以前完全不进模块体（AOT 函数在 init 里统一挂好 ✅、回退函数在模块体之后 exec ✅）——
+    # 这样模块体里**调用回退函数会 NameError** ✅（实测：模块级 `VALUES = list(gen())` ✅）。
+    # 现在 def 在清单里占位 ✅ -> 回退 def 在**源码位置** exec ✅（见下面的 fallback_def IR ✅）。
+    module_body_plan: list = []
     # **类的源码位置** ✅ —— 类必须**按源码顺序**创建 ✅（`csv.py` 那种
     # `register_dialect('excel', excel)` 就在模块体里用到了类 ✅）。
     class_order: list = []
     for stmt in tree.body:
         if isinstance(stmt, ast.ClassDef):
-            # **类按源码位置插进模块体** ✅（前面已经执行了 len(module_stmts) 条语句 ✅）
-            class_order.append((len(module_stmts), stmt.name, False))
+            # **类按源码位置插进模块体** ✅（前面已经执行了 len(module_body_plan) 条语句 ✅）
+            class_order.append((len(module_body_plan), stmt.name, False))
             continue
-        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        if isinstance(stmt, ast.AsyncFunctionDef):
+            # **模块级 async def** ✅：以前直接跳过 ✅ -> 运行期 `NameError: af is not defined` ✅（实测 ✅）。
+            # 编译不了（async 状态机 ✅）但**可以按源码位置 exec** ✅。
+            segment = _source_segment(source, stmt, dedent=True)
+            if segment:
+                result.fallback_code[stmt.name] = {
+                    "source": segment,
+                    "filename": str(path),
+                    "order": stmt.lineno,
+                }
+                result.plans.append(FunctionPlan(stmt.name, False, "async 函数（回退成源码 ✅）"))
+                module_body_plan.append(("def", stmt))
+            else:
+                result.module_ok = False
+                result.module_reason = "模块级 async def 源码片段提取失败"
+                return result
+            continue
+        if isinstance(stmt, ast.FunctionDef):
+            module_body_plan.append(("def", stmt))
             continue
         if not _module_level_supported(stmt):
             result.module_ok = False
@@ -496,6 +519,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         if isinstance(stmt, ast.Expr):
             continue  # 文档字符串 ✅ —— 无需编译 ✅
         module_stmts.append(stmt)
+        module_body_plan.append(("stmt", stmt))
 
     # **就地 exec 的类** ✅ —— 两类 ✅：
     # 1. 模块体控制流里的类（`if cond: class C: ...` ✅）；
@@ -1438,9 +1462,28 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
 
     # --- 模块级 body ✅ ---
     module_gen = None
-    if module_stmts:
+    if module_body_plan:
         try:
-            module_ir = builder.build_module(ast.Module(body=module_stmts, type_ignores=[]))
+            # **按源码顺序**搭 IR ✅：普通语句照旧 ✅；顶层 def 分成两类 ✅：
+            # AOT 函数（init 里已挂好）-> pass ✅；回退 def -> 在**源码位置** exec 源码 ✅
+            # （修“模块体调用回退函数 NameError” ✅ —— 实测生成器/装饰器/async def ✅）。
+            _body_nodes = []
+            for _kind, _obj in module_body_plan:
+                if _kind == "stmt":
+                    _body_nodes.append(builder.build_stmt(_obj))
+                    continue
+                _item = None
+                for _key in (_obj.name, _obj.name + "#" + str(getattr(_obj, "lineno", 0))):
+                    if _key in result.fallback_code:
+                        _item = result.fallback_code.pop(_key)
+                        break
+                if _item and _item.get("source"):
+                    _body_nodes.append(
+                        ir.node("fallback_def", source=_item["source"], filename=_item.get("filename", "<cratix>"))
+                    )
+                else:
+                    _body_nodes.append(ir.node("pass"))
+            module_ir = ir.node("module", body=_body_nodes)
             module_gen = codegen.FunctionGen(
             "<module>", None, [], Scope(name="<module>"), consts,
             package=module_name.rpartition(".")[0],

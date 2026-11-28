@@ -2607,6 +2607,28 @@ AOT 产物启动直接 `NameError: name 'f' is not defined` ✅（退出码 3 �
 **0 崩溃** ✅ —— 用 1 个模块的模块级回退换掉了错误的产物 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1511.0 s** ✅ / **285 项测试** ✅）。
+## 追加：#280 模块体可见性：顶层回退 def / async def 按源码位置绑定 ✅
+
+**两个真 bug** ✅（都出在“顶层 def 不进模块体”这个旧口径上）✅：
+
+| 场景 | 旧行为 |
+| --- | --- |
+| `def gen(): yield 1` + 模块级 `VALUES = list(gen())` | 回退函数在模块体**之后** exec ✅ -> `NameError` |
+| 模块级 `async def af(): ...` | **直接跳过** ✅ -> 引用 `af` 时 `NameError` |
+
+**修法** ✅：给模块体加一份**源码顺序清单** `module_body_plan` ✅（stmt / def 两种）✅；
+顶层 def 在 IR 里占位 ✅ —— AOT 函数（init 里已挂好）-> `pass` ✅；回退 def ->
+新 IR 节点 `fallback_def` ✅ 在**源码位置** `Py_CompileString + PyEval_EvalCode` ✅；
+async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回退成源码）")` ✅）。
+类的 `class_order` 位置同步改成按展开后的清单计数 ✅。
+
+**语义校验** ✅：“先用后定义”仍报 `NameError`（与 CPython 一致 ✅，没有为了让模块能跑而偷偷提前绑定 ✅）。
+
+**实测** ✅：`tests/e2e/test_module_def_visibility.py` —— 一个 AOT 产物同时验证生成器 ✅ /
+`@contextmanager` 装饰器 ✅ / `async def` ✅ 三种模块体用法 ✅；覆盖率重扫 **0 崩溃** ✅
+（stdlib 0.968 / pip 0.923 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1551.5 s** ✅ / **286 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

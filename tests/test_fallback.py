@@ -44,7 +44,9 @@ class FunctionFallbackTest(unittest.TestCase):
         # **global 现在能 AOT 了** ✅（只剩闭包与生成器回退 ✅）
         # **闭包现在能 AOT 了** ✅（cell 字典 + functools.partial ✅）-> 只剩生成器回退 ✅
         self.assertEqual(data["fallback"], ["gen"])
-        self.assertEqual(data["embedded"], ["gen"])
+        # **顶层回退 def 现在在源码位置执行** ✅（IR `fallback_def` ✅）——
+        # 不再进“模块体之后统一 exec”的表 ✅（那是模块体里调用回退函数 NameError 的根因 ✅）。
+        self.assertEqual(data["embedded"], [])
 
     def test_02_try_except_is_supported(self):
         data = run_worker("try")

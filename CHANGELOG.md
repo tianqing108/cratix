@@ -23,10 +23,17 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：285 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：286 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 改进
 
+- **模块体里的 `def` 必须按源码位置绑定**（两处真 bug）：
+  - 回退函数（生成器/装饰器…）以前在**模块体之后**统一 exec -> 模块级 `VALUES = list(gen())`
+    报 `NameError: name 'gen' is not defined`；现在顶层回退 def 在**源码位置**执行（IR `fallback_def`），
+    “先用后定义”仍然 `NameError`（与 CPython 一致）；
+  - 模块级 `async def` 以前**直接跳过** -> 引用它 `NameError`；现在按源码位置 exec（回退原因
+    「async 函数」）。
+  - 实测：生成器/装饰器（`@contextmanager`）/`async def` 三种模块体用法全部正确。
 - **重名顶层函数导致 import 期 `NameError`**：
   ```python
   def f(): return 1

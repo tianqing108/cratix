@@ -40,6 +40,7 @@ KIND_FIELDS = {
     "handler": ("name", "type"),              # kids: [body...]
     "with": ("body",),                       # kids: [ctx, vars|None] 成对 ✅
     "funcdef": ("name", "params", "flags", "body", "key"),
+    "fallback_def": ("source", "filename"),  # 顶层 def（回退）在源码位置 exec ✅
     "classdef": ("name", "bases", "body", "key"),
     "match": ("cases",),                    # match 语句 ✅ kids: [subject] ✅
     # --- 参数 ---

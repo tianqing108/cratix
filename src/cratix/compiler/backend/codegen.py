@@ -2794,6 +2794,21 @@ class FunctionGen:
     # ---------- 语句 ----------
     def emit_stmt(self, node) -> None:
         kind = node.kind
+        if kind == "fallback_def":
+            # **顶层 def 在源码位置安装** ✅：模块体里可以调用它 ✅（以前回退函数在模块体之后才
+            # exec ✅ -> 模块级 `VALUES = list(gen())` 报 NameError ✅ 实测）。
+            # 源码片段 = 原 `def`（含装饰器）✅ -> `__globals__` 就是模块字典 ✅（与源码语义一致 ✅）。
+            self.emit("/* 顶层 def（回退）在源码位置安装 */")
+            self.emit("{")
+            self.emit("    PyObject *cratix_fbcode = Py_CompileString(" + c_string(node.get("source", ""))
+                      + ", " + c_string(node.get("filename", "<cratix>")) + ", Py_file_input);")
+            self.emit("    if (cratix_fbcode == NULL) goto cratix_error;")
+            self.emit("    PyObject *cratix_fbres = PyEval_EvalCode(cratix_fbcode, cratix_globals, cratix_globals);")
+            self.emit("    Py_DECREF(cratix_fbcode);")
+            self.emit("    if (cratix_fbres == NULL) goto cratix_error;")
+            self.emit("    Py_DECREF(cratix_fbres);")
+            self.emit("}")
+            return
         if kind == "expr_stmt":
             t = self.emit_expr(node.kids[0])
             self.emit("Py_XDECREF(" + t + ");")

@@ -1,7 +1,7 @@
 # AOT 覆盖率报告 ✅（自动生成 ✅）
 
 > 由 `scripts/coverage_report.py` 生成 ✅ —— 扫的是**本机标准库** ✅，不是抽样 ✅。
-> 时间 ✅：2026-11-28 07:19
+> 时间 ✅：2026-11-28 07:56
 > Python ✅：3.14.7（cpython-314）
 
 ## 总览
@@ -13,8 +13,8 @@
 | 模块级回退 | 10 |
 | **崩溃** | **0** |
 | **函数 AOT** | **13720** |
-| 函数回退 | 443 |
-| AOT 比例 | **0.969** |
+| 函数回退 | 453 |
+| AOT 比例 | **0.968** |
 
 ## 函数级回退原因（top 12）
 
@@ -24,12 +24,12 @@
 | 132 | async 方法 |
 | 28 | yield |
 | 16 | 类定义带关键字参数 |
+| 15 | async 函数 |
 | 13 | 嵌套定义 |
 | 12 | 类属性赋值目标不是简单名字 |
 | 6 | 表达式类型：YieldFrom |
 | 5 | 函数体过大 |
 | 5 | 类方法回退：__iter__ |
-| 5 | async 函数 |
 | 4 | match 模式：MatchMapping |
 | 3 | match 模式：MatchClass |
 
@@ -55,14 +55,14 @@
 | 15 | asyncio/locks.py |
 | 14 | contextlib.py |
 | 12 | traceback.py |
+| 10 | pdb.py |
 | 10 | glob.py |
 | 10 | asyncio/selector_events.py |
 | 10 | asyncio/proactor_events.py |
-| 9 | pdb.py |
+| 9 | asyncio/tasks.py |
 | 8 | weakref.py |
 | 8 | ipaddress.py |
 | 7 | xml/etree/ElementTree.py |
-| 7 | calendar.py |
 
 ## 真实第三方包：pip ✅
 
@@ -75,7 +75,7 @@
 | 模块级回退 | 10 |
 | **崩溃** | **0** |
 | **函数 AOT** | **3774** |
-| 函数回退 | 314 |
+| 函数回退 | 315 |
 | AOT 比例 | **0.923** |
 
 | 次数 | 回退原因 |
