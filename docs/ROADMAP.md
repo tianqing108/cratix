@@ -2910,6 +2910,29 @@ subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调
 **验证** ✅：语料 36 项 ✅、3 个 stdlib e2e（protocols/dataclass/pickle）✅、覆盖率重扫 **0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1593.5 s** ✅ / **296 项测试** ✅）。
+## 追加：#294 AOT 类钩子补齐 ✅（`__set_name__` / 隐式 classmethod / classmethod 里的 super）
+
+**实测** ✅（`tests/e2e/test_stdlib_hooks_aot.py` ✅）：
+
+| 场景 | 之前 | 现在 |
+| --- | --- | --- |
+| 描述符 `__set_name__`（`id = Column(int)` ✅） | `name` 一直是 None ✅ | `('id', 'title')` ✅ |
+| `class Tagged(Hook, tag="t1")` ✅ | `unbound method ... needs an argument` ✅ | `hook=t1` ✅ |
+| `super()` 在 `__init_subclass__(cls, ...)` 里 ✅ | `RuntimeError: super(): no arguments` ✅ | 正常 ✅ |
+| `typing.Protocol` 的 `runtime_checkable` ✅ | — | `isinstance` 通过 ✅ |
+| `weakref.WeakValueDictionary` ✅ | — | 存活/取值正常 ✅ |
+
+**改法** ✅：
+
+1. 建完类后按 `tp_dict` 快照调 `__set_name__(owner, name)` ✅（描述符能拿到自己的名字 ✅）；
+2. `__init_subclass__` / `__class_getitem__` 显式包 `PyClassMethod_New` ✅ ——
+   原生描述符分支必须用**裸 PyCFunction**（`PyCFunction_NewEx(&desc[i])` ✅），
+   否则 classmethod 绑的是实例描述符 ✅ -> 「doesn't apply to a 'type' object」✅；
+3. 零参 `super()` 的改写条件加 `cls` 首参 ✅（不再依赖 `params` 顺序 ✅ —— 那不可靠 ✅）。
+
+**验证** ✅：hooks e2e ✅、protocols/dataclass/pickle e2e ✅、语料 38 项 ✅、覆盖率重扫 **0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1630.6 s** ✅ / **297 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

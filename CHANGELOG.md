@@ -24,6 +24,14 @@
   3. 我们自己的 `tp_new` 补上抽象类检查（`Py_TPFLAGS_IS_ABSTRACT` -> TypeError）；
   4. AOT 实例不支持 `weakref`：类型加 `Py_TPFLAGS_MANAGED_WEAKREF`。
 
+### 修复
+
+- **AOT 类钩子补齐**（hooks e2e 抓出来的）：
+  1. `__set_name__` 从不调用（属性/方法都是建类后才挂）-> 建完类按类字典补调 `__set_name__(owner, name)`；
+  2. `__init_subclass__` / `__class_getitem__` 没按 CPython 隐式包 classmethod -> `class C(Base, tag=...)`
+     报「unbound method ... needs an argument」；现在包成 classmethod（原生描述符要先取裸 `PyCFunction`）；
+  3. 零参 `super()` 在 `cls` 首参的方法里没被改写成 `super(本类, cls)`（依赖参数顺序判断，不可靠）-> 改成看名字。
+
 ### 新增
 - **打包**：`onefile` 单文件 exe 与 `onedir` 目录发行版；**零落盘**运行；**字节级可复现**（同源两跑 sha256 一致）。
 - **AOT 编译器**：自研 IR + C 后端（产出真 `.pyd`，不经 Cython/mypyc），运行期从**内存**加载；
@@ -40,7 +48,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：296 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：297 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；

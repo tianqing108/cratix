@@ -1588,6 +1588,58 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            Py_DECREF(cratix_inner);")
             out.append("            if (PyDict_DelItemString(cratix_globals, " + q + inner_name + q + ") < 0) { PyErr_Clear(); }")
             out.append("        }")
+        # **`__set_name__` 钩子** ✅：CPython 在**建类时**对类字典里每个值调 `__set_name__(owner, name)` ✅；
+        # 我们的属性/方法都是**建类后**挂的 ✅ -> 必须补调 ✅（否则描述符拿不到自己的名字 ✅ —— 实测 ✅）。
+        out.append("        {")
+        out.append("            PyObject *cratix_dict = (PyObject *)((PyTypeObject *)cls)->tp_dict;")
+        out.append("            PyObject *cratix_items = cratix_dict ? PyDict_Items(cratix_dict) : NULL;")
+        out.append("            if (cratix_items == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+        out.append("            for (Py_ssize_t cratix_si = 0; cratix_si < PyList_GET_SIZE(cratix_items); cratix_si++) {")
+        out.append("                PyObject *cratix_pair = PyList_GET_ITEM(cratix_items, cratix_si);")
+        out.append("                PyObject *cratix_key = PyTuple_GET_ITEM(cratix_pair, 0);")
+        out.append("                PyObject *cratix_val = PyTuple_GET_ITEM(cratix_pair, 1);")
+        out.append("                PyObject *cratix_sn = PyObject_GetAttrString(cratix_val, \"__set_name__\");")
+        out.append("                if (cratix_sn == NULL) {")
+        out.append("                    if (PyErr_ExceptionMatches(PyExc_AttributeError)) PyErr_Clear();")
+        out.append("                    else { Py_DECREF(cratix_items); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+        out.append("                } else {")
+        out.append("                    PyObject *cratix_snr = PyObject_CallFunctionObjArgs(cratix_sn, cls, cratix_key, NULL);")
+        out.append("                    Py_DECREF(cratix_sn);")
+        out.append("                    if (cratix_snr == NULL) { Py_DECREF(cratix_items); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+        out.append("                    Py_DECREF(cratix_snr);")
+        out.append("                }")
+        out.append("            }")
+        out.append("            Py_DECREF(cratix_items);")
+        out.append("        }")
+        # **隐式 classmethod** ✅：CPython 对 `__init_subclass__` / `__class_getitem__` 自动套 classmethod ✅。
+        # 我们是建类后自己挂的方法 ✅ -> 要显式包一层 ✅（否则 `class C(Base, tag=...)` 会报
+        # 「unbound method ... needs an argument」✅ —— 实测 ✅）。
+        for _cm_name in ("__init_subclass__", "__class_getitem__"):
+            if not any(_mn == _cm_name for _mn, _mg in cls.get("methods") or ()):
+                continue
+            _cm_is_desc = _cm_name in descriptors
+            _cm_desc_idx = 0
+            for _mn2, _mg2 in cls.get("methods", []):
+                if _mn2 not in descriptors:
+                    continue
+                if _mn2 == _cm_name:
+                    break
+                _cm_desc_idx += 1
+            out.append("        {")
+            if _cm_is_desc:
+                # **原生方法描述符** ✅：包的是 `PyDescr_NewMethod` ✅ -> 再当 classmethod 用会
+                # 绑到实例上 ✅（「doesn't apply to a 'type' object」✅）。要拿**裸 PyCFunction** ✅。
+                out.append("            PyObject *cratix_cm = PyCFunction_NewEx(&cratix_cls_" + c_ident(cls["name"]) + "_desc[" + str(_cm_desc_idx) + "], NULL, NULL);")
+            else:
+                out.append("            PyObject *cratix_cm = PyObject_GetAttrString(cls, " + q + _cm_name + q + ");")
+            out.append("            if (cratix_cm != NULL) {")
+            out.append("                PyObject *cratix_cmw = PyClassMethod_New(cratix_cm);")
+            out.append("                Py_DECREF(cratix_cm);")
+            out.append("                if (cratix_cmw == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("                if (PyObject_SetAttrString(cls, " + q + _cm_name + q + ", cratix_cmw) < 0) { Py_DECREF(cratix_cmw); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("                Py_DECREF(cratix_cmw);")
+            out.append("            } else { PyErr_Clear(); }")
+            out.append("        }")
         if cls.get("inherited"):
             # **抽象类重算** ✅：方法是我们**建类之后**才挂上去的 ✅，`ABCMeta.__new__` 在建类时
             # 看不见它们 ✅ -> `__abstractmethods__` 为空 ✅ -> 抽象基类居然能实例化 ✅（实测 ✅）。
@@ -3963,10 +4015,16 @@ class FunctionGen:
                 and len(node.kids) == 1
                 and not node.get("keywords")
                 and self.enclosing_class
-                and "self" in self.scope.locals_
+                and (
+                    "self" in self.scope.locals_
+                    # **隐式 classmethod** ✅（`__init_subclass__(cls, ...)` ✅）：首参是 `cls` ✅。
+                    # 零参 `super()` 在 classmethod 里也合法 ✅（CPython 用 `__class__` cell ✅）。
+                    # 这里不再要求参数顺序 ✅（`params` 的顺序不保证 ✅ —— 实测会漏掉 ✅）。
+                    or "cls" in self.scope.locals_
+                )
             ):
                 cls_ref = "cratix_type_" + c_ident(self.enclosing_class)
-                self_obj = self.local_var("self")
+                self_obj = self.local_var("self" if "self" in self.scope.locals_ else "cls")
                 sup = self.new_tmp()
                 self.emit(sup + " = PyObject_CallFunctionObjArgs((PyObject *)&PySuper_Type, " + cls_ref + ", " + self_obj + ", NULL);")
                 self.emit("if (" + sup + " == NULL) goto cratix_error;")
