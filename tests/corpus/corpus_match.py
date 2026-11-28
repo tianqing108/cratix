@@ -344,3 +344,16 @@ def match_class_value(data):
             return "kind-only"
         case _:
             return "other"
+
+
+if True:
+    # **模块级控制流里的 def + 它自己的嵌套 def** ✅（两层都要登记 ✅）
+    def mdef_outer(value):
+        def inner(scale):
+            return value * scale
+
+        return inner(3)
+
+
+def class_mdef_nested():
+    return mdef_outer(2)

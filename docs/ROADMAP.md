@@ -3143,6 +3143,20 @@ stdlib 里的重名大多是 `@property` + `@x.setter` 装饰器链 ✅（已加
 覆盖率：AOT 14730 -> **14731** ✅、回退 467 -> **466** ✅、比例 **0.969** ✅、**0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1794.3 s** ✅ / **299 项测试** ✅）。
+## 追加：#307 模块级控制流 def 的嵌套 def ✅
+
+**背景** ✅：`if cond: def f(): ...` 里的 def 走 `_cratix_mdef_N` ✅；但它**体里的嵌套 def** 漏登记 ✅ ——
+嵌套登记发生在 `mdef_nodes` 还是空的时机 ✅ -> codegen 报「嵌套定义（未登记）」✅ -> 整条回退 ✅
+（`_pylong` / `tempfile` / `types` / `turtle` ✅）。
+
+**改法** ✅：扫描 owner 队列**之前**先把 `module_stmts` 里控制流的 def 收进候选 ✅；
+后面的正式登记照旧 ✅（`mdef_names` 用坐标去重 ✅）。
+
+**实测** ✅：语料新增 `if True: def mdef_outer(...): def inner(...)...` -> `class_mdef_nested() == 6` ✅；
+整份 `tempfile.py` 编译 + 加载 + `gettempdir()` / `mkstemp()` 冒烟通过 ✅；
+覆盖率：AOT 14731 -> **14747** ✅、回退 466 -> **459** ✅、比例 **0.970** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1806.5 s** ✅ / **299 项测试** ✅；pip 覆盖扫描 396/404 模块 ✅、3979 AOT 函数 ✅、**0 崩溃** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

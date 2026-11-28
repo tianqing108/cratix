@@ -754,6 +754,13 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
     # **扫描"谁里面可能有嵌套 def"** ✅ —— 顶层函数 ✅ 类方法 ✅
     # **以及模块级控制流里的 def** ✅（它们自己的体里也可能再嵌套 ✅ —— 实测踩过 ✅）
     _owners: list = []
+    # **先把「模块级控制流里的 def」收进候选** ✅：它们的体里可能还有嵌套 def ✅，
+    # 必须进 owner 队列 ✅（以前这个时机 `mdef_nodes` 还是空的 ✅ -> 嵌套 def 漏登记 ✅
+    # -> codegen 报「嵌套定义（未登记）」✅）。
+    for _mstmt in module_stmts:
+        for _mchild in ast.walk(_mstmt):
+            if isinstance(_mchild, ast.FunctionDef):
+                mdef_nodes.append(_mchild)
     for stmt in tree.body:
         if isinstance(stmt, ast.FunctionDef):
             _owners.append(stmt)

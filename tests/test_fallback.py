@@ -422,6 +422,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["class_del_method"], [False, "keep"])
         # **嵌套类模式** ✅
         self.assertEqual(data["match_class_value"], ["typed", "kind-only", "other"])
+        # **模块级控制流 def 的嵌套 def** ✅
+        self.assertEqual(data["mdef_nested"], 6)
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],
