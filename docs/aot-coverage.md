@@ -1,7 +1,7 @@
 # AOT 覆盖率报告 ✅（自动生成 ✅）
 
 > 由 `scripts/coverage_report.py` 生成 ✅ —— 扫的是**本机标准库** ✅，不是抽样 ✅。
-> 时间 ✅：2026-11-28 09:08
+> 时间 ✅：2026-11-28 09:45
 > Python ✅：3.14.7（cpython-314）
 
 ## 总览
@@ -9,37 +9,34 @@
 | 指标 | 数值 |
 | --- | --- |
 | 扫描模块 | 642 |
-| **编译成功模块** | **634** |
-| 模块级回退 | 8 |
+| **编译成功模块** | **640** |
+| 模块级回退 | 2 |
 | **崩溃** | **0** |
-| **函数 AOT** | **13791** |
-| 函数回退 | 462 |
-| AOT 比例 | **0.968** |
+| **函数 AOT** | **14040** |
+| 函数回退 | 516 |
+| AOT 比例 | **0.965** |
 
 ## 函数级回退原因（top 12）
 
 | 次数 | 原因 |
 | --- | --- |
-| 181 | 生成器 |
-| 132 | async 方法 |
-| 30 | yield |
-| 16 | 类定义带关键字参数 |
-| 15 | async 函数 |
-| 13 | 嵌套定义 |
+| 182 | 生成器 |
+| 142 | async 方法 |
+| 32 | 类定义带关键字参数 |
+| 31 | yield |
+| 21 | async 函数 |
+| 15 | 嵌套定义 |
 | 12 | 类属性赋值目标不是简单名字 |
+| 11 | 模块级语句回退 |
 | 7 | 表达式类型：YieldFrom |
+| 6 | 元类定义 |
+| 5 | match 模式：MatchClass |
 | 5 | 函数体过大 |
-| 5 | 类方法回退：__iter__ |
-| 4 | match 模式：MatchMapping |
-| 3 | match 模式：MatchClass |
 
 ## 模块级回退原因（top 12）
 
 | 次数 | 原因 |
 | --- | --- |
-| 2 | 模块级语句不支持：TypeAlias |
-| 2 | 表达式类型：TemplateStr |
-| 2 | 语句类型：AsyncFunctionDef |
 | 1 | yield |
 | 1 | 同一模块内有重名顶层函数 |
 
@@ -50,9 +47,11 @@
 | 30 | asyncio/events.py |
 | 29 | asyncio/base_events.py |
 | 26 | xml/etree/ElementPath.py |
+| 23 | typing.py |
 | 15 | difflib.py |
 | 15 | asyncio/locks.py |
 | 14 | contextlib.py |
+| 14 | asyncio/streams.py |
 | 12 | traceback.py |
 | 10 | pdb.py |
 | 10 | glob.py |
@@ -60,8 +59,6 @@
 | 10 | asyncio/proactor_events.py |
 | 9 | asyncio/tasks.py |
 | 8 | weakref.py |
-| 8 | ipaddress.py |
-| 7 | xml/etree/ElementTree.py |
 
 ## 真实第三方包：pip ✅
 

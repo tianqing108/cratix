@@ -513,11 +513,40 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             module_body_plan.append(("def", stmt))
             continue
         if not _module_level_supported(stmt):
+            # **单条语句回退** ✅：模块级语句的语义就是“在模块字典里执行它” ✅，
+            # 所以不支持的语句可以**按源码位置执行整段源码** ✅ —— 不必拖垮整个模块 ✅
+            # （典型：`type X = int` ✅ / 模块级 `match` ✅ / `async for` ✅）。
+            segment = _source_segment(source, stmt, dedent=True)
+            if segment:
+                result.plans.append(FunctionPlan("<module stmt " + type(stmt).__name__ + ">", False,
+                                                  "模块级语句回退（按源码执行）：" + type(stmt).__name__))
+                module_body_plan.append(("exec", stmt, segment))
+                continue
             result.module_ok = False
             result.module_reason = "模块级语句不支持：" + type(stmt).__name__
             return result
         if isinstance(stmt, ast.Expr):
             continue  # 文档字符串 ✅ —— 无需编译 ✅
+        # **表达式层面的不支持** ✅（t-string ✅ / 少见的字面量 ✅）也会拖垮整个模块 ✅ ——
+        # 先用 builder 试建一次 ✅：失败就按源码执行这一条 ✅（只回退这一条 ✅）。
+        # **跳过含 def/class/lambda 的语句** ✅ —— 它们有自己的绑定路径 ✅
+        # （控制流里的 def 走 mdef 回退 site ✅，不能整段 exec 掉 ✅）。
+        _nested_scope = any(
+            isinstance(_c, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+            for _c in ast.walk(stmt)
+        )
+        if not _nested_scope:
+            try:
+                builder.build_stmt(stmt)
+            except Unsupported:
+                _segment = _source_segment(source, stmt, dedent=True)
+                if _segment:
+                    result.plans.append(FunctionPlan(
+                        "<module stmt " + type(stmt).__name__ + ">", False,
+                        "模块级语句回退（按源码执行）：" + type(stmt).__name__,
+                    ))
+                    module_body_plan.append(("exec", stmt, _segment))
+                    continue
         module_stmts.append(stmt)
         module_body_plan.append(("stmt", stmt))
 
@@ -830,10 +859,23 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
     # 做法与 lambda 一致 ✅：编成**模块级原生函数** ✅，在 def 语句处把**公开名**绑上去 ✅。
     for stmt in module_stmts:
         for child in ast.walk(stmt):
-            if not isinstance(child, ast.FunctionDef):
+            if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             key = (getattr(child, "lineno", 0), getattr(child, "col_offset", 0))
             if key in mdef_names:
+                continue
+            if isinstance(child, ast.AsyncFunctionDef):
+                # **控制流里的 async def** ✅：编译不了 ✅ -> 登记回退 site ✅（在语句位置 exec ✅）。
+                _segment = _source_segment(source, child, dedent=True)
+                if _segment:
+                    inner_sites[key] = {
+                        "def_name": child.name,
+                        "name": "",
+                        "captures": [],
+                        "fallback_source": _segment,
+                        "fallback_filename": str(path),
+                    }
+                    result.plans.append(FunctionPlan(child.name, False, "async 函数（回退成源码 ✅）"))
                 continue
             try:
                 built = builder.build_function(child)
@@ -1482,7 +1524,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             # 直接 `builder.build_stmt` 会抛 Unsupported ✅ -> 整个模块回退 ✅。
             # 换成 `FallbackDef` 占位 ✅ -> codegen 在语句位置 exec 源码 ✅（模块仍可 AOT ✅）。
             class _FallbackDefSwap(ast.NodeTransformer):
-                def visit_FunctionDef(self, node):
+                def _swap(self, node):
                     _site = inner_sites.get(
                         (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
                     )
@@ -1492,9 +1534,21 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         return ast.copy_location(_mark, node)
                     return node
 
+                def visit_FunctionDef(self, node):
+                    return self._swap(node)
+
+                def visit_AsyncFunctionDef(self, node):
+                    return self._swap(node)
+
             _swapper = _FallbackDefSwap()
             _body_nodes = []
-            for _kind, _obj in module_body_plan:
+            for _item in module_body_plan:
+                _kind, _obj = _item[0], _item[1]
+                if _kind == "exec":
+                    _body_nodes.append(
+                        ir.node("exec_stmt", source=_item[2], filename=str(path))
+                    )
+                    continue
                 if _kind == "stmt":
                     _body_nodes.append(builder.build_stmt(_swapper.visit(_obj)))
                     continue

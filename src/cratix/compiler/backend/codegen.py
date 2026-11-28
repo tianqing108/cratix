@@ -2836,6 +2836,17 @@ class FunctionGen:
     # ---------- 语句 ----------
     def emit_stmt(self, node) -> None:
         kind = node.kind
+        if kind == "exec_stmt":
+            # **模块级语句回退** ✅：模块级语句的语义就是“在模块字典里执行” ✅ ——
+            # `type X = int` / 模块级 `match` / `async for` 这类直接按源码执行 ✅。
+            self.emit("/* 模块级语句（回退）按源码执行 */")
+            self.emit("{")
+            self.emit("    PyObject *cratix_esres = PyRun_String(" + c_string(node.get("source", ""))
+                      + ", Py_file_input, cratix_globals, cratix_globals);")
+            self.emit("    if (cratix_esres == NULL) goto cratix_error;")
+            self.emit("    Py_DECREF(cratix_esres);")
+            self.emit("}")
+            return
         if kind == "fallback_def":
             # **顶层 def 在源码位置安装** ✅：模块体里可以调用它 ✅（以前回退函数在模块体之后才
             # exec ✅ -> 模块级 `VALUES = list(gen())` 报 NameError ✅ 实测）。

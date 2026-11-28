@@ -23,10 +23,14 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：287 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：288 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 
 ### 改进
 
+- **模块级不支持的语句/表达式只回退这一条**：`type X = ...`、`TEMPLATE = t"..."` 这类以前会让
+  **整个模块**回退；现在按**源码位置整段执行**（模块级语句的语义就是在模块字典里执行）+
+  建 IR 前用 `builder` 试建一次探测表达式级不支持；`if cond: async def f(): ...` 也登记成回退 site。
+  覆盖率：模块级回退 8 -> 2，函数 AOT 标准库 13791 -> 14040，0 崩溃。
 - **控制流里的回退 def 不再拖垮整个模块**：`if cond: def gen(): yield` 这类 def 编译不了时，
   以前 codegen 走到 `funcdef` 报“嵌套定义（未登记）” / 建 IR 时撞上 `yield` -> **整个模块回退**；
   现在注册 `inner_sites` 回退项 ✅，建 IR 时把这类 def 换成 `FallbackDef` 占位 ✅，codegen 在**语句位置**

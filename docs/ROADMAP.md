@@ -2651,6 +2651,30 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 函数 AOT 标准库 **13720 -> 13791** ✅、pip **3774 -> 3852** ✅，**0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1605.1 s** ✅ / **287 项测试** ✅）。
+## 追加：#282 模块级语句/表达式：只回退这一条，不再拖垮模块 ✅
+
+**问题** ✅：模块级遇到不支持的构造 ✅ 以前一律 **整模块回退** ✅：
+
+| 构造 | 旧行为 |
+| --- | --- |
+| `type Alias = list[int]`（PEP 695） | `模块级语句不支持：TypeAlias` -> 整模块回退 ✅ |
+| `T = t"hi {1 + 1}"`（PEP 750） | 建 IR 时 `表达式类型：TemplateStr` -> 整模块回退 ✅ |
+| `if cond: async def f(): ...` | `语句类型：AsyncFunctionDef` -> 整模块回退 ✅ |
+
+**修法** ✅：
+
+1. **语句级回退** ✅：不支持的模块级语句 -> 新 IR 节点 `exec_stmt` ✅，在**源码位置**
+   `PyRun_String(source, ..., cratix_globals, cratix_globals)` ✅（模块级语义就是“在模块字典里执行” ✅）；
+2. **探测表达式级不支持** ✅：建 IR 前对不含 def/class/lambda 的语句用 `builder.build_stmt` 试建 ✅，
+   失败就按源码执行这一条 ✅（t-string 等 ✅）；
+3. **控制流里的 async def** ✅：登记 `inner_sites` 回退 site ✅ + 占位替换 ✅。
+
+**实测** ✅：`tests/e2e/test_module_statement_fallback.py` —— `type Alias = list[int]` + `t"…"` +
+`if win: async def acoro()` 全在**同一个 AOT 模块**里 ✅，产物输出 `alias=Alias` / `tpl=Template` /
+`acoro=acoro` ✅；覆盖率重扫 ✅：**编译成功 634 -> 640**（642 扫描）✅、**模块级回退 8 -> 2** ✅、
+函数 AOT **14040** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1661.7 s** ✅ / **288 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
