@@ -3671,6 +3671,28 @@ if (PyDict_CheckExact(d)) {  // 精确 dict：PyDict_Next 直接拿键值（零�
 **测试数** ✅：306 -> **307** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1896.1 s** ✅ / **307 项测试** ✅）。
+## 追加：#332 字符串/列表方法模糊测试 ✅（质量护栏 ✅）
+
+**动机** ✅：最近几轮把 `upper/split/strip/replace/find/count` ✅、常量切片 ✅、
+`list.append/sort/reverse` ✅ 都换成了 C 直调 ✅ —— 这些的**边界语义**（空串 ✅ / 全空白 ✅ / 负索引 ✅ /
+找不到时的异常 ✅）手写用例很难盖全 ✅。
+
+**做法** ✅：`tests/test_differential_fuzz_strings.py` ✅ ——
+
+1. 固定种子生成 **80** 个函数 ✅：一半是**随机字符串方法链**（1–3 步 ✅，
+   含 `s[0]`/`s[1:3]`/`s[:2]`/`s + 'a'` ✅），一半是**随机列表方法链**（1–3 步 ✅）；
+2. 7 组输入：`"hello world"` ✅、`"  padded  "` ✅、`"a-b-c"` ✅、`"MiXeD Case"` ✅、空串 ✅、
+   两行文本 ✅、纯数字 ✅ —— 覆盖空/空白/大小写/连字符边界 ✅；
+3. 子进程里 AOT 编译 ✅ + `loader.load_compiled_module` 加载 ✅，逐个比较**值**与**异常类型** ✅。
+
+**结果** ✅：80 × 7 = **560 次比较全一致** ✅。
+
+**踩坑记录** ✅：第一版字面量表里带了 `"\n"` ✅ -> 拼出来的源码里是**真换行** ✅ ->
+SyntaxError（unterminated string literal ✅）；换成不含换行的字面量后通过 ✅。
+
+**测试数** ✅：307 -> **308** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1933.1 s** ✅ / **308 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
