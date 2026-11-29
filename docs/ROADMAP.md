@@ -3854,6 +3854,26 @@ deflate/stored 两种条目 ✅、缺失条目抛 KeyError ✅、**带 1 KB 前�
 **测试数** ✅：314 -> **316** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2056.1 s** ✅ / **316 项测试** ✅）。
+## 追加：#339 `cratix info --json` ✅
+
+**动机** ✅：`info` 以前只有人读输出 ✅；CI/工具想拿"生效配置 + 上次构建覆盖率"只能解析人类文本 ✅。
+
+**改法** ✅：
+
+1. 把 `info` 的数据收集抽成 `_info_data(cfg)` ✅ + `_toolchain_data()` ✅（人读/机器读**同一个数据源** ✅，不会漂移 ✅）；
+2. `--json` 时 stdout **只有**一份 JSON ✅（配置告警本来就写 stderr ✅）；
+3. 字段 ✅：`config` / `project_root` / `product` / `entry` / `targets` / `backend` / `probe` /
+   `console` / `jobs` / `strict_aot` / `policy`（裁剪模块/包/原生/项目顶层）/
+   `include_modules` / `include_files` / `site_roots` / `warnings` /
+   `last_build`（产物路径与字节数 ✅ / AOT 覆盖率 ✅ / 缺失模块 ✅ / 空 include 模式 ✅）/ `toolchain` ✅。
+
+**测试** ✅：`tests/test_info_json.py` 两条 ✅ ——
+① 在临时工程里校验每个关键字段（含 `jobs=2` ✅ / `strict_aot=true` ✅ / `last_build=null` ✅）；
+② 没有 `cratix.toml` 时仍然返回**退出码 3** 并给出可读提示 ✅。
+
+**测试数** ✅：316 -> **318** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2063.3 s** ✅ / **318 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

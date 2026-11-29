@@ -609,6 +609,85 @@ def _cmd_doctor(args) -> int:
     return EXIT_OK
 
 
+def _toolchain_data() -> dict:
+    """工具链信息 ✅（`info --json` 用 ✅ —— `_print_toolchain` 的机器可读版 ✅）。"""
+    import platform as _plat
+    import sys as _sys
+
+    data = {
+        "python": _sys.version.split()[0],
+        "executable": _sys.executable,
+        "platform": _plat.platform(),
+        "msvc": None,
+    }
+    try:
+        from .packaging.stubbuild import find_vcvars
+
+        data["msvc"] = str(find_vcvars())
+    except Exception as exc:  # noqa: BLE001 - 没装 VC 也要能输出其余字段
+        data["msvc_error"] = type(exc).__name__
+    return data
+
+
+def _info_data(cfg) -> dict:
+    """`info` 的结构化数据 ✅（JSON 输出 ✅ + 人读输出共享同一份来源 ✅）。"""
+    import json as _json
+
+    from .build.pipeline import _site_packages
+    from .packaging import defaults
+
+    policy = defaults.apply_policy(cfg.policy)
+    report_path = cfg.project_root / "build" / "cratix" / "report.json"
+    last_build = None
+    if report_path.is_file():
+        try:
+            rep = _json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rep = None
+        if isinstance(rep, dict):
+            cov = (rep.get("aot") or {}).get("coverage") or {}
+            last_build = {
+                "report": str(report_path),
+                "artifacts": [
+                    {"path": str(item.get("path", "")), "bytes": int(item.get("bytes") or 0)}
+                    for item in (rep.get("artifacts") or [])
+                ],
+                "targets": [str(p) for p in (rep.get("targets") or [])],
+                "aot": {
+                    "functions_total": cov.get("functions_total"),
+                    "functions_aot": cov.get("functions_aot"),
+                    "functions_fallback": cov.get("functions_fallback"),
+                    "ratio": cov.get("ratio"),
+                },
+                "missing_tops": [str(x) for x in (rep.get("missing_tops") or [])],
+                "empty_include_patterns": [str(x) for x in (rep.get("empty_include_patterns") or [])],
+            }
+    return {
+        "config": str(cfg.path),
+        "project_root": str(cfg.project_root),
+        "product": {"name": cfg.name, "version": cfg.version},
+        "entry": cfg.entry,
+        "targets": list(cfg.targets),
+        "backend": cfg.backend,
+        "probe": cfg.probe,
+        "console": bool(cfg.console),
+        "jobs": int(getattr(cfg, "jobs", 0) or 0),
+        "strict_aot": bool(getattr(cfg, "strict_aot", False)),
+        "policy": {
+            "exclude_modules": list(policy["exclude_modules"]),
+            "exclude_packages": list(policy["exclude_packages"]),
+            "native_in_package": list(policy["native_in_package"]),
+            "project_tops": list(policy["project_tops"]),
+        },
+        "include_modules": list(getattr(cfg, "include_modules", None) or []),
+        "include_files": list(getattr(cfg, "include_files", None) or []),
+        "site_roots": [str(p) for p in _site_packages()],
+        "warnings": list(getattr(cfg, "warnings", None) or []),
+        "last_build": last_build,
+        "toolchain": _toolchain_data(),
+    }
+
+
 def _cmd_info(args) -> int:
     """显示**生效的**配置 ✅（合并后的 ✅ + 裁剪表 ✅）。"""
     from .packaging import defaults
@@ -622,6 +701,14 @@ def _cmd_info(args) -> int:
         _print_toolchain()
         return EXIT_USAGE
     cfg = load_config(config_path)
+    # **`--json`** ✅：给人看的告警走 stderr ✅，stdout 只留一份可解析的 JSON ✅。
+    if getattr(args, "json", False):
+        import json as _json
+
+        # 告警本来就写 stderr ✅ -> stdout 只有 JSON ✅
+        _print_config_warnings(cfg)
+        print(_json.dumps(_info_data(cfg), ensure_ascii=False, indent=2))
+        return EXIT_OK
     _print_config_warnings(cfg)
     print("配置文件：" + str(cfg.path))
     print("项目根  ：" + str(cfg.project_root))
@@ -767,6 +854,7 @@ def main(argv: list[str] | None = None) -> int:
     p_doctor.set_defaults(func=_cmd_doctor)
     p_info = sub.add_parser("info", help="显示生效的配置")
     p_info.add_argument("--config", default="")
+    p_info.add_argument("--json", action="store_true", help="机器可读输出（配置 + 工具链 + 上次构建摘要）")
     p_info.set_defaults(func=_cmd_info)
 
     args = parser.parse_args(argv)
