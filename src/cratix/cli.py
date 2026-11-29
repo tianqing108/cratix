@@ -77,6 +77,17 @@ def _cmd_build(args) -> int:
         print("[cratix] --strict-aot / [compiler] strict_aot 需要 --backend aot（pyc 后端不会 AOT 编译任何函数，"
               "这个门禁等于没做检查）", file=sys.stderr)
         return EXIT_USAGE
+    # **`--clean`** ✅：清掉构建缓存（`build/cratix` ✅）—— 增量/指纹/压缩缓存全在这里 ✅，
+    # 产物目录 `build/public` 不动 ✅（下一次构建会覆盖 ✅，也方便对比新旧产物 ✅）。
+    if getattr(args, "clean", False):
+        import shutil as _shutil
+
+        cache_dir = cfg.build_dir
+        if cache_dir.is_dir():
+            _shutil.rmtree(cache_dir, ignore_errors=True)
+            print("[cratix] --clean：已清空构建缓存 " + str(cache_dir))
+        else:
+            print("[cratix] --clean：构建缓存本来就不存在 " + str(cache_dir))
     quiet = bool(getattr(args, "quiet", False))
     if not quiet:
         print(f"[cratix] 项目：{cfg.name} {cfg.version}  入口：{cfg.entry}")
@@ -783,6 +794,8 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--backend", choices=["pyc", "aot"], help="编译后端")
     p_build.add_argument("--probe", choices=["on", "off", "strict"], help="差分探针模式")
     p_build.add_argument("--quiet", action="store_true", help="只打印警告/错误与最终摘要")
+    p_build.add_argument("--clean", action="store_true",
+                        help="先清空构建缓存（build/cratix）再构建；产物目录不动")
     p_build.add_argument("--jobs", type=int, default=None, metavar="N",
                          help="并发压缩路数（0 = 自动；1 = 串行；也可用 CRATIX_JOBS 环境变量）")
     # **白名单**：与 --strict-aot 成对放在同一个 parser 上（p_build）——
