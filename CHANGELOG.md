@@ -67,6 +67,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **启动耗时诊断**：`CRATIX_STARTUP_TIMING=1` 时引导模块按阶段打印耗时（bootstrap 导入 / 读取清单 / 装配元数据 / 隔离用户 site / 安装 finder / 引导完成），默认关闭零开销。
 - **类/继承/属性模糊测试**：36 组随机类（槽位类、property 链、继承 + super、`__add__`/`__eq__`/`__repr__`、classmethod/staticmethod、跨类调用）× 4 组输入 = 144 次比较全一致；129 个函数进 AOT、0 回退。
 - **语句级模糊测试**：60 个随机语句模板（for/while + break/continue/else、try/except/finally、嵌套循环、推导式、星号解包、条件表达式）× 5 组输入 = 300 次比较，AOT 与源码一致且全部函数进 AOT。
 - **字符串/列表方法模糊测试**：120 个随机方法链（upper/split/strip/replace/find/count/切片 + append/sort/reverse/pop）× 7 组输入 = 560 次比较，AOT 与源码一致。
@@ -106,7 +107,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：310 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：311 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。

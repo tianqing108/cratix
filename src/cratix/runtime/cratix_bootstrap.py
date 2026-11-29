@@ -21,7 +21,27 @@ import importlib.util
 import json
 import os
 import sys
+import time as _time
 import zipfile
+
+# **启动耗时诊断** ✅：`CRATIX_STARTUP_TIMING=1` 时把各阶段耗时打到 stderr ✅
+# （用户报"产物启动慢"时能一眼看出是引导/装 finder/导入哪个包 ✅）。
+_T0 = _time.perf_counter()
+_TIMING = os.environ.get("CRATIX_STARTUP_TIMING") == "1"
+
+
+def _mark(label):
+    """打一行阶段耗时 ✅（默认关闭 ✅，零开销 ✅）。"""
+    if not _TIMING:
+        return
+    try:
+        msec = (_time.perf_counter() - _T0) * 1000.0
+        sys.stderr.write("[cratix] 启动 %-18s %8.2f ms\n" % (label, msec))
+    except Exception:  # noqa: BLE001 - 诊断代码不能影响启动
+        pass
+
+
+_mark("bootstrap 导入")
 
 _ZIP = None
 _META = None
@@ -206,6 +226,7 @@ def cratix_boot():
     global _TABLE, _VIRTUAL_ROOT
 
     meta = _load_meta()
+    _mark("读取清单")
     _TABLE = {}
     for rec in meta.get("extensions", []):
         _TABLE[rec["module"]] = rec
@@ -213,12 +234,15 @@ def cratix_boot():
 
     _ensure_std_streams()
     _apply_compat(meta)
+    _mark("装配元数据")
     if os.environ.get("CRATIX_ALLOW_USER_SITE") != "1":
         _disable_host_user_site()
+    _mark("隔离用户 site")
 
     # **诊断开关** ✅：CRATIX_NO_FINDER=1 ✅ -> 不装 AOT finder ✅（模块回退 .pyc ✅）
     if _TABLE and not os.environ.get("CRATIX_NO_FINDER"):
         _install_aot_finder(_TABLE)
+    _mark("安装 AOT finder")
 
     # **工作目录默认不动**（#206）：以前这里无条件 `chdir(exe 目录)`，
     # 结果**命令行工具拿到相对路径就找不到文件**（实测：`stats.exe samples/a.json` 报
@@ -245,4 +269,5 @@ def cratix_boot():
         _mp.freeze_support()
         return 0
 
+    _mark("引导完成")
     return 0

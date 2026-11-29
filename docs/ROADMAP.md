@@ -3740,6 +3740,33 @@ SyntaxError（unterminated string literal ✅）；换成不含换行的字面�
 **测试数** ✅：309 -> **310** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1973.6 s** ✅ / **310 项测试** ✅）。
+## 追加：#335 启动耗时诊断 ✅（`CRATIX_STARTUP_TIMING=1` ✅）
+
+**动机** ✅：用户报"产物启动慢"时 ✅，我们只能猜是引导 ✅ / 装 finder ✅ / 导入某个包 ✅ /
+还是 stub 映射解释器 ✅ —— 没有观测手段 ✅。
+
+**改法** ✅：引导模块加一处**零开销开关** ✅ ——
+`CRATIX_STARTUP_TIMING=1` 时把各阶段耗时打到 stderr ✅：
+
+| 阶段 | hello 实测 |
+| --- | --- |
+| bootstrap 导入 | 0.01 ms ✅ |
+| 读取清单（601 条 ✅） | **7.59 ms** ✅ |
+| 装配元数据 | +0.07 ms ✅ |
+| 隔离用户 site | +0.07 ms ✅ |
+| 安装 AOT finder | +0.02 ms ✅ |
+| 引导完成 | **7.77 ms** ✅ |
+
+**这条诊断立刻给出了结论** ✅：引导只占 **~8 ms** ✅，产物总启动 ~276 ms ✅
+（同机 `python -c pass` 已经 85–105 ms ✅）-> 大头在 stub 映射解释器与进程启动 ✅，
+**不在** Python 引导层 ✅ —— 后续要优化启动，方向明确了 ✅（记录进 ROADMAP ✅）。
+
+**测试** ✅：`tests/e2e/test_startup_timing.py` ✅ —— 同一个产物跑两次 ✅：
+不设环境变量时 stderr **不能**有 `[cratix] 启动` ✅；设了必须包含 `bootstrap 导入` 与 `引导完成` ✅。
+
+**测试数** ✅：310 -> **311** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2062.5 s** ✅ / **311 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
