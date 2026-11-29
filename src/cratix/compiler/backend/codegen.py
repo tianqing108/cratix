@@ -515,6 +515,8 @@ def generate_function(gen: FunctionGen) -> str:
     # **interned 属性名** ✅ —— 必须声明在函数顶部 ✅（块内声明在别的分支不可见 ✅ ✅）
     for ref in sorted(gen.declared_attrs):
         decls.append("    static PyObject *" + ref + " = NULL;")
+    for _stup in getattr(gen, "static_tuples", []):
+        decls.append("    static PyObject *" + _stup + " = NULL;")
     cleanup = []
     # **cratix_kwv 是借用引用** ✅（PyDict_GetItemWithError ✅）—— **不能 DECREF** ✅
     # （多 DECREF 一次 ✅ → 提前释放 ✅ → 后续 use-after-free ✅ → 访问违例 ✅）
@@ -1921,6 +1923,8 @@ class FunctionGen:
         self.fastcall = False
         # **绑定结束的落点标签** ✅（快路径跳到它 ✅）
         self.bound_label = ""
+        # **单参直调的复用元组** ✅（每个调用点一个 ✅）：省掉每次 `PyTuple_New` ✅。
+        self.static_tuples: list = []
         # **`cratix_shifted` 是否真的声明过** ✅（清理段要用同一个判据 ✅）
         self.used_shifted = False
         self.cells_var = ""
@@ -2014,6 +2018,12 @@ class FunctionGen:
 
     def local_var(self, name: str) -> str:
         return c_ident(name)
+
+    def new_static_tuple(self) -> str:
+        """**每个调用点一个静态元组** ✅（懒创建 ✅，只给"目标一定是 AOT 函数"的直调用 ✅）。"""
+        name = "cratix_stup" + str(len(self.static_tuples))
+        self.static_tuples.append(name)
+        return name
 
     def new_int_helper(self) -> str:
         """int 临时变量 ✅（比较结果等 ✅）。"""
@@ -4667,6 +4677,24 @@ class FunctionGen:
             receiver = self.emit_expr(target.kids[0])
             arg_vals = [self.emit_expr(child) for child in positional]
             # **方法描述符的原生函数** ✅ 只收"非 self"参数 ✅（self 走 C 的 self ✅）
+            if len(arg_vals) == 1:
+                # **单参直调复用元组** ✅：目标**一定是 AOT 函数** ✅（AOT 绑定立即 INCREF 参数 ✅，
+                # 不会把元组存下来 ✅）-> 每次省一次 `PyTuple_New` + `Py_DECREF` ✅。
+                # 元组放回 `None` ✅：不把最后一个参数一直吊在静态变量里 ✅。
+                stup = self.new_static_tuple()
+                self.emit("if (" + stup + " == NULL) {")
+                self.emit("    " + stup + " = PyTuple_New(1);")
+                self.emit("    if (" + stup + " == NULL) goto cratix_error;")
+                self.emit("    Py_INCREF(Py_None);")
+                self.emit("    PyTuple_SET_ITEM(" + stup + ", 0, Py_None);")
+                self.emit("}")
+                self.emit("Py_INCREF(" + arg_vals[0] + ");")
+                self.emit("PyTuple_SET_ITEM(" + stup + ", 0, " + arg_vals[0] + ");")
+                self.emit(t + " = " + direct + "(" + receiver + ", " + stup + ", NULL);")
+                self.emit("Py_INCREF(Py_None);")
+                self.emit("PyTuple_SET_ITEM(" + stup + ", 0, Py_None);")
+                self.emit("if (" + t + " == NULL) goto cratix_error;")
+                return True
             args_tuple = self.new_tmp()
             self.emit(args_tuple + " = PyTuple_New(" + str(len(arg_vals)) + ");")
             self.emit("if (" + args_tuple + " == NULL) goto cratix_error;")

@@ -3579,6 +3579,30 @@ if (PyDict_CheckExact(d)) {  // 精确 dict：PyDict_Next 直接拿键值（零�
 自定义 mapping（`items()` 返回列表 ✅）；构建/类/codegen_edges 回归 10 项全绿 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1864.2 s** ✅ / **306 项测试** ✅）。
+## 追加：#328 单参直调复用元组 ✅（性能）
+
+**背景** ✅：`self.step(i)` 这类**单参**直调每次都要 `PyTuple_New(1)` + `Py_DECREF` ✅ ——
+一次真分配 ✅；`corpus_methods.self_calls` 的循环里占了可观比例 ✅。
+
+**为什么可以复用** ✅：直调的目标**一定是 AOT 函数** ✅ —— AOT 绑定在函数入口**立即** INCREF 参数 ✅，
+**不会把 args 元组存下来** ✅ -> 调用返回后元组可以安全地留给下一次 ✅。
+（通用调用路径仍然每次新建 ✅ —— 那里目标可能是 Python 函数 ✅。）
+
+**改法** ✅：每个直调调用点生成一个 `static PyObject *cratix_stupN` ✅（懒创建 ✅），
+调用前 `Py_INCREF(arg); PyTuple_SET_ITEM(tup, 0, arg)` ✅，调用后**放回 `None`** ✅
+（不把最后一个参数一直吊在静态变量里 ✅）。
+
+**基准实测** ✅（`--repeat 5` ✅，两次重复 ✅）：
+
+| case | 改前 | 改后 |
+| --- | --- | --- |
+| `corpus_methods.self_calls` | 1.11x | **1.26–1.29x** ✅ |
+| `corpus_methods.attribute_reads` | 1.12x | **1.14x** ✅ |
+| GEO（全部） | 1.47x | **1.47–1.52x** ✅ |
+
+**验证** ✅：类/语料/构建/codegen_edges/增量 回归 **11 项全绿** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1877.7 s** ✅ / **306 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
