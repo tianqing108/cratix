@@ -3959,6 +3959,38 @@ CI 里想按项判定只能抓 stdout 文本 ✅。
 **测试数** ✅：321 -> **322** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2214.6 s** ✅ / **322 项测试** ✅）。
+## 追加：#344 `cratix verify --json` ✅
+
+**动机** ✅：`build/info/doctor/deps/explain` 都有 `--json` ✅，只剩 `verify` ✅ ——
+而 CI 里"产物跑起来了吗 / 零落盘了吗"正是要靠它判定的 ✅。
+
+**改法** ✅：结果收进 `checks` ✅，人读行用 `say()` 统一开关 ✅：
+
+```json
+{"ok": true, "exe": "...", "checks": {
+   "zero_disk": {"ok": true, "zero_disk": true, "exit_code": 0, "runtime_files": [], "runtime_file_count": 0},
+   "run": {"ok": true, "mode": "entry", "exit_code": 0, "stdout_first_line": "...", "stdout_tail": [...], "stderr_tail": [...]},
+   "no_console": {"ok": true, "exit_code": 0}}}
+```
+
+- `run.mode` 明确区分**冒烟**（内置入口）与**真实入口**（`--entry`）✅ —— 避免把冒烟当业务已验证 ✅；
+- 退出码与人读模式一致 ✅；`--json` 时不打印 `[cratix] 验证：...` 等装饰行 ✅。
+
+**测试** ✅：`tests/e2e/test_verify_json.py` ✅ —— 真构建 + `verify --entry --json` ✅：
+JSON 可解析 ✅、`exe` 存在 ✅、`run.mode == entry` ✅、退出码 0 ✅、`stdout_first_line` 含应用输出 ✅。
+
+**测试数** ✅：322 -> **323** ✅（README / CHANGELOG 同步 ✅）。
+
+## 追加：#344b 第 120 轮全量质量门 ✅（--full ✅）
+
+**结果** ✅（`python scripts/check.py --full` ✅）：
+
+- 总耗时 **2581.0 s** ✅（各步骤之和 3017.6 s ✅ —— 探针并行 ✅）；
+- **323 项测试** 单元测试 **2177.8 s** ✅；覆盖率扫描 **57.4 s**（AOT 15027 / 回退 439 / 崩溃 0 ✅）；
+- **第三方包探针全绿** ✅：pip（7 项 ✅）/ _pytest（8 项 ✅）/ openpyxl（5 项 ✅）/ pluggy（9 项 ✅），差异 0 / 失败 0 ✅；
+- **克隆自检** ✅：干净克隆能构建 hello（严格 AOT ✅）并能跑一组快速测试 ✅（57.7 s ✅）；
+- **性能基准** ✅：`GEO-MEAN(全部) 1.49x` ✅（门槛 1.10x ✅）、`GEO-MEAN(corpus_basic) 1.40x` ✅。
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -442,21 +442,38 @@ def _cmd_verify(args) -> int:
         else:
             print("[cratix] 找不到产物（先跑 cratix build）", file=sys.stderr)
         return EXIT_RUNTIME_FAIL
-    print(f"[cratix] 验证：{exe}")
+    if not getattr(args, "json", False):
+        print(f"[cratix] 验证：{exe}")
     # **平台接口** ✅（M6 ✅ —— 零落盘/无句柄启动都由平台实现 ✅）
     plat = platforms.current()
     ok = True
+    # **`--json`** ✅：逐项结果结构化输出 ✅（CI 里不用解析人读行 ✅）。
+    json_mode = bool(getattr(args, "json", False))
+    checks = {}
+
+    def say(text: str) -> None:
+        if not json_mode:
+            print(text)
+
     if args.zero_disk:
         result = plat.zero_disk_check(exe)
-        print("[cratix] 零落盘复检：" + ("PASS" if result["zero_disk"] else "FAIL"))
+        checks["zero_disk"] = {
+            "ok": bool(result["ok"]),
+            "zero_disk": bool(result["zero_disk"]),
+            "exit_code": result["exit_code"],
+            "runtime_files": list(result["runtime_files"])[:50],
+            "runtime_file_count": len(result["runtime_files"]),
+        }
+        say("[cratix] 零落盘复检：" + ("PASS" if result["zero_disk"] else "FAIL"))
         if result["runtime_files"]:
-            print("  运行期新增文件：" + ", ".join(result["runtime_files"][:10]))
+            say("  运行期新增文件：" + ", ".join(result["runtime_files"][:10]))
         if result["exit_code"] != 0:
-            print("  退出码 " + str(result["exit_code"]))
+            say("  退出码 " + str(result["exit_code"]))
         ok = ok and result["ok"]
     if args.no_console:
         result = plat.no_console_check(exe)
-        print(
+        checks["no_console"] = {"ok": bool(result["ok"]), "exit_code": result["exit_code"]}
+        say(
             "[cratix] 无标准句柄启动："
             + ("PASS" if result["ok"] else "FAIL")
             + "（退出码 " + str(result["exit_code"]) + "）"
@@ -465,9 +482,10 @@ def _cmd_verify(args) -> int:
     if not args.zero_disk and not args.no_console:
         # **默认只验"冒烟入口"**（运行时/载荷能起来）；
         # `--entry` 则跑**应用真实入口** —— 此时退出码非 0 即失败（能抓到业务级启动错误）。
-        if getattr(args, "entry", False):
+        entry_mode = bool(getattr(args, "entry", False))
+        if entry_mode:
             env = plat.sanitized_env({})
-            print("[cratix] 运行模式：应用真实入口（--entry）")
+            say("[cratix] 运行模式：应用真实入口（--entry）")
         else:
             env = plat.sanitized_env({"CRATIX_ENTRY": "cratix_smoke:run"})
         proc = subprocess.Popen(
@@ -485,22 +503,38 @@ def _cmd_verify(args) -> int:
         stdout = out.decode("utf-8", "replace").strip()
         stderr = err.decode("utf-8", "replace").strip()
         ok = proc.returncode == 0
+        checks["run"] = {
+            "ok": bool(ok),
+            "mode": "entry" if entry_mode else "smoke",
+            "exit_code": proc.returncode,
+            "stdout_first_line": (stdout.splitlines()[0][:200] if stdout else ""),
+            "stdout_tail": stdout.splitlines()[-30:],
+            "stderr_tail": stderr.splitlines()[-30:],
+        }
         if ok:
             # 成功只回显**首行**：冒烟输出可能很长，不需要全量刷屏
             if stdout:
-                print("  stdout: " + stdout.splitlines()[0][:200])
+                say("  stdout: " + stdout.splitlines()[0][:200])
         else:
             # 失败时给出**尾部**（最多 30 行）+ 排查提示：这才是用户真正需要的
-            print("  --- 产物输出（末尾 30 行）---")
+            say("  --- 产物输出（末尾 30 行）---")
             for line in (stdout or "").splitlines()[-30:]:
-                print("  | " + line)
+                say("  | " + line)
             for line in (stderr or "").splitlines()[-30:]:
-                print("  ! " + line)
-            print("  排查：设 CRATIX_DEBUG=1 重跑可看完整日志；GUI 形态失败还会在产物目录写错误日志")
-        print("[cratix] 产物运行：" + ("PASS" if ok else "FAIL") + "（退出码 " + str(proc.returncode) + "）")
+                say("  ! " + line)
+            say("  排查：设 CRATIX_DEBUG=1 重跑可看完整日志；GUI 形态失败还会在产物目录写错误日志")
+        say("[cratix] 产物运行：" + ("PASS" if ok else "FAIL") + "（退出码 " + str(proc.returncode) + "）")
         # **别让默认冒烟被当成“应用已验证”** ✅：默认只起运行时/载荷 ✅，业务入口要 --entry ✅。
-        if ok and not getattr(args, "entry", False):
-            print("  提示：默认只跑启动冒烟（内置 cratix_smoke）；要跑应用真实入口加 --entry")
+        if ok and not entry_mode:
+            say("  提示：默认只跑启动冒烟（内置 cratix_smoke）；要跑应用真实入口加 --entry")
+    if json_mode:
+        import json as _json
+
+        print(_json.dumps({
+            "ok": bool(ok),
+            "exe": str(exe),
+            "checks": checks,
+        }, ensure_ascii=False, indent=2))
     return EXIT_OK if ok else EXIT_RUNTIME_FAIL
 
 
@@ -911,6 +945,7 @@ def main(argv: list[str] | None = None) -> int:
                           help="跑应用真实入口（默认跑内置冒烟入口）")
     p_verify.add_argument("--zero-disk", action="store_true", help="零落盘复检（独立 TEMP 目录 before/after）")
     p_verify.add_argument("--no-console", action="store_true", help="无标准句柄启动复检（= Explorer 双击）")
+    p_verify.add_argument("--json", action="store_true", help="机器可读输出（ok + 各项检查明细）")
     p_verify.set_defaults(func=_cmd_verify)
 
     p_init = sub.add_parser("init", help="生成项目脚手架")
