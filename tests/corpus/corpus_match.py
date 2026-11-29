@@ -414,3 +414,10 @@ def match_builtin_seq_class(data):
             return "empty"
         case _:
             return "other"
+
+
+def class_sorted_fast(values):
+    # **sorted 直译** ✅：返回新列表 ✅、不改入参 ✅
+    out = sorted(values)
+    out.append(0)
+    return [out, list(values)]

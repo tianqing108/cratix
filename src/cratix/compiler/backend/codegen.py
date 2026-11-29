@@ -4002,6 +4002,14 @@ class FunctionGen:
             self.emit(t + " = PyNumber_Float(" + v + ");")
             self.emit("if (" + t + " == NULL) goto cratix_error;")
             return True
+        if name == "sorted" and len(args) == 1:
+            # **`sorted(iterable)` 直译** ✅：`PySequence_List` + `PyList_Sort` ✅
+            # （与内建一致：返回**新列表** ✅、不改原对象 ✅；只认单个位置参数 ✅）。
+            v = self.emit_expr(args[0])
+            self.emit(t + " = PySequence_List(" + v + ");")
+            self.emit("if (" + t + " == NULL) goto cratix_error;")
+            self.emit("if (PyList_Sort(" + t + ") < 0) goto cratix_error;")
+            return True
         if name == "abs" and len(args) == 1:
             v = self.emit_expr(args[0])
             self.emit(t + " = PyNumber_Absolute(" + v + ");")

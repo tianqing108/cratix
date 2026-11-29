@@ -411,6 +411,7 @@ def op_match(out_dir: Path) -> dict:
         "property_chain": mod.class_property_chain(),
         "property_chain_extra": mod.class_property_chain_extra(),
         "match_builtin_seq": [mod.match_builtin_seq_class({"items": [1, 2], "tag": "t"}), mod.match_builtin_seq_class({"items": []}), mod.match_builtin_seq_class({"x": 1})],
+        "sorted_fast": mod.class_sorted_fast([3, 1, 2]),
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

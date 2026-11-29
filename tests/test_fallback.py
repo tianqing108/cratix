@@ -430,6 +430,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["property_chain_extra"], [13, True])
         # **内置序列类模式** ✅（`list(x)` 绑整个 list ✅）
         self.assertEqual(data["match_builtin_seq"], [[[1, 2], "t"], "empty", "other"])
+        # **sorted 直译**：新列表 + 不改入参
+        self.assertEqual(data["sorted_fast"], [[1, 2, 3, 0], [3, 1, 2]])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],

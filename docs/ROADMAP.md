@@ -3321,6 +3321,27 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 `pdb.py` 的 match 回退从 **5 -> 2** ✅；覆盖率：AOT 15026 -> **15028** ✅、回退 440 -> **438** ✅、比例 **0.972** ✅、**0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2060.1 s** ✅ / **304 项测试** ✅）。
+## 追加：#318 `sorted(iterable)` 直译 ✅（性能）
+
+**背景** ✅：`sorted(x)` 以前走通用调用（`cratix_load_key` 找 `sorted` ✅ + vectorcall ✅）；
+基准里 `mixed`（`sorted(kw)` ✅）和 `containers`（`sorted(data)` ✅）都在这里花时间 ✅。
+
+**改法** ✅：`emit_fast_builtin` 增加 `sorted` 单位置参数快路径 ✅ ——
+`PySequence_List(iterable)` + `PyList_Sort(list)` ✅（语义与内建一致 ✅：返回**新列表** ✅、不改入参 ✅）。
+
+**基准实测** ✅（`--repeat 5`，同机同负载对照 ✅）：
+
+| case | 改前 | 改后 |
+| --- | --- | --- |
+| `corpus_basic.mixed` | 1.06x | **1.52x** ✅ |
+| `corpus_basic.containers` | 1.14x | **1.29x** ✅ |
+| GEO（全部） | 1.31x | **1.35x** ✅ |
+
+**一个诚实的观察** ✅：`corpus_basic.strings`（不用 sorted ✅）在改后测到 0.84x ✅、改前 0.93x ✅ ——
+同一模块的 C 代码布局变了 ✅，微基准对**代码布局**敏感 ✅（两次重复稳定 ✅）。
+总 GEO 是上升的 ✅，单例回退记录在此 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2084.0 s** ✅ / **304 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
