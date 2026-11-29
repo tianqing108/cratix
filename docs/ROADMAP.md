@@ -3494,6 +3494,28 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 语料新增 `class_str_case_methods` ✅（`"hEllo wORLD"` -> title/capitalize/casefold/swapcase ✅）。
 
 **本轮验收** ✅：`python scripts/check.py --full` -> **质量门 PASS ✅**（**2066.6 s** ✅ / **304 项测试** ✅ / 探针与克隆自检全绿 ✅）。
+## 追加：#325 AOT 模块并发编译 ✅（`--jobs` 也管编译 ✅）
+
+**背景** ✅：`--jobs` 以前只管**载荷压缩** ✅；AOT 模块编译是**串行**的 ✅ ——
+一个 40 模块的工程要等 40 次 `cl.exe` 依次跑完 ✅（每次约 1 s ✅ 起 ✅）。
+
+**改法** ✅：
+
+1. `aot.compile_modules(..., jobs=N)` ✅：>1 时用 `ThreadPoolExecutor` 并发 ✅；
+   每个模块的编译是**独立**的 ✅（独立临时目录 ✅ + 独立指纹戳 ✅ -> 不会互相踩 ✅），
+   结果按**输入顺序**回收 ✅（构建可复现 ✅）；
+2. `compile_modules` 里的单模块逻辑抽成 `_compile_one` ✅（串行/并发共用同一套语义 ✅ ——
+   失败原因字符串、`on_result` 回调顺序都不变 ✅）；
+3. `[build] jobs` / `--jobs` 直接复用 ✅：`0` = 自动（上限 4 路 ✅，cl.exe 单进程就吃满一核 ✅）、
+   `1` = 串行 ✅、`N` = N 路 ✅。
+
+**实测** ✅：新增 `tests/e2e/test_parallel_compile.py` ✅ —— 同一个 3 模块工程 ✅
+分别用 `--jobs 1` 和 `--jobs 4` 各构建一次（各自全新目录 ✅，不会命中增量缓存 ✅），
+两个产物输出一致 ✅（`sum=5` / `mul=20` ✅）。
+
+**测试数** ✅：304 -> **305** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1840.8 s** ✅ / **305 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

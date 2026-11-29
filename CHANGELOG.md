@@ -62,6 +62,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **AOT 模块并发编译**：`--jobs N`（`0` 自动、`1` 串行）现在也管模块编译（每模块独立临时目录/指纹，结果顺序与串行一致）；新增 e2e 对比串行/4 路产物输出一致。
 - **内置序列类模式**：`case {"items": list(x)}` 这类「单个位置子模式」绑定的是**主语本身**（PEP 634 语义），pdb 的协议校验因此进入 AOT。
 - **现代特性集成 e2e**：元类 + property 链（叠装饰器）+ 类体 del 方法 + `@`/`@=` + 嵌套类模式 + 模块级控制流 def 打进同一个产物 ✅。
 - **property 链**（`@property` + `@x.setter/getter/deleter`，可叠额外装饰器 ✅）：整组按源码 exec 到类命名空间（语义与 CPython 一致），类不再整类回退。
@@ -96,7 +97,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：304 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：305 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。

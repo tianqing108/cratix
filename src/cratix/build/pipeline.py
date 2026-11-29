@@ -28,6 +28,18 @@ import sys
 import sysconfig
 import time
 from dataclasses import dataclass, field
+
+
+def _auto_compile_jobs() -> int:
+    """**AOT 模块编译的自动并发路数** ✅（`--jobs 0` 或未指定时 ✅）。
+
+    4 路封顶 ✅：cl.exe 单个进程就吃满一个核还带内存 ✅ —— 再高收益小、峰值内存大 ✅。
+    """
+    try:
+        cpu = os.cpu_count() or 1
+    except Exception:  # noqa: BLE001 - 极端环境拿不到 CPU 数 ✅
+        cpu = 1
+    return max(1, min(4, cpu))
 from pathlib import Path
 
 from ..config import Config
@@ -632,6 +644,8 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
             build_dir / "aot",
             prefix,
             options=cfg.entry + "|" + str(cfg.probe),
+            # **`--jobs` 也管 AOT 模块编译** ✅：每个模块独立临时目录/指纹 ✅ -> 可并发 ✅
+            jobs=(cfg.jobs if cfg.jobs > 0 else _auto_compile_jobs()),
         )
         entries.update(aot_entries)
         extensions.extend(aot_records)
