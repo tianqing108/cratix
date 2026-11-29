@@ -3889,6 +3889,30 @@ deflate/stored 两种条目 ✅、缺失条目抛 KeyError ✅、**带 1 KB 前�
 **测试数** ✅：318 -> **319** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2232.3 s** ✅ / **319 项测试** ✅）。
+## 追加：#341 `docs/env-vars.md` 环境变量参考 ✅
+
+**动机** ✅：`CRATIX_*` 开关这些年散落在 stub/引导/构建器各处 ✅（诊断 ✅、隔离 ✅、形态切换 ✅），
+用户报问题时**没人知道有这些开关** ✅，我们自己也要翻代码 ✅。
+
+**做法** ✅：新建 `docs/env-vars.md` ✅ —— 四张表 ✅：
+
+1. **构建 / CLI** ✅：`CRATIX_CONFIG` / `CRATIX_JOBS` / `CRATIX_SITE_PACKAGES` / `CRATIX_PYTHON_HOME` /
+   `CRATIX_FASTCALL` / `CRATIX_VERIFY_TMP` / `CRATIX_QT_CACHE` / `CRATIX_QT_DISK` ✅；
+2. **产物运行期** ✅：`CRATIX_ENTRY` / `CRATIX_CODE` / `CRATIX_DEBUG` / `CRATIX_LOG` /
+   `CRATIX_STARTUP_TIMING` / `CRATIX_NO_FINDER` / `CRATIX_ALLOW_USER_SITE` / `CRATIX_CHDIR_EXE_DIR` /
+   `CRATIX_INTERP=disk` / `CRATIX_PYTHONHOME` / `CRATIX_CONSOLE` / `CRATIX_NO_ERRORBOX` ✅；
+3. **诊断开关** ✅：`CRATIX_VEH` / `CRATIX_TLSW` / `CRATIX_NO_DUPHOOK` / `CRATIX_NOVFS` / `CRATIX_M0` ✅；
+4. **内部变量** + 明确区分**编译期宏**（`CRATIX_REGION_BYTES` / `CRATIX_INFLIGHT_MAX` /
+   `CRATIX_TLS_MAX_MODULES` —— 这些**不能**当环境变量用 ✅）。
+
+README 顶部加链接 ✅。
+
+**防漂移** ✅：新增 `tests/test_docs_env_vars.py` ✅ —— 反向解析文档里的 `CRATIX_*` ✅，
+**每一个都必须在 `src/` 里真实出现** ✅（文档写了实现没有 -> 测试失败 ✅）。
+
+**测试数** ✅：319 -> **320** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2215.3 s** ✅ / **320 项测试** ✅ / 文档 13 份 ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

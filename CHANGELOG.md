@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`docs/env-vars.md` 环境变量参考**：构建期/运行期/诊断开关/内部变量四张表，另加一条自检测试（文档里的 `CRATIX_*` 必须在源码里真实存在）。
 - **`cratix build --clean`**：先清空构建缓存（`build/cratix`：AOT 产物/指纹/压缩缓存）再构建，产物目录 `build/public` 不动（方便对比新旧产物）。
 - **`cratix info --json`**：输出生效配置 + 裁剪表 + site 根 + 上次构建摘要（产物/覆盖率/缺失模块）+ 工具链，供 CI/工具解析（告警仍走 stderr）。
 - **启动耗时诊断**：`CRATIX_STARTUP_TIMING=1` 时引导模块与 stub 都按阶段打印耗时（stub 需同时设 `CRATIX_DEBUG=1`）；引导内 `json`/`zipfile` 改为懒导入并单列计时。实测热点：`import json` 43 ms、`import zipfile` 56 ms、`Py_InitializeEx` 44 ms、映射解释器 ~62 ms。
@@ -111,7 +112,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：319 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：320 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。
