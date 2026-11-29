@@ -421,3 +421,12 @@ def class_sorted_fast(values):
     out = sorted(values)
     out.append(0)
     return [out, list(values)]
+
+
+def class_str0_methods(text):
+    # **无参 str 方法直译** ✅：lower/upper/strip/isalnum ✅
+    kept = []
+    for ch in text.strip():
+        if ch.isalnum():
+            kept.append(ch.lower())
+    return ["".join(kept), text.upper(), text.islower()]

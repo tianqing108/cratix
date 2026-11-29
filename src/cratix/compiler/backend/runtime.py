@@ -107,6 +107,29 @@ done:
     return result;
 }
 
+/* **无参 str 方法的缓存** ✅ —— `s.lower()` / `ch.isalnum()` 这类 ✅：
+   每次走"属性查找 + 绑定方法对象"要分配 ✅；这里缓存 `str.lower` 的**方法描述符** ✅，
+   直接 `PyObject_CallOneArg(descr, obj)` ✅ -> 省掉绑定方法分配 ✅（逐字符扫描里很值钱 ✅）。 */
+static PyObject *cratix_str_desc(int index) {
+    static const char *names[] = {
+        "isalnum", "isalpha", "isdigit", "isspace", "islower", "isupper",
+        "lower", "upper", "strip", "lstrip", "rstrip", "isidentifier",
+    };
+    static PyObject *cache[12];
+    if (index < 0 || index >= 12) return NULL;
+    if (cache[index] == NULL) {
+        cache[index] = PyObject_GetAttrString((PyObject *)&PyUnicode_Type, names[index]);
+        if (cache[index] == NULL) return NULL;
+    }
+    return cache[index];  /* 借用引用 ✅ */
+}
+
+static PyObject *cratix_str_call0(PyObject *obj, int index) {
+    PyObject *descr = cratix_str_desc(index);
+    if (descr == NULL) return NULL;
+    return PyObject_CallOneArg(descr, obj);
+}
+
 /* **共享的空元组** ✅ —— `*rest` 没收到东西时不必每次分配 ✅（不可变 ✅ 可安全共享 ✅）。 */
 static PyObject *cratix_empty_tuple(void) {
     static PyObject *cached = NULL;

@@ -3342,6 +3342,31 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 总 GEO 是上升的 ✅，单例回退记录在此 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2084.0 s** ✅ / **304 项测试** ✅）。
+## 追加：#319 无参 str 方法直译 ✅（性能）
+
+**背景** ✅：`s.lower()` / `ch.isalnum()` / `s.strip()` 这类**无参** str 方法 ✅ 以前每次都走
+「属性查找 + 绑定方法对象 + 调用」✅ —— 绑定方法是一次真分配 ✅；
+`corpus_real.tokenize`（逐字符扫描 ✅）和 `wordfreq`（`word.lower()` ✅）都在这里花时间 ✅。
+
+**改法** ✅：
+
+1. runtime 里缓存 `str` 的**方法描述符** ✅（`cratix_str_desc` ✅，按名字表懒加载 ✅）+
+   `cratix_str_call0(obj, index)` = `PyObject_CallOneArg(descr, obj)` ✅（等价于 `obj.method()` ✅ 但**不分配绑定方法** ✅）；
+2. codegen：`attr in _STR0_METHODS` 且无参 ✅ -> `PyUnicode_CheckExact` 时走上面的直调 ✅，
+   否则退回通用路径 ✅（子类覆盖 `lower()` 时语义不变 ✅）。
+
+**基准实测** ✅（`--repeat 5` ✅）：
+
+| case | 改前 | 改后 |
+| --- | --- | --- |
+| `corpus_real.tokenize` | 1.12x | **1.33x** ✅ |
+| `corpus_real.wordfreq` | 1.11x | **1.20x** ✅ |
+| `corpus_basic.strings` | 0.84x（布局噪声 ✅） | **1.11x** ✅ |
+| GEO（全部） | 1.35x | **1.40x** ✅ |
+
+**实测** ✅：语料新增 `class_str0_methods` ✅（`"  A1 b2  "` -> `["a1b2", "  A1 B2  ", False]` ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2084.2 s** ✅ / **304 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

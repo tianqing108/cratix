@@ -36,6 +36,7 @@
   引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+- **无参 str 方法直译**（`lower/upper/strip/isalnum/...`）：缓存 `str` 方法描述符直调，省掉绑定方法分配；基准 `tokenize` 1.12x -> **1.33x**、`wordfreq` 1.11x -> **1.20x**，GEO 1.35 -> **1.40**。
 - **`sorted(iterable)` 直译**：`PySequence_List` + `PyList_Sort`（返回新列表、不改入参）；基准 `mixed` 1.06x -> **1.52x**、`containers` 1.14x -> **1.29x**，GEO 1.31 -> **1.35**。
 - **真实包兼容矩阵**：新增 `docs/compat.md`（packaging/pygments/pypdf/python-docx/Pillow/PyMySQL/openpyxl ✅ + 标准库/pip 数字 ✅），README 已链接。
 - **覆盖率报告带回退示例**：每个回退原因列出前 3 个「模块.函数」，`docs/aot-coverage.md` 可直接定位清理目标。

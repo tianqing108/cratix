@@ -23,6 +23,12 @@ from ..frontend.subset import Unsupported
 # 向量调用的参数槽位上限 ✅（超出走通用路径 ✅ ✅）。
 MAX_VECTORCALL_ARGS = 16
 
+# **无参 str 方法** ✅ —— 顺序必须与 `runtime.h` 里的 `cratix_str_desc` 一致 ✅。
+_STR0_METHODS = [
+    "isalnum", "isalpha", "isdigit", "isspace", "islower", "isupper",
+    "lower", "upper", "strip", "lstrip", "rstrip", "isidentifier",
+]
+
 # try/except 的实现上限 ✅（嵌套深度 ✅ / 每层 handler 数 ✅）。
 MAX_TRY_DEPTH = 12
 MAX_TRY_HANDLERS = 8
@@ -4393,6 +4399,23 @@ class FunctionGen:
         attr = target.get("attr")
         positional = node.kids[1:]
         receiver = target.kids[0]
+        # **无参 str 方法** ✅（`s.lower()` / `ch.isalnum()` / `s.strip()` ✅）：
+        # 缓存的**方法描述符**直接调 ✅ -> 省掉"绑定方法对象"的分配 ✅（逐字符扫描热点 ✅）。
+        if attr in _STR0_METHODS and not positional:
+            self.emit_attr_name(target)
+            obj = self.emit_expr(receiver)
+            idx = _STR0_METHODS.index(attr)
+            self.emit("if (PyUnicode_CheckExact(" + obj + ")) {")
+            self.emit("    " + t + " = cratix_str_call0(" + obj + ", " + str(idx) + ");")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("} else {")
+            self.emit("    PyObject *cratix_sm = PyObject_GetAttr(" + obj + ", " + self.attr_ref(target) + ");")
+            self.emit("    if (cratix_sm == NULL) goto cratix_error;")
+            self.emit("    " + t + " = PyObject_CallNoArgs(cratix_sm);")
+            self.emit("    Py_DECREF(cratix_sm);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("}")
+            return True
         if attr == "append" and len(positional) == 1:
             self.emit_attr_name(target)
             obj = self.emit_expr(receiver)

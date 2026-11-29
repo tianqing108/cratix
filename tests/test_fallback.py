@@ -432,6 +432,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["match_builtin_seq"], [[[1, 2], "t"], "empty", "other"])
         # **sorted 直译**：新列表 + 不改入参
         self.assertEqual(data["sorted_fast"], [[1, 2, 3, 0], [3, 1, 2]])
+        # **无参 str 方法**：isalnum/lower/upper/strip/islower
+        self.assertEqual(data["str0"], ["a1b2", "  A1 B2  ", False])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],
