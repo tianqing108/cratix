@@ -4008,6 +4008,27 @@ README 顶部加链接 ✅；文档自检 13 -> **14 份** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2218.7 s** ✅ / **323 项测试** ✅ / 文档 14 份 ✅）。
 
+## 追加：#346 严格 AOT + onedir 的中文/空格路径用例 ✅
+
+**动机** ✅：已有的 `test_unicode_path` 只覆盖 **pyc 后端 + onefile** ✅；
+而含空格/中文的路径最容易坏在两处 ✅：
+
+1. **AOT** 要把中文路径放上 MSVC 命令行 ✅（`cl.exe` 的编码/引号 ✅）；
+2. **onedir** 要让 stub 从**中文目录**里旁置的 `payload.zip` 读载荷 ✅（路径拼装/编码 ✅）。
+
+**做法** ✅：在 `tests/e2e/test_unicode_path.py` 增加一条 ✅ ——
+`中文 目录/proj` 下 `targets = ["onedir"]` + `backend = "aot"` + `strict_aot = true` ✅：
+
+- 断言构建退出码 0 ✅ 且输出里 `AOT 1` ✅（严格 AOT 真的生效 ✅，不是悄悄回退 ✅）；
+- 断言 `build/public/uniaot_0.1.0/uniaot.exe` 与同目录 `payload.zip` 都在 ✅；
+- 跑 onedir 产物 ✅，断言输出 `unicode-ok` ✅。
+
+**结论** ✅：两条路径都正常 ✅（本轮实测 25.7 s 完成 AOT + onedir 构建 ✅）——
+把"中文路径能不能用"从**人工试过**变成**回归用例** ✅。
+
+**测试数** ✅：323 -> **324** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2252.5 s** ✅ / **324 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
