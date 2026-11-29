@@ -608,7 +608,19 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
                 + "（否则产物无法启动）—— 已自动补回"
             )
     entries.update(payload.collect_native(site_packages, prefix, _native_list, log))
-    stdlib_ext = payload.collect_stdlib_extensions(prefix, log)
+    # **标准库扩展的收录口径** ✅：`[payload] ext_scope = "closure"` 时只收闭包里出现过的 ✅
+    # （closure.modules 是静态可达的全部模块名 ✅ -> 不会出现"带了没人用的 tcl/tk" ✅）。
+    _ext_allow = None
+    if str(getattr(cfg, "ext_scope", "all")) == "closure":
+        try:
+            # **闭包 + 显式 include_modules** ✅：标准库包装层（ssl/socket/sqlite3 ✅）
+            # 不在**项目**闭包里 ✅ -> 需要扩展时用 `[payload] include_modules` 点名 ✅
+            # （例如 `include_modules = ["_ssl", "_hashlib"]` ✅）。
+            _ext_allow = set(closure.modules) | {str(m) for m in (getattr(cfg, "include_modules", None) or ())}
+            log("[payload] ext_scope=closure：标准库扩展只收闭包/include_modules 里出现过的（共 " + str(len(_ext_allow)) + " 个模块名）")
+        except Exception:  # noqa: BLE001 - 拿不到闭包就退回 all（宁可大不能缺 ✅）
+            _ext_allow = None
+    stdlib_ext = payload.collect_stdlib_extensions(prefix, log, allow_modules=_ext_allow)
     entries.update(stdlib_ext["entries"])
     extensions.extend(stdlib_ext["extensions"])
     _fill_extension_dlls(entries, prefix, site_packages, log)

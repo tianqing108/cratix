@@ -69,6 +69,7 @@ def _cmd_build(args) -> int:
         "include_modules": list(getattr(args, "include_module", None) or []),
         "include_files": list(getattr(args, "include_file", None) or []),
         "jobs": _jobs_override,
+        "ext_scope": getattr(args, "ext_scope", None) or None,
     }
     cfg = load_config(config_path, overrides)
     _print_config_warnings(cfg)
@@ -1038,6 +1039,8 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--backend", choices=["pyc", "aot"], help="编译后端")
     p_build.add_argument("--probe", choices=["on", "off", "strict"], help="差分探针模式")
     p_build.add_argument("--quiet", action="store_true", help="只打印警告/错误与最终摘要")
+    p_build.add_argument("--ext-scope", choices=["all", "closure"], default=None,
+                        help="标准库 C 扩展收录口径：all（默认）收全部；closure 只收模块闭包里出现过的（更小）")
     p_build.add_argument("--json", action="store_true",
                         help="机器可读构建结果（stdout 只有一份 JSON；警告仍走 stderr）")
     p_build.add_argument("--clean", action="store_true",

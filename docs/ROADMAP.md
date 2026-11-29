@@ -4098,6 +4098,40 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 **测试数** ✅：324 -> **326** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2310.8 s** ✅ / **326 项测试** ✅）。
+## 追加：#350 `[payload] ext_scope` ✅（载荷 -51% ✅，航向已见 ✅）
+
+**动机** ✅：上一轮 `cratix payload` 指出 hello 的**原生依赖 37 条 9.9 MB** ✅ ——
+`python314.dll` 之外还有 **tcl90.dll / tcl9tk90.dll / libcrypto / libssl / sqlite3** ✅，
+而 hello 一行都用不到 ✅（`_tkinter` / `_ssl` / `_sqlite3` 这些标准库 C 扩展被**全量**收进来 ✅）。
+
+**改法** ✅：`[payload] ext_scope` ✅ + `--ext-scope` ✅：
+
+| 取值 | 语义 |
+| --- | --- |
+| `all`（默认 ✅） | 收 `DLLs/*.pyd` 全部扩展 ✅（动态 import 也能跑 ✅；体积大 ✅） |
+| `closure` | 只收**项目模块闭包 + `include_modules` 点名的**扩展 ✅（小 ✅；用到 `_ssl`/`_socket` 这类要显式点名 ✅） |
+
+**实测（hello ✅，同机 ✅）** ✅：
+
+| 指标 | all（默认） | closure |
+| --- | --- | --- |
+| 载荷条目 | 602 ✅ | **568** ✅ |
+| 压缩后 | 14.4 MB ✅ | **7.1 MB（-51%）** ✅ |
+| 原生依赖条目 | 37 ✅ | **3**（只有解释器本体 + 转发器 + zlib1 ✅） ✅ |
+| 最大条目 | `python314.dll` 2.2 MB ✅ | 同左（tcl/tk/crypto 全部消失 ✅） ✅ |
+
+**测试** ✅：`tests/e2e/test_ext_scope.py` ✅ —— 纯 Python 应用（`json` + `re` ✅）用 closure 构建 ✅：
+① 构建输出里有 `ext_scope=closure` ✅；② 产物能跑、输出正确 ✅；
+③ `cratix payload --json` 里**没有 tcl / libcrypto** ✅、原生条目 ≤ 6 ✅。
+
+**踩坑记录** ✅（诚实 ✅）：第一版把 allow 列表当成"标准库闭包" ✅ —— 实际 `deps.collect` 只收**项目内**模块 ✅，
+于是 `import ssl` 的应用在 closure 下缺 `_ssl`/`_socket` ✅（`PyCapsule_Import could not import module "_socket"` ✅）。
+现在语义写清楚了 ✅：closure = 项目闭包 + `include_modules` ✅ —— 用到标准库 C 扩展就点名 ✅
+（如 `include_modules = ["_ssl", "_socket", "_hashlib"]` ✅）。
+
+**测试数** ✅：326 -> **327** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2361.3 s** ✅ / **327 项测试** ✅）。第一次跑门时被 `test_cli_doc_sync` 拦住（README 命令表漏了新 flag ✅）—— 补上 `--ext-scope` 后通过 ✅。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

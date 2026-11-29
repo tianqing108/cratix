@@ -269,7 +269,7 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print) -> dict[str, byt
     return entries
 
 
-def collect_stdlib_extensions(python_prefix: Path, log=print) -> dict:
+def collect_stdlib_extensions(python_prefix: Path, log=print, allow_modules=None) -> dict:
     """收集标准库的 **C 扩展模块**（Windows 上是 {prefix}\\DLLs\\*.pyd ✅）。
 
     标准库不是纯 Python ✅ —— _socket / select / _ctypes / _sqlite3 / _wmi 等是 C 扩展 ✅
@@ -297,6 +297,11 @@ def collect_stdlib_extensions(python_prefix: Path, log=print) -> dict:
             continue
         if name in defaults.EXCLUDED_STDLIB_EXTENSIONS:
             continue  # _tkinter ✅ → 顺带不带 Tcl/Tk DLL ✅
+        # **`[payload] ext_scope = "closure"`** ✅：只收模块闭包里真的出现过的扩展 ✅
+        # （hello 这种小工具能省掉 _ssl/_sqlite3/_decimal 之外的 tcl/tk/libcrypto ✅ 约 5 MB ✅）。
+        # **默认 all** ✅（动态 import 也能跑 ✅）；这里 null 表示不过滤 ✅。
+        if allow_modules is not None and name not in allow_modules:
+            continue
         _blob = path.read_bytes()
         # **标准库扩展也必须是 PE（MZ）** ✅：截断/占位 .pyd ✅
         # 进包后加载不了 ✅ → 直接构建失败 ✅。
