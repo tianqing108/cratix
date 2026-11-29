@@ -3797,6 +3797,33 @@ SyntaxError（unterminated string literal ✅）；换成不含换行的字面�
 （下一轮做 ✅，预计省 40–55 ms ✅）；`json` 的 43 ms 主要被 `re` 拖累 ✅，暂不动 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2045.4 s** ✅ / **311 项测试** ✅）。
+## 追加：#337 引导层去掉 `zipfile` ✅（启动 -54 ms ✅）
+
+**背景** ✅：上一轮的逐模块计时显示 `import zipfile` 要 **56 ms** ✅ ——
+而引导只需要读载荷里的 **`meta.json` 一个条目** ✅，完全不必把 threading/pathlib 那一串拉起来 ✅。
+
+**改法** ✅：`_read_zip_member(path, name)` ✅ ——
+
+1. 从文件尾找 **EOCD** ✅（`PK\x05\x06` ✅），读中央目录大小/偏移 ✅；
+2. **自解压前缀修正** ✅：`concat = eocd_pos - cd_size - cd_offset` ✅（onefile 的 exe 字节就粘在 zip 前面 ✅）；
+3. 扫中央目录找到目标条目 ✅，读本地头拿数据偏移 ✅；
+4. `method==0` 直接取 ✅、`method==8` 用 **内建 `zlib`** 解 raw deflate ✅；
+5. zip64/加密不支持 ✅（载荷由我们自己打 ✅）。
+
+**实测（hello ✅，同机 ✅）** ✅：
+
+| 指标 | 改前 | 改后 |
+| --- | --- | --- |
+| 引导内部总耗时 | **107 ms** | **~47 ms** ✅ |
+| 其中读 meta.json | 7 ms（zipfile 打开 ✅） | **~3 ms** ✅ |
+| 进程总启动 | **~276 ms** | **~222 ms** ✅ |
+
+**测试** ✅：新增 `tests/test_bootstrap_zip.py` 三条 ✅ ——
+deflate/stored 两种条目 ✅、缺失条目抛 KeyError ✅、**带 1 KB 前缀的 zip**（模拟 onefile ✅）。
+
+**测试数** ✅：311 -> **314** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2034.5 s** ✅ / **314 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

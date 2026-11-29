@@ -40,7 +40,6 @@ def _mark(label):
 
 _mark("bootstrap 导入（os/sys/time）")
 
-_ZIP = None
 _META = None
 _TABLE = {}
 _VIRTUAL_ROOT = ""
@@ -58,22 +57,72 @@ def _payload_path():
     return sys.executable
 
 
-def _zip():
-    """打开载荷 zip ✅（只开一次 ✅ —— 反复重开要重解析中央目录 ✅）。"""
-    global _ZIP
-    if _ZIP is None:
-        # **懒导入** ✅：zipfile 会拉起 threading/struct/binascii 一整串 ✅，
-        # 只在真要读载荷时才付这个钱 ✅（实测它占了引导导入的大头 ✅）。
-        import zipfile
+def _read_zip_member(path, name):
+    """**极简 zip 读取** ✅ —— 只读一个条目 ✅，**不导入 zipfile** ✅。
 
-        _mark("  导入 zipfile")
-        _ZIP = zipfile.ZipFile(_payload_path())
-        _mark("  打开载荷 zip")
-    return _ZIP
+    为什么不用 `zipfile` ✅：它会拉起 threading/struct/binascii/pathlib 一整串 ✅，
+    实测 `import zipfile` 要 **56 ms** ✅ —— 而引导只要读 `meta.json` 一个条目 ✅。
+    这里用手写中央目录解析 + 内建 `zlib` ✅（C 模块 ✅ 导入只要 ~1 ms ✅）。
+
+    覆盖范围 ✅：ZIP32 ✅、stored(0) ✅、deflate(8) ✅、"自解压"前缀 ✅
+    （EOCD 里记录的偏移是**相对 zip 起点**的 ✅ -> 要加 `concat` 修正 ✅）。
+    zip64 ✅ / 加密 ✅ 不支持 ✅（载荷由我们自己打 ✅ 不会出现 ✅）。
+    """
+    import struct
+    import zlib
+
+    with open(path, "rb") as fh:
+        fh.seek(0, 2)
+        size = fh.tell()
+        tail_len = min(size, 66000)
+        fh.seek(size - tail_len)
+        tail = fh.read(tail_len)
+        idx = tail.rfind(b"PK\x05\x06")
+        if idx < 0:
+            raise ValueError("载荷不是 zip（找不到 EOCD）")
+        eocd_pos = size - tail_len + idx
+        cd_size, cd_offset = struct.unpack_from("<II", tail, idx + 12)
+        # **自解压前缀修正** ✅：zip 起点 = EOCD 位置 - 中央目录大小 - 中央目录偏移 ✅
+        concat = eocd_pos - cd_size - cd_offset
+        fh.seek(cd_offset + concat)
+        cd = fh.read(cd_size)
+    pos = 0
+    found = None
+    while pos + 46 <= len(cd):
+        if cd[pos:pos + 4] != b"PK\x01\x02":
+            break
+        method = struct.unpack_from("<H", cd, pos + 10)[0]
+        comp_size = struct.unpack_from("<I", cd, pos + 20)[0]
+        name_len = struct.unpack_from("<H", cd, pos + 28)[0]
+        extra_len = struct.unpack_from("<H", cd, pos + 30)[0]
+        comment_len = struct.unpack_from("<H", cd, pos + 32)[0]
+        local_off = struct.unpack_from("<I", cd, pos + 42)[0]
+        raw_name = cd[pos + 46:pos + 46 + name_len]
+        if raw_name.decode("utf-8", "replace") == name:
+            found = (method, comp_size, local_off)
+            break
+        pos += 46 + name_len + extra_len + comment_len
+    if found is None:
+        raise KeyError("载荷里没有条目：" + name)
+    method, comp_size, local_off = found
+    with open(path, "rb") as fh:
+        fh.seek(local_off + concat)
+        head = fh.read(30)
+        if head[:4] != b"PK\x03\x04":
+            raise ValueError("载荷条目头损坏：" + name)
+        name_len = struct.unpack_from("<H", head, 26)[0]
+        extra_len = struct.unpack_from("<H", head, 28)[0]
+        fh.seek(local_off + concat + 30 + name_len + extra_len)
+        data = fh.read(comp_size)
+    if method == 0:
+        return data
+    if method != 8:
+        raise ValueError("载荷条目压缩方式不支持：%d" % method)
+    return zlib.decompressobj(-15).decompress(data)
 
 
 def _read_entry(name):
-    return _zip().read(name)
+    return _read_zip_member(_payload_path(), name)
 
 
 def _load_meta():
@@ -83,7 +132,7 @@ def _load_meta():
 
         _mark("  导入 json")
         _META = json.loads(_read_entry("meta.json").decode("utf-8"))
-        _mark("  解析 meta.json")
+        _mark("  读取 meta.json")
     return _META
 
 
