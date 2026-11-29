@@ -4676,6 +4676,11 @@ class FunctionGen:
         ):
             receiver = self.emit_expr(target.kids[0])
             arg_vals = [self.emit_expr(child) for child in positional]
+            # **零参直调** ✅：共享空元组 ✅（不分配 ✅）。
+            if not arg_vals:
+                self.emit(t + " = " + direct + "(" + receiver + ", cratix_empty_args(), NULL);")
+                self.emit("if (" + t + " == NULL) goto cratix_error;")
+                return True
             # **方法描述符的原生函数** ✅ 只收"非 self"参数 ✅（self 走 C 的 self ✅）
             if len(arg_vals) == 1:
                 # **单参直调复用元组** ✅：目标**一定是 AOT 函数** ✅（AOT 绑定立即 INCREF 参数 ✅，

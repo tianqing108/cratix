@@ -131,6 +131,14 @@ static PyObject *cratix_str_call0(PyObject *obj, int index) {
     return PyObject_CallOneArg(descr, obj);
 }
 
+/* **零参直调共享的空参数元组** ✅ —— 目标一定是 AOT 函数 ✅，绑定不保存 args ✅，
+   所以可以一直复用同一个空元组 ✅（借用引用 ✅，不交出去 ✅）。 */
+static PyObject *cratix_empty_args(void) {
+    static PyObject *cached = NULL;
+    if (cached == NULL) cached = PyTuple_New(0);
+    return cached;  /* 借用引用 ✅ */
+}
+
 /* **共享的空元组** ✅ —— `*rest` 没收到东西时不必每次分配 ✅（不可变 ✅ 可安全共享 ✅）。 */
 static PyObject *cratix_empty_tuple(void) {
     static PyObject *cached = NULL;
