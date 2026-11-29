@@ -418,6 +418,129 @@ def _pick_exe(cfg, explicit: str):
     return nested[0] if nested else None
 
 
+def _payload_target(args):
+    """确定载荷 zip 的路径 ✅：`--payload` 显式给 ✅ / 产物 exe ✅ / onedir 的 payload.zip ✅。"""
+    given = getattr(args, "payload", "") or ""
+    if given:
+        p = Path(given).resolve()
+        return p if p.is_file() else None
+    exe_arg = getattr(args, "exe", "") or ""
+    if exe_arg:
+        p = Path(exe_arg).resolve()
+        if p.is_file():
+            return p
+        if p.is_dir():
+            inner = p / "payload.zip"
+            return inner if inner.is_file() else None
+        return None
+    config_path = Path(args.config).resolve() if getattr(args, "config", "") else find_config()
+    if config_path is None:
+        return None
+    try:
+        cfg = load_config(config_path)
+    except ConfigError:
+        return None
+    public = cfg.out_dir
+    if not public.is_dir():
+        return None
+    candidates = sorted(public.glob("*.exe"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if candidates:
+        return candidates[0]
+    onedirs = [p for p in public.iterdir() if p.is_dir() and (p / "payload.zip").is_file()]
+    onedirs.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    if onedirs:
+        return onedirs[0] / "payload.zip"
+    return None
+
+
+def _payload_category(name: str) -> str:
+    if name.startswith("native/"):
+        return "原生依赖"
+    lower = name.lower()
+    if lower.endswith((".dll", ".pyd", ".so")):
+        return "原生依赖"
+    if lower.endswith(".pyc") or lower.endswith(".py"):
+        return "代码"
+    if lower.endswith((".json", ".marshal", ".txt")) or "/" not in name:
+        return "清单/元数据"
+    return "数据"
+
+
+def _cmd_payload(args) -> int:
+    """**载荷体积解读** ✅：读已打好的载荷 ✅，按条目列体积 ✅（找 exe 变大的元凶 ✅）。"""
+    import zipfile as _zipfile
+
+    path = _payload_target(args)
+    if path is None:
+        print("[cratix] 找不到载荷：先 cratix build，或用 --payload <zip/exe> / --exe <产物> 指定",
+              file=sys.stderr)
+        return EXIT_RUNTIME_FAIL
+    try:
+        zf = _zipfile.ZipFile(path)
+    except (OSError, _zipfile.BadZipFile) as exc:
+        print("[cratix] 打不开载荷：" + type(exc).__name__ + "：" + str(exc), file=sys.stderr)
+        return EXIT_RUNTIME_FAIL
+    top_n = max(1, int(getattr(args, "top", 15) or 15))
+    entries = []
+    by_category = {}
+    by_top = {}
+    total_c = total_u = 0
+    with zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            name = info.filename
+            comp = int(getattr(info, "compress_size", 0) or 0)
+            raw = int(getattr(info, "file_size", 0) or 0)
+            total_c += comp
+            total_u += raw
+            entries.append({"name": name, "compressed": comp, "uncompressed": raw})
+            cat = _payload_category(name)
+            slot = by_category.setdefault(cat, {"entries": 0, "compressed": 0, "uncompressed": 0})
+            slot["entries"] += 1
+            slot["compressed"] += comp
+            slot["uncompressed"] += raw
+            head = name.split("/", 1)[0]
+            top = by_top.setdefault(head, {"entries": 0, "compressed": 0})
+            top["entries"] += 1
+            top["compressed"] += comp
+    entries.sort(key=lambda item: item["compressed"], reverse=True)
+    biggest = sorted(by_top.items(), key=lambda kv: kv[1]["compressed"], reverse=True)[:top_n]
+    data = {
+        "payload": str(path),
+        "entry_count": len(entries),
+        "total_compressed": total_c,
+        "total_uncompressed": total_u,
+        "by_category": by_category,
+        "by_top": [{"name": k, **v} for k, v in biggest],
+        "top_entries": entries[:top_n],
+    }
+    if getattr(args, "json", False):
+        import json as _json
+
+        print(_json.dumps(data, ensure_ascii=False, indent=2))
+        return EXIT_OK
+
+    def _human(n: int) -> str:
+        from .build.pipeline import _human_bytes
+
+        return _human_bytes(int(n))
+
+    print("[cratix] 载荷：" + str(path))
+    print("  条目 " + str(len(entries)) + "  压缩后 " + _human(total_c) + "  解压后 " + _human(total_u)
+          + "  压缩率 " + ("%.1f%%" % (100.0 * total_c / total_u) if total_u else "-"))
+    print("  按类别：")
+    for cat, slot in sorted(by_category.items(), key=lambda kv: kv[1]["compressed"], reverse=True):
+        print("    %-8s %5d 条  %10s" % (cat, slot["entries"], _human(slot["compressed"])))
+    print("  最大的顶层目录：")
+    for name, slot in biggest:
+        print("    %-24s %5d 条  %10s" % (name, slot["entries"], _human(slot["compressed"])))
+    print("  最大的条目：")
+    for item in entries[:top_n]:
+        print("    %10s  %s" % (_human(item["compressed"]), item["name"]))
+    return EXIT_OK
+
+
 def _cmd_verify(args) -> int:
     from .packaging import verify
 
@@ -957,6 +1080,14 @@ def main(argv: list[str] | None = None) -> int:
     p_deps.add_argument("--json", action="store_true",
                         help="输出结构化 JSON（模块 -> 文件）")
     p_deps.set_defaults(func=_cmd_deps)
+
+    p_payload = sub.add_parser("payload", help="解读载荷体积（哪个条目最占地方）")
+    p_payload.add_argument("--config", default="")
+    p_payload.add_argument("--payload", default="", help="载荷 zip 或 exe（默认取最新产物）")
+    p_payload.add_argument("--exe", default="", help="产物 exe / onedir 目录")
+    p_payload.add_argument("--top", type=int, default=15, help="列出多少个（默认 15）")
+    p_payload.add_argument("--json", action="store_true", help="机器可读输出")
+    p_payload.set_defaults(func=_cmd_payload)
 
     p_verify = sub.add_parser("verify", help="运行产物做冒烟验证")
     p_verify.add_argument("--config", default="")

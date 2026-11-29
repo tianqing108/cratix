@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`cratix payload`**：读已打好的载荷，按条目/类别/顶层目录给体积排行（找 exe 变大的元凶）；`--json` 机器可读。
 - **严格 AOT + onedir 的中文/空格路径用例**：AOT 要调 MSVC、onedir 要让 stub 从中文目录旁置的 payload.zip 读载荷，两条路径都验证构建与启动。
 - **`docs/architecture.md` 架构总览**：构建流水线九步、源码地图、AOT 编译器（粒度/子集/增量/并发）、载荷格式与压缩策略、运行期引导链、诊断与 JSON 输出、质量体系、已知限制。
 - **`cratix verify --json`**：{ok, exe, checks{zero_disk/no_console/run}}，其中 run 带 mode（smoke/entry）、退出码、stdout 首行与尾部；退出码与人读模式一致。
@@ -118,7 +119,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：324 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：326 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。
