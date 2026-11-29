@@ -436,6 +436,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["str0"], ["a1b2", "  A1 B2  ", False])
         # **跨类直调**：machine.value + machine.twice() 各 3 次 = (3 + 6) * 3 = 27
         self.assertEqual(data["class_cross_calls"], 27)
+        # **enumerate 直译循环**：start=5 -> "5:a", "6:b"
+        self.assertEqual(data["enumerate_loop"], ["5:a", "6:b"])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],

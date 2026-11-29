@@ -447,3 +447,11 @@ def class_cross_calls(n):
     for i in range(n):
         total = total + owner.value + owner.twice()
     return total
+
+
+def class_enumerate_loop(items, start):
+    # **enumerate 直译循环** ✅：省掉 enumerate 对象 + 每轮元组 ✅
+    parts = []
+    for index, name in enumerate(items, start):
+        parts.append(str(index) + ":" + name)
+    return parts

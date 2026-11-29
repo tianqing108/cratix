@@ -3703,6 +3703,9 @@ class FunctionGen:
             if rng_args is not None:
                 self.emit_range_loop(node, rng_args)
                 return
+            enum_args = self._enumerate_args(node.kids[1])
+            if enum_args is not None and self.emit_enumerate_loop(node, enum_args):
+                return
             iter_expr = self.emit_expr(node.kids[1])
             it = self.new_helper()
             depth_var, broke_var = self.begin_loop()
@@ -4819,6 +4822,71 @@ class FunctionGen:
         sep = self.emit_const_piece("")
         self.emit(t + " = PyUnicode_Join(" + sep + ", " + parts + ");")
         self.emit("if (" + t + " == NULL) goto cratix_error;")
+
+    def _enumerate_args(self, node):
+        """`enumerate(seq[, 常量 start])` ✅ -> (seq_ir, start) ✅；否则 None ✅。"""
+        if node is None or node.kind != "call" or node.get("keywords"):
+            return None
+        if not node.kids:
+            return None
+        func = node.kids[0]
+        if func.kind != "name" or func.get("id") != "enumerate":
+            return None
+        args = node.kids[1:]
+        if len(args) not in (1, 2):
+            return None
+        start = 0
+        if len(args) == 2:
+            const = args[1]
+            if const.kind != "const":
+                return None
+            value = const.get("value")
+            if not isinstance(value, int) or isinstance(value, bool):
+                return None
+            start = value
+        return args[0], start
+
+    def emit_enumerate_loop(self, node, enum_args) -> bool:
+        """**`for i, x in enumerate(seq)`** ✅ —— 省掉 enumerate 对象 + 每轮元组分配 ✅。
+
+        返回 False 表示目标形态不支持 ✅（退回通用路径 ✅）。
+        """
+        seq, start = enum_args
+        target = node.kids[0]
+        if target.kind != "tuple" or len(target.kids) != 2:
+            return False
+        first, second = target.kids
+        if first is None or second is None or first.kind != "name" or second.kind != "name":
+            return False
+        src = self.emit_expr(seq)
+        it = self.new_helper()
+        idxv = self.new_int64_helper()
+        depth_var, broke_var = self.begin_loop()
+        self.emit(it + " = PyObject_GetIter(" + src + ");")
+        self.emit("if (" + it + " == NULL) goto cratix_error;")
+        self.emit(idxv + " = " + str(start) + ";")
+        self.emit("while (1) {")
+        item = self.new_tmp()
+        index = self.new_tmp()
+        self.emit("    " + item + " = PyIter_Next(" + it + ");")
+        self.emit("    if (" + item + " == NULL) {")
+        self.emit("        if (PyErr_Occurred()) goto cratix_error;")
+        self.emit("        break;")
+        self.emit("    }")
+        self.emit("    " + index + " = PyLong_FromLongLong(" + idxv + ");")
+        self.emit("    if (" + index + " == NULL) { Py_DECREF(" + item + "); goto cratix_error; }")
+        self.emit("    " + idxv + " += 1;")
+        self.emit_assign(first, index)
+        self.emit_assign(second, item)
+        for stmt in node.get("body", []):
+            self.emit_stmt(stmt)
+        self.emit("    ")
+        self.end_loop_body()
+        self.emit("}")
+        self.emit("Py_DECREF(" + it + ");")
+        self.emit(it + " = NULL;")
+        self.end_loop(broke_var, node.get("orelse", []))
+        return True
 
     def emit_formatted(self, node, t) -> None:
         value = self.emit_expr(node.kids[0])

@@ -3393,6 +3393,29 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 类/构建/codegen_edges 回归 10 项全绿 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2099.3 s** ✅ / **304 项测试** ✅）。
+## 追加：#321 `for i, x in enumerate(seq)` 直译 ✅（性能）
+
+**背景** ✅：`for index, name in enumerate(items)` ✅ 以前要建 `enumerate` 对象 ✅、
+每轮再产出一个 `(i, x)` 元组 ✅ 再解包 ✅ —— `corpus_real.build_records` 就是这样 ✅。
+
+**改法** ✅：`for` 语句识别 `enumerate(seq)` / `enumerate(seq, 常量 start)` ✅ + 双名字目标 ✅，
+直接 `PyObject_GetIter(seq)` + C 计数器 ✅：每轮 `PyIter_Next` ✅ + `PyLong_FromLongLong` ✅
+（与内建一样必须给 int 对象 ✅），**省掉 enumerate 对象和每轮元组** ✅；
+`break`/`continue`/`else` 仍走原来的循环帧 ✅（标签一致 ✅）。
+形态不匹配（多目标/带关键字/start 非常量）就退回通用路径 ✅。
+
+**基准实测** ✅（`--repeat 5` ✅）：
+
+| case | 改前 | 改后 |
+| --- | --- | --- |
+| `corpus_real.build_records` | 1.13x | **1.18x** ✅ |
+| `corpus_methods.attribute_reads` | 1.12x | **1.13x** ✅ |
+| GEO（全部） | 1.41x | **1.42x** ✅ |
+
+**实测** ✅：语料新增 `class_enumerate_loop` ✅（`[\"a\", \"b\"]`, start=5 -> `[\"5:a\", \"6:b\"]` ✅）；
+构建/类/codegen_edges 回归 10 项全绿 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2104.1 s** ✅ / **304 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
