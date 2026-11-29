@@ -415,6 +415,7 @@ def op_match(out_dir: Path) -> dict:
         "str0": mod.class_str0_methods("  A1 b2  "),
         "class_cross_calls": mod.class_cross_calls(3),
         "enumerate_loop": mod.class_enumerate_loop(["a", "b"], 5),
+        "str_split": mod.class_str_split("a b\ncz"),
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

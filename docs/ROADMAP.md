@@ -3416,6 +3416,35 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 构建/类/codegen_edges 回归 10 项全绿 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2104.1 s** ✅ / **304 项测试** ✅）。
+## 追加：#322 `split()` 家族与 `startswith/endswith` 直译 ✅（性能）
+
+**背景** ✅：`text.split()`（不带分隔符 ✅）以前走「属性查找 + 绑定方法 + 调用」✅；
+`s.splitlines()` / `s.startswith(x)` 同理 ✅ —— `wordfreq` 每次调用都要 `text.split()` ✅。
+
+**改法** ✅：`emit_builtin_method_fast` 补三条 ✅：
+
+1. `s.split()` / `s.rsplit()`（无参 ✅）-> `PyUnicode_Split(obj, NULL, -1)` ✅（按空白切分 + 丢空串 ✅ 与内建一致 ✅）；
+2. `s.splitlines()` -> `PyUnicode_Splitlines(obj, 0)` ✅（**keepends=0** ✅）；
+3. `s.startswith(x)` / `s.endswith(x)` -> `PyUnicode_Tailmatch(obj, x, 0, PY_SSIZE_T_MAX, ±1)` ✅
+   （方向：**`-1` = startswith** ✅、`1` = endswith ✅）；
+
+非精确 str 一律退回通用路径 ✅（子类覆盖时语义不变 ✅）。
+
+**踩坑记录** ✅：第一版把方向写反了（startswith 用了 1 ✅）、`Splitlines` 的 keepends 传了 1 ✅ ——
+语料断言立刻抓到（`['a b\n', 'cz']` / `False` ✅），修好后全绿 ✅。
+
+**基准实测** ✅（`--repeat 5` ✅）：
+
+| case | 改前 | 改后 |
+| --- | --- | --- |
+| `corpus_real.wordfreq` | 1.18x | **1.21x** ✅ |
+| `corpus_methods.self_calls` | 1.14x | **1.17x** ✅ |
+| GEO（全部） | 1.42x | **1.43x** ✅ |
+
+**实测** ✅：语料新增 `class_str_split` ✅（`"a b\ncz"` -> 三个列表 + True/True ✅）；
+构建/类/codegen_edges 回归 10 项全绿 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1763.4 s** ✅ / **304 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

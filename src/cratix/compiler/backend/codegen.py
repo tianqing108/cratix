@@ -4458,6 +4458,55 @@ class FunctionGen:
             self.emit("}")
             self.emit("if (" + t + " == NULL) goto cratix_error;")
             return True
+        # **`s.split()` / `s.rsplit()` / `s.splitlines()`（无参 ✅）：
+        # `PyUnicode_Split(obj, NULL, -1)` 等价于按空白切分 ✅（与内建一致 ✅，含丢弃空串 ✅）。
+        if attr in ("split", "rsplit") and not positional:
+            self.emit_attr_name(target)
+            obj = self.emit_expr(receiver)
+            fn = "PyUnicode_Split" if attr == "split" else "PyUnicode_RSplit"
+            self.emit("if (PyUnicode_CheckExact(" + obj + ")) {")
+            self.emit("    " + t + " = " + fn + "(" + obj + ", NULL, -1);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("} else {")
+            self.emit("    PyObject *cratix_sm = PyObject_GetAttr(" + obj + ", " + self.attr_ref(target) + ");")
+            self.emit("    if (cratix_sm == NULL) goto cratix_error;")
+            self.emit("    " + t + " = PyObject_CallNoArgs(cratix_sm);")
+            self.emit("    Py_DECREF(cratix_sm);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("}")
+            return True
+        if attr == "splitlines" and not positional:
+            self.emit_attr_name(target)
+            obj = self.emit_expr(receiver)
+            self.emit("if (PyUnicode_CheckExact(" + obj + ")) {")
+            self.emit("    " + t + " = PyUnicode_Splitlines(" + obj + ", 0);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("} else {")
+            self.emit("    PyObject *cratix_sm = PyObject_GetAttr(" + obj + ", " + self.attr_ref(target) + ");")
+            self.emit("    if (cratix_sm == NULL) goto cratix_error;")
+            self.emit("    " + t + " = PyObject_CallNoArgs(cratix_sm);")
+            self.emit("    Py_DECREF(cratix_sm);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("}")
+            return True
+        if attr in ("startswith", "endswith") and len(positional) == 1:
+            self.emit_attr_name(target)
+            obj = self.emit_expr(receiver)
+            sub = self.emit_expr(positional[0])
+            # **`PyUnicode_Tailmatch` 的方向** ✅：`-1` = startswith ✅、`1` = endswith ✅（CPython 同名实现 ✅）。
+            direction = "-1" if attr == "startswith" else "1"
+            self.emit("if (PyUnicode_CheckExact(" + obj + ")) {")
+            self.emit("    int cratix_tm = PyUnicode_Tailmatch(" + obj + ", " + sub + ", 0, PY_SSIZE_T_MAX, " + direction + ");")
+            self.emit("    if (cratix_tm < 0) goto cratix_error;")
+            self.emit("    " + t + " = cratix_tm ? Py_NewRef(Py_True) : Py_NewRef(Py_False);")
+            self.emit("} else {")
+            self.emit("    PyObject *cratix_sm = PyObject_GetAttr(" + obj + ", " + self.attr_ref(target) + ");")
+            self.emit("    if (cratix_sm == NULL) goto cratix_error;")
+            self.emit("    " + t + " = PyObject_CallOneArg(cratix_sm, " + sub + ");")
+            self.emit("    Py_DECREF(cratix_sm);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("}")
+            return True
         if attr == "split" and len(positional) == 1:
             # `s.split(sep)` ✅ -> `PyUnicode_Split` ✅（省掉属性查找 + 绑定方法 ✅）
             self.emit_attr_name(target)

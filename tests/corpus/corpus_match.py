@@ -455,3 +455,11 @@ def class_enumerate_loop(items, start):
     for index, name in enumerate(items, start):
         parts.append(str(index) + ":" + name)
     return parts
+
+
+def class_str_split(text):
+    # **split()/splitlines()/startswith/endswith 直译** ✅
+    words = text.split()
+    tail = text.rsplit()
+    lines = text.splitlines()
+    return [words, tail, lines, text.startswith("a"), text.endswith("z")]
