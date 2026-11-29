@@ -36,6 +36,7 @@
   引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+- **跨类直调**：`machine.twice()` 这类「接收者类型可推断」的方法调用带 `Py_TYPE` 守卫直调 C 函数（子类/实例属性覆盖退回通用路径）；基准 `attribute_reads` 1.07x -> **1.12x**、`self_calls` 1.04x -> **1.13x**，GEO **1.41x**。
 - **无参 str 方法直译**（`lower/upper/strip/isalnum/...`）：缓存 `str` 方法描述符直调，省掉绑定方法分配；基准 `tokenize` 1.12x -> **1.33x**、`wordfreq` 1.11x -> **1.20x**，GEO 1.35 -> **1.40**。
 - **`sorted(iterable)` 直译**：`PySequence_List` + `PyList_Sort`（返回新列表、不改入参）；基准 `mixed` 1.06x -> **1.52x**、`containers` 1.14x -> **1.29x**，GEO 1.31 -> **1.35**。
 - **真实包兼容矩阵**：新增 `docs/compat.md`（packaging/pygments/pypdf/python-docx/Pillow/PyMySQL/openpyxl ✅ + 标准库/pip 数字 ✅），README 已链接。

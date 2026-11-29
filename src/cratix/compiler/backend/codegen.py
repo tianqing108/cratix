@@ -1886,6 +1886,7 @@ class FunctionGen:
 
     def __init__(self, func_name, params, body, scope, consts=None, use_pool=True,
                  class_methods=None, self_attr_writes=None, method_mode=False,
+                 class_methods_all=None,
                  known_classes=None, enclosing_class=None, package="", lambda_names=None,
                  cell_names=None, inner_sites=None, closure_names=None, lambda_captures=None,
                  genexp_captures=None, deleted_locals=None, mdef_names=None,
@@ -1925,6 +1926,8 @@ class FunctionGen:
         self.func_name = func_name
         # **原生方法描述符模式** ✅：`self` 从 C 的 `self` 参数拿 ✅（不再是 args[0] ✅）
         self.method_mode = bool(method_mode)
+        # **跨类直调表** ✅（module 级共享 ✅ —— 类先编译 ✅，函数后编译就能看到 ✅）。
+        self.class_methods_all = class_methods_all if class_methods_all is not None else {}
         # **直调优化** ✅：本类已 AOT 的方法（名字 -> C 函数名 ✅）与"被赋过值的 self 属性" ✅。
         # 只有**没被 self.X = ... 覆盖**的方法才敢直调 ✅（否则会绕过实例属性 ✅ -> 语义偏差 ✅）。
         # **保持引用** ✅（不复制 ✅）—— 类方法是一个个生成的 ✅，
@@ -4560,6 +4563,34 @@ class FunctionGen:
             self.emit(args_tuple + " = NULL;")
             self.emit("if (" + t + " == NULL) goto cratix_error;")
             return True
+        # **跨类直调** ✅：接收者类型能静态推断 ✅、目标类的方法表里有它 ✅ -> 带 `Py_TYPE` 守卫直调 ✅
+        # （守卫不成立时退回"属性查找 + PyObject_Call" ✅ —— 子类/实例属性覆盖都安全 ✅）。
+        _xcls = self.receiver_type(target.kids[0])
+        if (not keywords and _xcls in self.known_classes
+                and _xcls in self.class_methods_all):
+            _xfn = self.class_methods_all[_xcls].get(target.get("attr"))
+            if _xfn and len(positional) <= 16:
+                _xobj = self.emit_expr(target.kids[0])
+                self.emit_attr_name(target)
+                _xvals = [self.emit_expr(child) for child in positional]
+                _xtup = self.new_tmp()
+                self.emit(_xtup + " = PyTuple_New(" + str(len(_xvals)) + ");")
+                self.emit("if (" + _xtup + " == NULL) goto cratix_error;")
+                for _i, _v in enumerate(_xvals):
+                    self.emit("Py_INCREF(" + _v + ");")
+                    self.emit("PyTuple_SET_ITEM(" + _xtup + ", " + str(_i) + ", " + _v + ");")
+                self.emit("if (Py_TYPE(" + _xobj + ") == (PyTypeObject *)cratix_type_" + c_ident(_xcls) + ") {")
+                self.emit("    " + t + " = " + _xfn + "(" + _xobj + ", " + _xtup + ", NULL);")
+                self.emit("} else {")
+                self.emit("    PyObject *cratix_xm = PyObject_GetAttr(" + _xobj + ", " + self.attr_ref(target) + ");")
+                self.emit("    if (cratix_xm == NULL) { Py_DECREF(" + _xtup + "); goto cratix_error; }")
+                self.emit("    " + t + " = PyObject_Call(cratix_xm, " + _xtup + ", NULL);")
+                self.emit("    Py_DECREF(cratix_xm);")
+                self.emit("}")
+                self.emit("Py_DECREF(" + _xtup + ");")
+                self.emit(_xtup + " = NULL;")
+                self.emit("if (" + t + " == NULL) goto cratix_error;")
+                return True
         obj = self.emit_expr(target.kids[0])
         # **先把所有参数求值完** ✅ 再填 vargs ✅ ——
         # vargs 是**函数级共享**的 ✅；参数表达式里若再发生方法调用 ✅ -> 会覆盖已填好的槽位 ✅

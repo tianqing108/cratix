@@ -662,6 +662,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
 
     # --- 类槽位预扫 ✅（函数生成时就要知道"哪些类有哪些槽位"）---
     class_slots_map: dict = {}
+    # **跨类直调表** ✅（类名 -> 方法名 -> C 函数名 ✅）：模块级函数也能直调已知类型的方法 ✅
+    # （生成代码带 `Py_TYPE` 守卫 ✅ —— 子类/实例属性覆盖都退回通用路径 ✅）。
+    global_class_methods: dict = {}
     for stmt in tree.body:
         if not isinstance(stmt, ast.ClassDef):
             continue
@@ -1174,6 +1177,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             gen = codegen.FunctionGen(
                 stmt.name, built.get("params"), built.get("body", []), scope, consts,
                 known_classes=class_slots_map,
+                class_methods_all=global_class_methods,
                 # **函数里的相对导入** ✅ 也要能解析 ✅（否则 `from . import x` 回退 ✅）
                 package=module_name.rpartition(".")[0],
                 lambda_names=lambda_names,
@@ -1470,6 +1474,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         method_scope,
                         consts,
                         class_methods=generated_methods,
+                        class_methods_all=global_class_methods,
                         self_attr_writes=self_attr_writes,
                         method_mode=item.name in set(descriptor_methods),
                         known_classes=class_slots_map,
@@ -1513,6 +1518,12 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 # **方法不切 FASTCALL** ✅ —— 直调路径是按"旧签名 + 元组"生成的 ✅，
                 # 换签名会让那里 `C2198 参数太少` ✅（实测 ✅）。模块级函数没有这个问题 ✅。
                 class_info["methods"].append((item.name, gen))
+                # **类方法登记进跨类直调表** ✅ —— 被 `self.X = ...` 覆盖过的名字**不登记** ✅
+                # （实例属性会盖掉方法 ✅ -> 直调就错了 ✅）。
+                global_class_methods[stmt.name] = {
+                    _mname: _mfn for _mname, _mfn in generated_methods.items()
+                    if _mname not in self_attr_writes
+                }
                 _class_assigned.add(item.name)
                 _class_method_lines[item.name] = getattr(item, "lineno", 0)
                 # **生成成功后**才登记 ✅（后面生成的兄弟方法可以直调它 ✅）

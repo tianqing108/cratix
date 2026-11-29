@@ -430,3 +430,20 @@ def class_str0_methods(text):
         if ch.isalnum():
             kept.append(ch.lower())
     return ["".join(kept), text.upper(), text.islower()]
+
+
+class CrossOwner:
+    def __init__(self, value):
+        self.value = value
+
+    def twice(self):
+        return self.value * 2
+
+
+def class_cross_calls(n):
+    # **跨类直调** ✅：`owner.twice()` 不再走"属性查找 + 绑定方法" ✅
+    owner = CrossOwner(3)
+    total = 0
+    for i in range(n):
+        total = total + owner.value + owner.twice()
+    return total

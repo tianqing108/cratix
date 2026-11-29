@@ -49,3 +49,12 @@ def attribute_reads(n):
     for i in range(n):
         total = total + machine.value + machine.twice()
     return total
+
+
+def cross_calls(n):
+    # **跨类直调** ✅：`machine.twice()` 不再走"属性查找 + 绑定方法"✅
+    machine = Machine(3)
+    total = 0
+    for i in range(n):
+        total = total + machine.value + machine.twice()
+    return total

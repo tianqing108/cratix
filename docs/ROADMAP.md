@@ -3367,6 +3367,32 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 **实测** ✅：语料新增 `class_str0_methods` ✅（`"  A1 b2  "` -> `["a1b2", "  A1 B2  ", False]` ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2084.2 s** ✅ / **304 项测试** ✅）。
+## 追加：#320 跨类直调 ✅（性能）
+
+**背景** ✅：直调以前只认 `self.foo()` ✅（`self` 的类型就是当前类 ✅）。
+`machine.twice()` 这种「本地变量的类型能静态推断」的调用仍然走
+「属性查找 + 分配绑定方法 + vectorcall」✅ —— 基准 `attribute_reads` 就卡在这 ✅。
+
+**改法** ✅：
+
+1. driver 维护 **跨类直调表**（类名 -> 方法名 -> C 函数名 ✅）：类方法生成完就登记 ✅，
+   被 `self.X = ...` 覆盖过的名字**不登记** ✅（实例属性会盖掉方法 ✅）；
+2. codegen：`receiver_type` 能推断出类名 ✅ + 表里有这个方法 ✅ -> 建好参数元组后
+   `if (Py_TYPE(obj) == cratix_type_类名) { 直调 } else { 属性查找 + PyObject_Call }` ✅；
+3. 守卫**只认精确类型** ✅ -> 子类覆盖方法、实例属性覆盖都走通用路径 ✅（语义不变 ✅）。
+
+**基准实测** ✅（`--repeat 5` ✅）：
+
+| case | 改前 | 改后 |
+| --- | --- | --- |
+| `corpus_methods.attribute_reads` | 1.07x | **1.12x** ✅ |
+| `corpus_methods.self_calls` | 1.04x | **1.13x** ✅ |
+| GEO（全部） | 1.40x | **1.41x** ✅ |
+
+**实测** ✅：语料新增 `CrossOwner` + `class_cross_calls` ✅（`(3 + 6) * 3 = 27` ✅）；
+类/构建/codegen_edges 回归 10 项全绿 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2099.3 s** ✅ / **304 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
