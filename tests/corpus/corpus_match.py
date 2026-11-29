@@ -519,3 +519,16 @@ def class_dict_items_mapping():
     for key, value in MappingLike().items():
         parts.append(str(key) + str(value))
     return parts
+
+
+def class_slice_index_fast(text, values):
+    # **str 常量切片 + list 精确索引** ✅
+    return [
+        text[:2],
+        text[-2:],
+        text[1:3],
+        text[10:20],
+        text[-100:2],
+        values[0],
+        values[-1],
+    ]

@@ -448,6 +448,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["dict_items"], [["a=1", "b=2", "c=3"], 3])
         self.assertEqual(data["dict_items_mutation"], "dictionary changed size during iteration")
         self.assertEqual(data["dict_items_mapping"], ["x1", "y2"])
+        # **str 常量切片 + list 索引**
+        self.assertEqual(data["slice_index"], ["ab", "ef", "bc", "", "ab", 10, 30])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],

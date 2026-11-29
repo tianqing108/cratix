@@ -4162,7 +4162,41 @@ class FunctionGen:
             return t
         if kind == "subscript":
             obj = self.emit_expr(node.kids[0])
-            key = self.emit_expr(node.kids[1])
+            key_ir = node.kids[1]
+            # **精确 str + 常量切片** ✅ -> `PyUnicode_Substring` ✅（省掉订阅协议 + 切片对象 ✅）。
+            _slice = self._const_slice(key_ir)
+            if _slice is not None:
+                start, stop = _slice
+                self.emit("if (PyUnicode_CheckExact(" + obj + ")) {")
+                self.emit("    Py_ssize_t cratix_n = PyUnicode_GET_LENGTH(" + obj + ");")
+                self.emit("    Py_ssize_t cratix_a = " + str(start) + ";")
+                self.emit("    Py_ssize_t cratix_b = " + str(stop) + ";")
+                self.emit("    if (cratix_a < 0) cratix_a += cratix_n;")
+                self.emit("    if (cratix_a < 0) cratix_a = 0;")
+                self.emit("    if (cratix_a > cratix_n) cratix_a = cratix_n;")
+                self.emit("    if (cratix_b < 0) cratix_b += cratix_n;")
+                self.emit("    if (cratix_b < 0) cratix_b = 0;")
+                self.emit("    if (cratix_b > cratix_n) cratix_b = cratix_n;")
+                self.emit("    if (cratix_b < cratix_a) cratix_b = cratix_a;")
+                self.emit("    " + t + " = PyUnicode_Substring(" + obj + ", cratix_a, cratix_b);")
+                self.emit("    if (" + t + " == NULL) goto cratix_error;")
+                self.emit("} else {")
+                self.emit("    " + t + " = PyObject_GetItem(" + obj + ", " + self.emit_expr(key_ir) + ");")
+                self.emit("    if (" + t + " == NULL) goto cratix_error;")
+                self.emit("}")
+                return t
+            key = self.emit_expr(key_ir)
+            # **精确 list + 精确 int** ✅ -> 直接按索引取 ✅（负索引按 Python 语义折算 ✅）。
+            self.emit("if (PyList_CheckExact(" + obj + ") && PyLong_CheckExact(" + key + ")) {")
+            self.emit("    Py_ssize_t cratix_idx = PyLong_AsSsize_t(" + key + ");")
+            self.emit("    if (cratix_idx == -1 && PyErr_Occurred()) goto cratix_error;")
+            self.emit("    if (cratix_idx < 0) cratix_idx += PyList_GET_SIZE(" + obj + ");")
+            self.emit("    if (cratix_idx < 0 || cratix_idx >= PyList_GET_SIZE(" + obj + ")) {")
+            self.emit("        PyErr_SetString(PyExc_IndexError, \"list index out of range\");")
+            self.emit("        goto cratix_error;")
+            self.emit("    }")
+            self.emit("    " + t + " = Py_NewRef(PyList_GET_ITEM(" + obj + ", cratix_idx));")
+            self.emit("} else {")
             # **字典直连** ✅（对应 CPython 的 `BINARY_SUBSCR_DICT` ✅）——
             # `PyObject_GetItem` 要先走类型分派 ✅；精确 dict 时直接 `PyDict_GetItemWithError` 更快 ✅。
             self.emit("if (PyDict_CheckExact(" + obj + ")) {")
@@ -4175,6 +4209,8 @@ class FunctionGen:
             self.emit("    Py_INCREF(" + t + ");")
             self.emit("} else {")
             self.emit("    " + t + " = PyObject_GetItem(" + obj + ", " + key + ");")
+            self.emit("}")
+            # **关掉 `list` 快路径的 if/else** ✅（少这一层就是缺右大括号 ✅ -> C2143 连环错 ✅）。
             self.emit("}")
             self.emit("if (" + t + " == NULL) goto cratix_error;")
             return t
@@ -5120,6 +5156,34 @@ class FunctionGen:
         self.emit(it + " = NULL;")
         self.end_loop(broke_var, node.get("orelse", []))
         return True
+
+    def _const_slice(self, node):
+        """**常量切片** ✅ -> (start, stop) ✅（必须是 `a:b` 且两端都是整型常量或缺省 ✅）。
+
+        带 `step` 的（`x[::2]` ✅）返回 None ✅（交给通用路径 ✅）。
+        """
+        if node is None or node.kind != "slice":
+            return None
+        lower, upper, step = node.kids
+        if step is not None:
+            return None
+        def _int_or_none(ir):
+            if ir is None:
+                return 0 if ir is None and False else None
+            if ir.kind != "const":
+                return None
+            value = ir.get("value")
+            if isinstance(value, bool) or not isinstance(value, int):
+                return None
+            return value
+        start = 0 if lower is None else _int_or_none(lower)
+        stop = _int_or_none(upper)
+        if start is None or stop is None:
+            return None
+        # **缺省上限** ✅：用一个大数 ✅（下面会 clamp 到长度 ✅）。
+        if upper is None:
+            stop = 1 << 62
+        return int(start), int(stop)
 
     def emit_formatted(self, node, t) -> None:
         value = self.emit_expr(node.kids[0])

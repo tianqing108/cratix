@@ -36,6 +36,7 @@
   引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+- **常量切片与精确 list 索引直译**：`s[:2]` -> `PyUnicode_Substring`（负索引/越界按 Python 语义 clamp）、`lst[i]` -> `PyList_GET_ITEM`（负索引 + IndexError）；基准 `build_records` 1.19x -> **1.41x**，GEO **1.50x**。
 - **零参直调共享空元组**：`cratix_empty_args()`（借用引用，AOT 绑定不保存 args）；省掉每次 `PyTuple_New(0)`。
 - **单参直调复用元组**：每个调用点一个静态元组（AOT 目标绑定立即 INCREF，不会把元组存下来），省掉每次 `PyTuple_New`；基准 `self_calls` 1.11x -> **1.29x**，GEO **1.47–1.52x**。
 - **`for k, v in d.items()` 直译**：精确 dict 走 `PyDict_Next`（省掉 items 视图 + 每轮元组），尺寸变化抛 `RuntimeError`；基准新用例 **2.34x**，GEO 1.43x -> **1.47x**。

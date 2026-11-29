@@ -421,6 +421,7 @@ def op_match(out_dir: Path) -> dict:
         "dict_items": mod.class_dict_items_loop({"a": 1, "b": 2, "c": 3}),
         "dict_items_mutation": mod.class_dict_items_mutation(),
         "dict_items_mapping": mod.class_dict_items_mapping(),
+        "slice_index": mod.class_slice_index_fast("abcdef", [10, 20, 30]),
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

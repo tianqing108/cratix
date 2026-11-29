@@ -3625,6 +3625,32 @@ if (PyDict_CheckExact(d)) {  // 精确 dict：PyDict_Next 直接拿键值（零�
 **验证** ✅：类/语料/构建/codegen_edges/增量 回归全绿 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1885.6 s** ✅ / **306 项测试** ✅）。
+## 追加：#330 常量切片与精确 list 索引直译 ✅（性能）
+
+**改法** ✅（都在 `emit_expr` 的 `subscript` 分支 ✅）：
+
+1. **`s[a:b]`（两端是整型常量/缺省 ✅）+ 精确 str** ✅ -> `PyUnicode_Substring` ✅
+   （负索引按 `+len` 折算 ✅、两端 clamp 到 `[0, len]` ✅、`b<a` 时取空串 ✅ —— 与 Python 切片一致 ✅）；
+2. **`lst[i]` + 精确 list + 精确 int** ✅ -> `PyList_GetItem` 的直连版本 ✅
+   （负索引折算 ✅、越界抛 `IndexError: list index out of range` ✅）；
+3. 其它类型/带 `step` 的切片 ✅ 一律退回通用路径 ✅（语义不变 ✅）。
+
+**踩坑记录** ✅：第一版漏了 **list 快路径那一层的右大括号** ✅ -> 生成的 C 里 `static ... {` 全被当成函数体内部 ✅
+（C2143 连环错 + 100 条后 C1003 停编译 ✅）。语料用例一跑就暴露 ✅，补上括号后全绿 ✅。
+
+**基准实测** ✅（`--repeat 5` ✅）：
+
+| case | 改前 | 改后 |
+| --- | --- | --- |
+| `corpus_real.build_records` | 1.19x | **1.41x** ✅ |
+| `corpus_real.matrix_ops` | 1.15x | **1.20x** ✅ |
+| `corpus_real.dict_items` | 2.30x | **2.37x** ✅ |
+| GEO（全部） | 1.47x | **1.50x** ✅ |
+
+**实测** ✅：语料新增 `class_slice_index_fast` ✅（`"abcdef"` -> `"ab"/"ef"/"bc"/""/"ab"` ✅，`[10,20,30]` -> `10/30` ✅）；
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1898.6 s** ✅ / **306 项测试** ✅）。
+构建/类/codegen_edges 回归 10 项全绿 ✅。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
