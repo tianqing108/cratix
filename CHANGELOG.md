@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`docs/architecture.md` 架构总览**：构建流水线九步、源码地图、AOT 编译器（粒度/子集/增量/并发）、载荷格式与压缩策略、运行期引导链、诊断与 JSON 输出、质量体系、已知限制。
 - **`cratix verify --json`**：{ok, exe, checks{zero_disk/no_console/run}}，其中 run 带 mode（smoke/entry）、退出码、stdout 首行与尾部；退出码与人读模式一致。
 - **`cratix build --json`**：stdout 只有一份构建结果（产物路径/字节/sha256、模块分类计数、AOT 覆盖、缺失模块、阶段耗时），构建摘要改走 stderr。
 - **`cratix doctor --json`**：输出 `{ok, checks[{name,ok,detail}], advisories, failed, toolchain}`，退出码与人读模式一致（0 通过 / 4 未通过）。
