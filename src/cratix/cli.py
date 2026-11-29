@@ -610,6 +610,26 @@ def _cmd_doctor(args) -> int:
     missing = [n for n in need if not (stub_dir / n).is_file()]
     check("stub 源码", not missing, ", ".join(missing) or str(stub_dir))
 
+    # 4.5) **stub 真能编出来** ✅ —— 只报"vcvars 找得到"没用 ✅：
+    # 实际最常见的环境故障是 cl/MASM 编不动我们的 C（缺 SDK 组件 / 版本不对 ✅）。
+    # 这一步在临时目录真跑一次完整编译+链接（约 1 s ✅），失败原因照原样带出来 ✅。
+    if not missing:
+        try:
+            from .packaging.stubbuild import build_stub
+
+            # **缓存放 TEMP** ✅：stub 自带增量（源码 + 工具链指纹 ✅）——
+            # 第一次 ~8 s ✅，之后基本秒过 ✅；VS 升级/源码改动会自动重编 ✅（正是要验的 ✅）。
+            _stub_dir = Path(tempfile.gettempdir()) / "cratix_doctor_stub"
+            _stub_exe = build_stub(_stub_dir, console=True)
+            check("stub 可编译", _stub_exe.is_file() and _stub_exe.stat().st_size > 0,
+                  _stub_exe.name + " " + str(_stub_exe.stat().st_size) + " 字节（缓存 " + str(_stub_dir) + "）")
+        except BaseException as exc:  # noqa: BLE001 - 体检项不能把 doctor 本身打断
+            if isinstance(exc, KeyboardInterrupt):
+                raise
+            _detail = str(exc).strip().splitlines()
+            check("stub 可编译", False,
+                  type(exc).__name__ + "：" + (_detail[0][:300] if _detail else ""))
+
     # 5) 临时目录可写（编译与打包都要写临时文件）
     try:
         with tempfile.NamedTemporaryFile(prefix="cratix_doctor_", delete=True) as fh:

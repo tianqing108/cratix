@@ -73,6 +73,7 @@
 - **`docs/architecture.md` 架构总览**：构建流水线九步、源码地图、AOT 编译器（粒度/子集/增量/并发）、载荷格式与压缩策略、运行期引导链、诊断与 JSON 输出、质量体系、已知限制。
 - **`cratix verify --json`**：{ok, exe, checks{zero_disk/no_console/run}}，其中 run 带 mode（smoke/entry）、退出码、stdout 首行与尾部；退出码与人读模式一致。
 - **`cratix build --json`**：stdout 只有一份构建结果（产物路径/字节/sha256、模块分类计数、AOT 覆盖、缺失模块、阶段耗时），构建摘要改走 stderr。
+- **`doctor` 增加 `stub 可编译` 检查**：真的在临时缓存目录编一遍 stub（源码 + 工具链指纹增量，首次 ~8 s、之后 ~0.3 s），把"vcvars 找得到但 cl/MASM 编不动我们的 C"这类环境问题在体检阶段就抓出来。
 - **`cratix doctor --json`**：输出 `{ok, checks[{name,ok,detail}], advisories, failed, toolchain}`，退出码与人读模式一致（0 通过 / 4 未通过）。
 - **`docs/env-vars.md` 环境变量参考**：构建期/运行期/诊断开关/内部变量四张表，另加一条自检测试（文档里的 `CRATIX_*` 必须在源码里真实存在）。
 - **`cratix build --clean`**：先清空构建缓存（`build/cratix`：AOT 产物/指纹/压缩缓存）再构建，产物目录 `build/public` 不动（方便对比新旧产物）。
