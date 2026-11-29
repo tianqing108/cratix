@@ -3693,6 +3693,28 @@ SyntaxError（unterminated string literal ✅）；换成不含换行的字面�
 **测试数** ✅：307 -> **308** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1933.1 s** ✅ / **308 项测试** ✅）。
+## 追加：#333 语句级差分模糊测试 ✅（质量护栏 ✅）
+
+**动机** ✅：表达式模糊测试（#331）只盖表达式 ✅；**控制流**才是代码生成里最容易出错的部分 ✅
+（`break`/`continue`/`else` ✅、`try/finally` 顺序 ✅、嵌套循环的 `else` ✅、推导式 ✅、星号解包 ✅）。
+
+**做法** ✅：`tests/test_differential_fuzz_statements.py` ✅ ——
+
+1. 6 个语句模板 ✅，参数随机化后生成 **60** 个函数 ✅：
+   `for/continue/break/else` ✅、`enumerate + try/except ZeroDivisionError/finally` ✅、
+   列表/字典推导式 ✅、**嵌套 for + 内层 else** ✅、`while/else` ✅、星号解包 + 条件表达式 ✅；
+2. 5 组输入（含空列表 ✅ / 全 1 ✅ / 含 0 ✅）；
+3. 子进程 AOT 编译 ✅，并**先断言没有回退** ✅ —— 60 个函数必须全部进 AOT ✅（否则这条用例就没测到代码生成 ✅）；
+4. 逐组比较**返回值 repr** 与**异常类型** ✅。
+
+**结果** ✅：60 × 5 = **300 次比较全一致** ✅，且**0 回退** ✅。
+
+**踩坑记录** ✅：模板里用了 `"""` ✅ -> 把外层 `CHILD = r"""..."""` 提前截断 ✅
+（测试文件自己 IndentationError ✅）；改用 `r'''...'''` 包外层 ✅。
+
+**测试数** ✅：308 -> **309** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1943.3 s** ✅ / **309 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
