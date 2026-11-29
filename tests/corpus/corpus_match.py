@@ -477,3 +477,8 @@ def class_str_list_methods(text, values):
         text.index("b"),
         list(values),
     ]
+
+
+def class_str_case_methods(text):
+    # **title/capitalize/casefold/swapcase 直译** ✅
+    return [text.title(), text.capitalize(), text.casefold(), text.swapcase()]

@@ -3471,6 +3471,29 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 构建/类/codegen_edges 回归 10 项全绿 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1776.2 s** ✅ / **304 项测试** ✅）。
+## 追加：#324 `--full` 全量质量门 ✅（第 100 轮里程碑 ✅）
+
+**目的** ✅：第 100 轮做一次**全量**验证 ✅ —— 不只是快步骤 ✅，
+把**四个第三方包探针**（pip / pytest / openpyxl / pluggy ✅）、**克隆自检**、**性能基准**都跑一遍 ✅。
+
+**结果** ✅（`python scripts/check.py --full` ✅）：
+
+| 步骤 | 结果 |
+| --- | --- |
+| 单元测试（304 项） | PASS ✅（1683.5 s ✅） |
+| 示例严格 AOT（stats/notes） | PASS ✅ |
+| 文档自检（12 份） | PASS ✅ |
+| AOT 覆盖率扫描（0 崩溃 ✅） | PASS ✅（57.5 s ✅） |
+| hello 严格 AOT / 零落盘 / 真实入口 | PASS ✅ |
+| 第三方包探针 ×4 | PASS ✅（差异 **0** ✅ / 失败 **0** ✅） |
+| 克隆自检（干净克隆可构建） | PASS ✅（49.4 s ✅） |
+| 性能基准（`--min-geo 1.10` 护栏 ✅） | PASS ✅（GEO **1.39x** ✅） |
+| **总计** | **PASS ✅**（墙钟 **2066.6 s** ✅） |
+
+同时把 `_STR0_METHODS` 扩到 16 个 ✅（补 `title/capitalize/casefold/swapcase` ✅，索引与 runtime 表严格对齐 ✅），
+语料新增 `class_str_case_methods` ✅（`"hEllo wORLD"` -> title/capitalize/casefold/swapcase ✅）。
+
+**本轮验收** ✅：`python scripts/check.py --full` -> **质量门 PASS ✅**（**2066.6 s** ✅ / **304 项测试** ✅ / 探针与克隆自检全绿 ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

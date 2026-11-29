@@ -36,6 +36,7 @@
   引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+- **`--full` 全量质量门**：四个第三方包探针（pip/pytest/openpyxl/pluggy）+ 克隆自检 + 性能基准全部 PASS（墙钟 2066.6 s、GEO 1.39x）；`_STR0_METHODS` 扩到 16 个（补 title/capitalize/casefold/swapcase）。
 - **`replace/find/index/count` + `list.sort/reverse` 直译**：`PyUnicode_Replace`/`PyUnicode_Find`/`PyUnicode_Count`、`PyList_Sort`/`PyList_Reverse`；基准 `build_records` 1.20x -> **1.25x**、`matrix_ops` 1.15x -> **1.20x**，GEO **1.44x**。
 - **`split()/rsplit()/splitlines()`/`startswith()`/`endswith()` 直译**：`PyUnicode_Split`/`PyUnicode_Splitlines`/`PyUnicode_Tailmatch`；基准 `wordfreq` 1.18x -> **1.21x**，GEO **1.43x**。
 - **`for i, x in enumerate(seq[, start])` 直译**：省掉 enumerate 对象与每轮 `(i, x)` 元组；基准 `build_records` 1.13x -> **1.18x**，GEO **1.42x**。

@@ -114,9 +114,10 @@ static PyObject *cratix_str_desc(int index) {
     static const char *names[] = {
         "isalnum", "isalpha", "isdigit", "isspace", "islower", "isupper",
         "lower", "upper", "strip", "lstrip", "rstrip", "isidentifier",
+        "title", "capitalize", "casefold", "swapcase",
     };
-    static PyObject *cache[12];
-    if (index < 0 || index >= 12) return NULL;
+    static PyObject *cache[16];
+    if (index < 0 || index >= 16) return NULL;
     if (cache[index] == NULL) {
         cache[index] = PyObject_GetAttrString((PyObject *)&PyUnicode_Type, names[index]);
         if (cache[index] == NULL) return NULL;

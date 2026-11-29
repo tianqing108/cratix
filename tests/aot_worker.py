@@ -417,6 +417,7 @@ def op_match(out_dir: Path) -> dict:
         "enumerate_loop": mod.class_enumerate_loop(["a", "b"], 5),
         "str_split": mod.class_str_split("a b\ncz"),
         "str_list_methods": mod.class_str_list_methods("abab", [3, 1, 2]),
+        "str_case": mod.class_str_case_methods("hEllo wORLD"),
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

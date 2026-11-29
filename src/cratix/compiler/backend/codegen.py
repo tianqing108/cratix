@@ -27,6 +27,7 @@ MAX_VECTORCALL_ARGS = 16
 _STR0_METHODS = [
     "isalnum", "isalpha", "isdigit", "isspace", "islower", "isupper",
     "lower", "upper", "strip", "lstrip", "rstrip", "isidentifier",
+    "title", "capitalize", "casefold", "swapcase",
 ]
 
 # try/except 的实现上限 ✅（嵌套深度 ✅ / 每层 handler 数 ✅）。
