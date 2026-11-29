@@ -3935,6 +3935,30 @@ CI 里想按项判定只能抓 stdout 文本 ✅。
 **测试数** ✅：320 -> **321** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2159.8 s** ✅ / **321 项测试** ✅）。
+## 追加：#343 `cratix build --json` ✅
+
+**动机** ✅：`build` 是主命令 ✅；CI/仪表盘想拿"这次构出了什么"只能解析人读摘要 ✅
+（`report.json` 在 `build/cratix/` 里 ✅，但路径要自己拼 ✅ 字段也没稳定承诺 ✅）。
+
+**改法** ✅：`--json` 时 ✅：
+
+1. **stdout 只有一份 JSON** ✅ —— 构建期进度/摘要收进缓冲区 ✅ 再**转给 stderr** ✅
+   （信息不丢：人看 stderr 照样有摘要 ✅，机器看 stdout 直接解析 ✅）；
+2. 字段 ✅：`ok` / `error` / `product` / `version` / `targets` / `artifacts[{path,bytes}]` /
+   `exe` / `exe_bytes` / `exe_sha256` / `entry_count` /
+   `modules{planned,aot,pyc,fallback,compile_failures}` / `aot{functions_aot,functions_fallback,functions_total,ratio}` /
+   `strict_aot` / `missing_tops` / `empty_include_patterns` / `total_seconds` / `timings` / `report` ✅；
+3. 退出码与 `ok` 一致 ✅。
+
+**测试** ✅：`tests/e2e/test_build_json.py` ✅ —— 真构建一次 ✅：
+① `json.loads(stdout)` 成功 ✅（证明 stdout 纯净 ✅）；
+② 产物路径都能在磁盘上找到且字节数 > 0 ✅；
+③ sha256 长度 64 ✅、AOT 模块数 ≥ 1 ✅、回退函数 0 ✅；
+④ **stderr 里仍有"构建完成"摘要** ✅（不是靠丢信息换来的纯净 ✅）。
+
+**测试数** ✅：321 -> **322** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2214.6 s** ✅ / **322 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -89,10 +89,65 @@ def _cmd_build(args) -> int:
         else:
             print("[cratix] --clean：构建缓存本来就不存在 " + str(cache_dir))
     quiet = bool(getattr(args, "quiet", False))
-    if not quiet:
+    # **`--json`** ✅：stdout 只留一份 JSON ✅（进度/摘要全部静默 ✅，警告仍走 stderr ✅）。
+    json_mode = bool(getattr(args, "json", False))
+    if not quiet and not json_mode:
         print(f"[cratix] 项目：{cfg.name} {cfg.version}  入口：{cfg.entry}")
         print("[cratix] 目标：" + ", ".join(cfg.targets) + "  后端：" + cfg.backend)
-    outcome = build(cfg, quiet=quiet)
+    if json_mode:
+        # **stdout 必须只有 JSON** ✅ -> 构建期的进度/摘要先收进缓冲区 ✅，再转给 stderr ✅
+        # （信息不丢 ✅：CI 看 stdout 解析 ✅、人看 stderr 照样有摘要 ✅）。
+        import contextlib as _contextlib
+        import io as _io
+
+        _buf = _io.StringIO()
+        with _contextlib.redirect_stdout(_buf):
+            outcome = build(cfg, quiet=True)
+        _captured = _buf.getvalue()
+        if _captured.strip():
+            print(_captured, file=sys.stderr, end="")
+    else:
+        outcome = build(cfg, quiet=quiet)
+    if json_mode:
+        import json as _json
+
+        _rep = outcome.report or {}
+        _cov = (_rep.get("aot") or {}).get("coverage") or {}
+        print(_json.dumps({
+            "ok": bool(outcome.ok),
+            "error": str(getattr(outcome, "error", "") or ""),
+            "product": _rep.get("product"),
+            "version": _rep.get("version"),
+            "targets": [str(p) for p in (getattr(outcome, "targets", None) or [])],
+            "artifacts": [
+                {"path": str(a.get("path")), "bytes": int(a.get("bytes") or 0)}
+                for a in (_rep.get("artifacts") or [])
+            ],
+            "exe": _rep.get("exe"),
+            "exe_bytes": _rep.get("exe_bytes"),
+            "exe_sha256": _rep.get("exe_sha256"),
+            "entry_count": _rep.get("entry_count"),
+            "modules": {
+                "planned": _rep.get("planned_modules"),
+                "aot": _rep.get("compiled_modules"),
+                "pyc": len(_rep.get("pyc_modules") or []),
+                "fallback": _rep.get("fallback_modules"),
+                "compile_failures": len(_rep.get("compile_failures") or []),
+            },
+            "aot": {
+                "functions_aot": _rep.get("aot", {}).get("functions_aot"),
+                "functions_fallback": _rep.get("aot", {}).get("functions_fallback"),
+                "functions_total": _cov.get("functions_total"),
+                "ratio": _cov.get("ratio"),
+            },
+            "strict_aot": bool(_rep.get("strict_aot")),
+            "missing_tops": [str(x) for x in (_rep.get("missing_tops") or [])],
+            "empty_include_patterns": [str(x) for x in (_rep.get("empty_include_patterns") or [])],
+            "total_seconds": _rep.get("total_seconds"),
+            "timings": _rep.get("timings"),
+            "report": str(cfg.build_dir / "report.json"),
+        }, ensure_ascii=False, indent=2))
+        return EXIT_OK if outcome.ok else EXIT_BUILD_FAIL
     if outcome.ok and not quiet:
         # **一行覆盖率摘要**：构建完就知道 AOT 覆盖，不用再单独跑 explain
         _rep = getattr(outcome, 'report', None) or {}
@@ -806,6 +861,8 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--backend", choices=["pyc", "aot"], help="编译后端")
     p_build.add_argument("--probe", choices=["on", "off", "strict"], help="差分探针模式")
     p_build.add_argument("--quiet", action="store_true", help="只打印警告/错误与最终摘要")
+    p_build.add_argument("--json", action="store_true",
+                        help="机器可读构建结果（stdout 只有一份 JSON；警告仍走 stderr）")
     p_build.add_argument("--clean", action="store_true",
                         help="先清空构建缓存（build/cratix）再构建；产物目录不动")
     p_build.add_argument("--jobs", type=int, default=None, metavar="N",
