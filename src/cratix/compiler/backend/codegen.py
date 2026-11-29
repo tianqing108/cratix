@@ -2395,7 +2395,7 @@ class FunctionGen:
             if case["pattern"][0] == "sequence":
                 self._emit_sequence_case(case, subject, done, end)
                 continue
-            if case["pattern"][0] == "class":
+            if case["pattern"][0] == "class" and self._class_seq_subject_pattern(case["pattern"]) is None:
                 self._emit_class_case(case, subject, done, end)
                 continue
             if case["pattern"][0] == "mapping":
@@ -2652,6 +2652,29 @@ class FunctionGen:
         self.emit("        }")
         self.emit("    }")
         self.emit("}")
+    # **内置序列类** ✅（PEP 634 ✅）：这些类的**单个**位置子模式匹配的是**主语本身** ✅
+    # （`case list(x):` 里 `x` 就是整个 list ✅，不是第一个元素 ✅；实测 CPython ✅）。
+    _SEQ_MATCH_CLASSES = frozenset((
+        "bool", "bytearray", "bytes", "dict", "float", "frozenset",
+        "int", "list", "set", "str", "tuple",
+    ))
+
+    def _class_seq_subject_pattern(self, pattern):
+        """内置序列类的**单个位置子模式** ✅ -> 子模式；否则 None ✅。"""
+        if pattern[0] != "class" or not isinstance(pattern[1], dict):
+            return None
+        info = pattern[1]
+        cls = info.get("cls")
+        # IR 是 `Node` ✅（不是 dict ✅）：kind 在属性上 ✅、字段在 data 里 ✅。
+        if getattr(cls, "kind", None) != "name":
+            return None
+        if cls.get("id") not in self._SEQ_MATCH_CLASSES:
+            return None
+        pos = info.get("pos") or []
+        if len(pos) == 1 and not (info.get("kw") or []):
+            return pos[0]
+        return None
+
     def _match_condition(self, pattern, subject):
         """返回一个 C 布尔表达式 ✅；通配/捕获返回 None ✅（无条件命中 ✅）。"""
         kind, payload = pattern
@@ -2679,6 +2702,11 @@ class FunctionGen:
             # **`pattern as name`** ✅：条件只看子模式 ✅（名字在命中后绑定 ✅）。
             return self._match_condition(payload[0], subject)
         if kind == "class" and isinstance(payload, dict):
+            # **内置序列类的单个位置子模式** ✅：条件落在**主语本身**上 ✅
+            # （`case {"completions": list(c)}` ✅ —— pdb 就这么写 ✅）。
+            _seq_sub = self._class_seq_subject_pattern((kind, payload))
+            if _seq_sub is not None:
+                return self._match_condition(_seq_sub, subject)
             # **嵌套的类模式** ✅（`case {"kind": str()}:` ✅）—— 只支持**无子模式**的 ✅：
             # 条件就是 isinstance ✅（带子模式的类模式会去读属性 ✅，这里不展开 ✅ -> 回退 ✅）。
             if payload.get("pos") or payload.get("kw"):
@@ -2704,6 +2732,10 @@ class FunctionGen:
                 if sub[0] == "capture" and sub[1]:
                     self._match_bind(sub, subject)
                     break
+        elif kind == "class":
+            _seq_sub = self._class_seq_subject_pattern((kind, payload)) if isinstance(payload, dict) else None
+            if _seq_sub is not None:
+                self._match_bind(_seq_sub, subject)
         elif kind == "as":
             sub, name = payload
             self._match_bind(sub, subject)

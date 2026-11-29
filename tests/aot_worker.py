@@ -410,6 +410,7 @@ def op_match(out_dir: Path) -> dict:
         "mdef_nested": mod.class_mdef_nested(),
         "property_chain": mod.class_property_chain(),
         "property_chain_extra": mod.class_property_chain_extra(),
+        "match_builtin_seq": [mod.match_builtin_seq_class({"items": [1, 2], "tag": "t"}), mod.match_builtin_seq_class({"items": []}), mod.match_builtin_seq_class({"x": 1})],
         "mapping_pattern": [
             mod.mapping_pattern({"kind": "add", "value": 3}),
             mod.mapping_pattern({"kind": "sub"}),

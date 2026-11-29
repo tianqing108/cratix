@@ -403,3 +403,14 @@ def class_property_chain_extra():
     obj = PropChain2()
     obj.y = 4
     return [obj.y, isinstance(type(obj).y, property)]
+
+
+def match_builtin_seq_class(data):
+    # **内置序列类的单位置子模式** ✅：`list(x)` 绑的是整个 list ✅（pdb 的写法 ✅）
+    match data:
+        case {"items": list(items), "tag": str(tag)}:
+            return [items, tag]
+        case {"items": list()}:
+            return "empty"
+        case _:
+            return "other"

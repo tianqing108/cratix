@@ -3296,6 +3296,31 @@ AOT 打包后逐行校验输出 ✅：`tag=7` ✅ / `value=10`（setter 乘 2 �
 **测试数** ✅：303 -> **304** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2041.9 s** ✅ / **304 项测试** ✅）。
+## 追加：#317 内置序列类模式 ✅（`case {"items": list(x)}`）
+
+**背景** ✅：pdb 的协议校验写的是 ✅：
+
+```python
+case {
+    "completions": list(completions)
+} if all(isinstance(c, str) for c in completions):
+```
+
+这种「内置类 + **单个**位置子模式」不是按 `__match_args__` 读属性 ✅ ——
+PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str/tuple` ✅，
+**一个**位置子模式匹配的是**主语本身** ✅（两个就会 TypeError ✅）。我们以前整函数回退 ✅。
+
+**改法** ✅：
+
+1. `_class_seq_subject_pattern` ✅：识别「内置序列类 + 恰好一个位置子模式 ✅」；
+2. `_match_condition` 把条件落到**主语本身** ✅、`_match_bind` 把绑定也落到主语本身 ✅；
+3. 顶层 `match` 的这类 case 走通用路径 ✅（不再进 `_emit_class_case` 的 `__match_args__` 逻辑 ✅）。
+
+**实测** ✅：语料新增 `match_builtin_seq_class` ✅：
+`{"items": [1,2], "tag": "t"}` -> `[[1,2], "t"]` ✅ / `{"items": []}` -> `empty` ✅ / 其它 -> `other` ✅；
+`pdb.py` 的 match 回退从 **5 -> 2** ✅；覆盖率：AOT 15026 -> **15028** ✅、回退 440 -> **438** ✅、比例 **0.972** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2060.1 s** ✅ / **304 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

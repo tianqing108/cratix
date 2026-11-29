@@ -1,7 +1,7 @@
 # AOT 覆盖率报告 ✅（自动生成 ✅）
 
 > 由 `scripts/coverage_report.py` 生成 ✅ —— 扫的是**本机标准库** ✅，不是抽样 ✅。
-> 时间 ✅：2026-11-29 07:58
+> 时间 ✅：2026-11-29 09:19
 > Python ✅：3.14.7（cpython-314）
 
 ## 总览
@@ -12,8 +12,8 @@
 | **编译成功模块** | **640** |
 | 模块级回退 | 2 |
 | **崩溃** | **0** |
-| **函数 AOT** | **15026** |
-| 函数回退 | 440 |
+| **函数 AOT** | **15028** |
+| 函数回退 | 438 |
 | AOT 比例 | **0.972** |
 
 ## 函数级回退原因（top 12）
@@ -26,8 +26,8 @@
 | 21 | async 函数 |
 | 11 | 模块级语句回退 |
 | 9 | 表达式类型：YieldFrom |
-| 5 | match 条件 |
 | 5 | 函数体过大 |
+| 3 | match 条件 |
 | 3 | 方法体过大 |
 | 1 | 类属性引用了类作用域里稍后定义的名字：__slots__ |
 | 1 | 类属性引用了类作用域里稍后定义的名字：last_refresh_cache |
@@ -62,8 +62,8 @@
 | 15 | asyncio/locks.py |
 | 14 | contextlib.py |
 | 14 | asyncio/streams.py |
-| 12 | pdb.py |
 | 10 | traceback.py |
+| 10 | pdb.py |
 | 10 | glob.py |
 | 10 | asyncio/selector_events.py |
 | 10 | asyncio/proactor_events.py |
