@@ -3445,6 +3445,32 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 构建/类/codegen_edges 回归 10 项全绿 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1763.4 s** ✅ / **304 项测试** ✅）。
+## 追加：#323 `replace/find/index/count` 与 `list.sort/reverse` 直译 ✅（性能）
+
+**改法** ✅（都在 `emit_builtin_method_fast` 里 ✅）：
+
+| 写法 | C 直调 |
+| --- | --- |
+| `s.replace(a, b)` | `PyUnicode_Replace(s, a, b, -1)` ✅ |
+| `s.find(sub)` / `s.index(sub)` / `s.rfind` / `s.rindex` | `PyUnicode_Find(..., 0, len, ±1)` ✅（`index` 未找到抛 ValueError ✅） |
+| `s.count(sub)` | `PyUnicode_Count(...)` ✅ |
+| `lst.sort()` / `lst.reverse()` | `PyList_Sort` / `PyList_Reverse` ✅（返回 None ✅） |
+
+非精确类型的接收者一律退回通用路径 ✅（子类覆盖语义不变 ✅）。
+
+**基准实测** ✅（`--repeat 5` ✅）：
+
+| case | 改前 | 改后 |
+| --- | --- | --- |
+| `corpus_real.build_records` | 1.20x | **1.25x** ✅ |
+| `corpus_real.matrix_ops` | 1.15x | **1.20x** ✅ |
+| `corpus_methods.attribute_reads` | 1.11x | **1.15x** ✅ |
+| GEO（全部） | 1.43x | **1.44x** ✅ |
+
+**实测** ✅：语料新增 `class_str_list_methods` ✅（`"abab"` + `[3,1,2]` -> 「replace/find/rfind/count/index + 排序后反转」✅）；
+构建/类/codegen_edges 回归 10 项全绿 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1776.2 s** ✅ / **304 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

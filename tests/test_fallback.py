@@ -440,6 +440,8 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["enumerate_loop"], ["5:a", "6:b"])
         # **split 家族 + startswith/endswith**
         self.assertEqual(data["str_split"], [["a", "b", "cz"], ["a", "b", "cz"], ["a b", "cz"], True, True])
+        # **replace/find/count/index + list.sort/reverse**
+        self.assertEqual(data["str_list_methods"], ["xbxb", 1, 3, 2, 1, [3, 2, 1]])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],

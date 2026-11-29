@@ -4458,6 +4458,68 @@ class FunctionGen:
             self.emit("}")
             self.emit("if (" + t + " == NULL) goto cratix_error;")
             return True
+        # **`s.replace(old, new)`（两参 ✅）** -> `PyUnicode_Replace` ✅（等价于不限次数替换 ✅）。
+        if attr == "replace" and len(positional) == 2:
+            self.emit_attr_name(target)
+            obj = self.emit_expr(receiver)
+            old = self.emit_expr(positional[0])
+            new = self.emit_expr(positional[1])
+            self.emit("if (PyUnicode_CheckExact(" + obj + ")) {")
+            self.emit("    " + t + " = PyUnicode_Replace(" + obj + ", " + old + ", " + new + ", -1);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("} else {")
+            self.emit("    PyObject *cratix_sm = PyObject_GetAttr(" + obj + ", " + self.attr_ref(target) + ");")
+            self.emit("    if (cratix_sm == NULL) goto cratix_error;")
+            self.emit("    " + t + " = PyObject_CallFunctionObjArgs(cratix_sm, " + old + ", " + new + ", NULL);")
+            self.emit("    Py_DECREF(cratix_sm);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("}")
+            return True
+        # **`s.find(sub)` / `s.index(sub)` / `s.count(sub)`（单参 ✅）**：
+        # `PyUnicode_Find` 返回 `Py_ssize_t` ✅（-1 未找到 ✅，1 表示从头找 ✅）。
+        if attr in ("find", "index", "count", "rfind", "rindex") and len(positional) == 1:
+            self.emit_attr_name(target)
+            obj = self.emit_expr(receiver)
+            sub = self.emit_expr(positional[0])
+            self.emit("if (PyUnicode_CheckExact(" + obj + ")) {")
+            self.emit("    Py_ssize_t cratix_len = PyUnicode_GET_LENGTH(" + obj + ");")
+            if attr == "count":
+                self.emit("    Py_ssize_t cratix_n = PyUnicode_Count(" + obj + ", " + sub + ", 0, cratix_len);")
+                self.emit("    if (cratix_n < 0) goto cratix_error;")
+                self.emit("    " + t + " = PyLong_FromSsize_t(cratix_n);")
+                self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            else:
+                _dir = "-1" if attr in ("rfind", "rindex") else "1"
+                self.emit("    Py_ssize_t cratix_n = PyUnicode_Find(" + obj + ", " + sub + ", 0, cratix_len, " + _dir + ");")
+                self.emit("    if (cratix_n < -1) goto cratix_error;")
+                if attr in ("index", "rindex"):
+                    self.emit("    if (cratix_n < 0) { PyErr_SetString(PyExc_ValueError, \"substring not found\"); goto cratix_error; }")
+                self.emit("    " + t + " = PyLong_FromSsize_t(cratix_n);")
+                self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("} else {")
+            self.emit("    PyObject *cratix_sm = PyObject_GetAttr(" + obj + ", " + self.attr_ref(target) + ");")
+            self.emit("    if (cratix_sm == NULL) goto cratix_error;")
+            self.emit("    " + t + " = PyObject_CallOneArg(cratix_sm, " + sub + ");")
+            self.emit("    Py_DECREF(cratix_sm);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("}")
+            return True
+        # **`list.sort()` / `list.reverse()`（无参 ✅）**：精确 list 直接排 ✅（返回 None ✅）。
+        if attr in ("sort", "reverse") and not positional:
+            self.emit_attr_name(target)
+            obj = self.emit_expr(receiver)
+            fn = "PyList_Sort" if attr == "sort" else "PyList_Reverse"
+            self.emit("if (PyList_CheckExact(" + obj + ")) {")
+            self.emit("    if (" + fn + "(" + obj + ") < 0) goto cratix_error;")
+            self.emit("    " + t + " = Py_NewRef(Py_None);")
+            self.emit("} else {")
+            self.emit("    PyObject *cratix_sm = PyObject_GetAttr(" + obj + ", " + self.attr_ref(target) + ");")
+            self.emit("    if (cratix_sm == NULL) goto cratix_error;")
+            self.emit("    " + t + " = PyObject_CallNoArgs(cratix_sm);")
+            self.emit("    Py_DECREF(cratix_sm);")
+            self.emit("    if (" + t + " == NULL) goto cratix_error;")
+            self.emit("}")
+            return True
         # **`s.split()` / `s.rsplit()` / `s.splitlines()`（无参 ✅）：
         # `PyUnicode_Split(obj, NULL, -1)` 等价于按空白切分 ✅（与内建一致 ✅，含丢弃空串 ✅）。
         if attr in ("split", "rsplit") and not positional:

@@ -463,3 +463,17 @@ def class_str_split(text):
     tail = text.rsplit()
     lines = text.splitlines()
     return [words, tail, lines, text.startswith("a"), text.endswith("z")]
+
+
+def class_str_list_methods(text, values):
+    # **replace/find/index/count + list.sort/reverse 直译** ✅
+    values.sort()
+    values.reverse()
+    return [
+        text.replace("a", "x"),
+        text.find("b"),
+        text.rfind("b"),
+        text.count("b"),
+        text.index("b"),
+        list(values),
+    ]

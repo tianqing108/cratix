@@ -36,6 +36,7 @@
   引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+- **`replace/find/index/count` + `list.sort/reverse` 直译**：`PyUnicode_Replace`/`PyUnicode_Find`/`PyUnicode_Count`、`PyList_Sort`/`PyList_Reverse`；基准 `build_records` 1.20x -> **1.25x**、`matrix_ops` 1.15x -> **1.20x**，GEO **1.44x**。
 - **`split()/rsplit()/splitlines()`/`startswith()`/`endswith()` 直译**：`PyUnicode_Split`/`PyUnicode_Splitlines`/`PyUnicode_Tailmatch`；基准 `wordfreq` 1.18x -> **1.21x**，GEO **1.43x**。
 - **`for i, x in enumerate(seq[, start])` 直译**：省掉 enumerate 对象与每轮 `(i, x)` 元组；基准 `build_records` 1.13x -> **1.18x**，GEO **1.42x**。
 - **跨类直调**：`machine.twice()` 这类「接收者类型可推断」的方法调用带 `Py_TYPE` 守卫直调 C 函数（子类/实例属性覆盖退回通用路径）；基准 `attribute_reads` 1.07x -> **1.12x**、`self_calls` 1.04x -> **1.13x**，GEO **1.41x**。
