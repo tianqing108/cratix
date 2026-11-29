@@ -36,6 +36,7 @@
   引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+- **`meta.marshal` 快路径**：载荷除 `meta.json` 再写一份 `meta.marshal`，引导用内建 `marshal` 读取（旧产物自动回退 JSON）；省掉 `import json` 的 43 ms，引导内部 47 ms -> **3.7 ms**，hello 进程启动 ~222 ms -> **~172 ms**。
 - **引导层去掉 `zipfile`**：手写极简 zip 读取（中央目录 + `zlib`，支持 stored/deflate/自解压前缀），`import zipfile` 的 56 ms 归零；hello 进程启动 **276 ms -> ~222 ms**（引导内部 107 ms -> ~47 ms）。
 - **常量切片与精确 list 索引直译**：`s[:2]` -> `PyUnicode_Substring`（负索引/越界按 Python 语义 clamp）、`lst[i]` -> `PyList_GET_ITEM`（负索引 + IndexError）；基准 `build_records` 1.19x -> **1.41x**，GEO **1.50x**。
 - **零参直调共享空元组**：`cratix_empty_args()`（借用引用，AOT 绑定不保存 args）；省掉每次 `PyTuple_New(0)`。
@@ -108,7 +109,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：314 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：316 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。

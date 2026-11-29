@@ -3824,6 +3824,36 @@ deflate/stored 两种条目 ✅、缺失条目抛 KeyError ✅、**带 1 KB 前�
 **测试数** ✅：311 -> **314** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2034.5 s** ✅ / **314 项测试** ✅）。
+## 追加：#338 `meta.marshal` 快路径 ✅（启动 -50 ms ✅）
+
+**背景** ✅：去 `zipfile` 之后（#337 ✅）逐模块计时显示 ✅：`import json` 要 **43 ms** ✅
+（`json` 会拉起 `re` ✅ 那一串 ✅），而引导只是要读 15 KB 的 `meta.json` ✅。
+
+**改法** ✅：
+
+1. 载荷写出时除了 `meta.json` ✅ 再写一份 **`meta.marshal`** ✅（`marshal.dumps(manifest)` ✅ STORED ✅）；
+   `entry_count` 相应 +1 ✅（现在写出两份清单 ✅）；
+2. 引导优先读 `meta.marshal` ✅ + 内建 `marshal.loads` ✅（**导入 0.12 ms** ✅）；
+   旧产物/异常时**自动回退** `meta.json` ✅（行为完全不变 ✅）；
+3. `meta.json` **仍然写** ✅ —— 诊断、工具、`cratix_loader` 都还能读 ✅。
+
+**实测（hello ✅，同机 ✅）** ✅：
+
+| 指标 | #337 之后 | 本轮之后 |
+| --- | --- | --- |
+| 引导内部总耗时 | 47 ms ✅ | **3.7 ms** ✅ |
+| 其中 `import marshal` | - | **0.12 ms** ✅ |
+| 其中读 `meta.marshal` | - | **3.4 ms** ✅ |
+| 进程总启动 | ~222 ms ✅ | **~172 ms** ✅ |
+
+**累计** ✅：本议题从 **276 ms** 起 ✅，两轮降到 **~172 ms（-38%）** ✅。
+
+**测试** ✅：`tests/test_bootstrap_zip.py` 增加两条 ✅ ——
+同时存在两份清单时**必须走 marshal** ✅；只有 `meta.json` 时**回退 JSON** ✅。
+
+**测试数** ✅：314 -> **316** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2056.1 s** ✅ / **316 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

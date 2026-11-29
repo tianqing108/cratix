@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import collections
 import contextlib
+import marshal
 import hashlib
 import multiprocessing
 import os
@@ -1988,9 +1989,9 @@ def write_payload(path: Path, entries: dict[str, bytes], manifest: dict, cache_d
             _entry_text = ""
         if _entry_text != manifest["entry"]:
             raise SystemExit(f"[payload] entry.txt 与 meta.entry 不一致：{_entry_text!r} != {manifest['entry']!r}")
-    # **entry_count = 最终 zip 条目数** ✅：下面还会写一份 meta.json ✅
-    # → 旧口径在 cli 里计的是 len(entries) ✅（少 1 ✅）。
-    manifest["entry_count"] = len(entries) + 1
+    # **entry_count = 最终 zip 条目数** ✅：下面还会写 meta.json + meta.marshal ✅
+    # → 旧口径在 cli 里计的是 len(entries) ✅（少写出的清单条数 ✅）。
+    manifest["entry_count"] = len(entries) + 2
     _zdir = cache_dir or (path.parent / "zstdcache")
     pre = precompress_entries(entries, _zdir, workers=workers)
     # **DEFLATED 条目也预压 + 内容哈希缓存** ✅：~870 个 .pyc 逐条 zlib level 9 ✅
@@ -2018,6 +2019,14 @@ def write_payload(path: Path, entries: dict[str, bytes], manifest: dict, cache_d
             zf.writestr(
                 _zinfo("meta.json"),
                 json.dumps(manifest, ensure_ascii=False, indent=2),
+                compress_type=zipfile.ZIP_STORED,
+            )
+            # **引导层的快路径** ✅：`meta.marshal` 让引导只 `import marshal` ✅（~1 ms ✅），
+            # 不用为解析 15 KB JSON 去拉起 `json` -> `re` 那一串 ✅（实测 43 ms ✅）。
+            # `meta.json` 仍然写 ✅（诊断/兼容/工具都能读 ✅）；旧产物没有这个条目时引导自动回退 ✅。
+            zf.writestr(
+                _zinfo("meta.marshal"),
+                marshal.dumps(manifest),
                 compress_type=zipfile.ZIP_STORED,
             )
             with _precompressed_writer(_order):
