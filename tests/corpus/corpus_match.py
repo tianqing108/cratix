@@ -377,3 +377,29 @@ def class_property_chain():
     obj = PropChain()
     obj.x = 3
     return [obj.x, isinstance(type(obj).x, property)]
+
+
+def _identity(fn):
+    return fn
+
+
+class PropChain2:
+    # **property 链 + 额外装饰器** ✅（pdb/ssl 那种叠法 ✅）
+    def __init__(self):
+        self._y = 0
+
+    @property
+    @_identity
+    def y(self):
+        return self._y + 1
+
+    @y.setter
+    @_identity
+    def y(self, value):
+        self._y = value * 3
+
+
+def class_property_chain_extra():
+    obj = PropChain2()
+    obj.y = 4
+    return [obj.y, isinstance(type(obj).y, property)]

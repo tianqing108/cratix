@@ -1,7 +1,7 @@
 # AOT 覆盖率报告 ✅（自动生成 ✅）
 
 > 由 `scripts/coverage_report.py` 生成 ✅ —— 扫的是**本机标准库** ✅，不是抽样 ✅。
-> 时间 ✅：2026-11-29 07:16
+> 时间 ✅：2026-11-29 07:58
 > Python ✅：3.14.7（cpython-314）
 
 ## 总览
@@ -12,15 +12,15 @@
 | **编译成功模块** | **640** |
 | 模块级回退 | 2 |
 | **崩溃** | **0** |
-| **函数 AOT** | **14892** |
-| 函数回退 | 439 |
-| AOT 比例 | **0.971** |
+| **函数 AOT** | **15026** |
+| 函数回退 | 440 |
+| AOT 比例 | **0.972** |
 
 ## 函数级回退原因（top 12）
 
 | 次数 | 原因 |
 | --- | --- |
-| 189 | 生成器 |
+| 192 | 生成器 |
 | 142 | async 方法 |
 | 33 | yield |
 | 21 | async 函数 |
@@ -29,15 +29,15 @@
 | 5 | match 条件 |
 | 5 | 函数体过大 |
 | 3 | 方法体过大 |
-| 3 | 重名方法 |
 | 1 | 类属性引用了类作用域里稍后定义的名字：__slots__ |
 | 1 | 类属性引用了类作用域里稍后定义的名字：last_refresh_cache |
+| 1 | 类属性值不是常量：UNSUPPORTED |
 
 ## 回退原因示例（top 6 ✅ 每个最多 3 个 ✅）
 
 | 次数 | 原因 | 例子（模块.函数 ✅） |
 | --- | --- | --- |
-| 189 | 生成器 | _ast_unparse.buffered<br>_ast_unparse.block<br>_ast_unparse.delimit |
+| 192 | 生成器 | _ast_unparse.buffered<br>_ast_unparse.block<br>_ast_unparse.delimit |
 | 142 | async 方法 | asyncio.base_events.drain<br>asyncio.base_events.restore<br>asyncio.base_events.start_serving |
 | 33 | yield | _py_warnings._cratix_inner_4<br>concurrent.futures._base._cratix_inner_0<br>ctypes.macholib.dyld._cratix_inner_0 |
 | 21 | async 函数 | asyncio.runners.run<br>asyncio.staggered.staggered_race<br>asyncio.streams.open_connection |
@@ -62,8 +62,8 @@
 | 15 | asyncio/locks.py |
 | 14 | contextlib.py |
 | 14 | asyncio/streams.py |
+| 12 | pdb.py |
 | 10 | traceback.py |
-| 10 | pdb.py |
 | 10 | glob.py |
 | 10 | asyncio/selector_events.py |
 | 10 | asyncio/proactor_events.py |
@@ -81,9 +81,9 @@
 | 编译成功 | **396** |
 | 模块级回退 | 8 |
 | **崩溃** | **0** |
-| **函数 AOT** | **4202** |
-| 函数回退 | 300 |
-| AOT 比例 | **0.933** |
+| **函数 AOT** | **4220** |
+| 函数回退 | 299 |
+| AOT 比例 | **0.934** |
 
 | 次数 | 回退原因 |
 | --- | --- |
@@ -91,7 +91,7 @@
 | 27 | yield |
 | 8 | 模块级：同一模块内有重名顶层函数 |
 | 5 | 表达式类型：YieldFrom |
-| 4 | 重名方法 |
+| 3 | 重名方法 |
 | 1 | 类属性值不是常量：candidate |
 | 1 | 函数体过大 |
 | 1 | 类属性值不是常量：_is_directory |

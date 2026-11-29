@@ -1381,8 +1381,10 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         # 它们互相引用 ✅ -> 单独编译做不到 ✅；**整组按源码 exec 到类命名空间** ✅ 语义完全一致 ✅，
         # 类本身仍然是 AOT ✅（以前整类回退 ✅）。
         def _prop_chain_kind(node):
+            # **只看最上面那个装饰器** ✅：`@property` 可以叠在别的装饰器上 ✅
+            # （`@property` 在最外层 ✅ -> `property(别的装饰器(函数))` ✅，实测 pdb/ssl ✅）。
             decs = list(node.decorator_list)
-            if len(decs) != 1:
+            if not decs:
                 return None
             dec = decs[0]
             if isinstance(dec, ast.Name) and dec.id == "property":

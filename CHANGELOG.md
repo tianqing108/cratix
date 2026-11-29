@@ -55,7 +55,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
-- **property 链**（`@property` + `@x.setter/getter/deleter`）：整组按源码 exec 到类命名空间（语义与 CPython 一致），类不再整类回退。
+- **property 链**（`@property` + `@x.setter/getter/deleter`，可叠额外装饰器 ✅）：整组按源码 exec 到类命名空间（语义与 CPython 一致），类不再整类回退。
 - **AOT 异常提示**：未捕获异常在 AOT 边界自动 `add_note`，traceback 里能看到 `cratix AOT: 模块:函数` 调用链（已捕获的异常不加，正常路径零开销）。
 - **原生扩展真实包 e2e**：`Pillow`（原生 `_imaging` + DLL 依赖 ✅）与 `PyMySQL`（纯 Python ✅）同包运行 ✅。
 - **真实包 e2e 扩展**：`pypdf` + `python-docx`（含原生 `lxml` ✅）—— 生成 docx/pdf 再读回 ✅。

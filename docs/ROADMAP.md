@@ -3262,6 +3262,21 @@ AOT 打包产物输出 `in_spec=True` / `highlighted=True` ✅、退出码 0 ✅
 覆盖率：AOT 14747 -> **14892（+145）** ✅、回退 459 -> **439** ✅、比例 **0.971** ✅、**0 崩溃** ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2005.4 s** ✅ / **303 项测试** ✅；pip 覆盖扫描 AOT **4202** ✅、**0 崩溃** ✅）。
+## 追加：#315 property 链放宽（可叠额外装饰器 ✅）
+
+**背景** ✅：上一轮的识别要求装饰器**只能有一个** ✅ —— 但 stdlib 里常见「`@property` 叠在别的装饰器上」 ✅：
+`pdb.Pdb.curframe_locals`（`@property` + `@deprecated(...)` ✅）、`ssl.SSLSocket.context` ✅ ——
+这些仍然整类回退 ✅。
+
+**改法** ✅：只看**最上面那个**装饰器 ✅ —— `@property`/`@x.setter` 一定在最外层 ✅
+（下面的装饰器由 exec 源码原样执行 ✅）。
+
+**实测** ✅：语料新增 `PropChain2`（`@property` + `@_identity` ✅ / `@y.setter` + `@_identity` ✅）
+-> `obj.y = 4; obj.y == 13` ✅、`type(obj).y` 是 property ✅；
+`pdb.py` / `ssl.py` 编译后**不再有**「重名方法（装饰器链）」回退 ✅；
+覆盖率：AOT 14747 -> **15026（+279）** ✅、比例 **0.972** ✅、**0 崩溃** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2018.5 s** ✅ / **303 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
