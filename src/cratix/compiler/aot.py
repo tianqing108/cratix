@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from . import driver
@@ -18,11 +19,52 @@ from . import driver
 PAYLOAD_PREFIX = "ext/"
 
 
+def _record_for(module_name: str, source, init_symbol: str, mc=None, cached=None) -> dict:
+    """meta.json 的 extensions 记录 ✅（`mc` 与**增量缓存的记录**共用同一套字段 ✅）。"""
+    if cached is not None:
+        return dict(cached)
+    stem = init_symbol[len("PyInit_"):]
+    return {
+        "module": module_name,
+        "entry": PAYLOAD_PREFIX + stem + ".pyd",
+        "init": init_symbol,
+        "kind": "module",
+        "virtual": "<exe>/" + module_name.replace(".", "/") + ".py",
+        "virtual_dir": "<exe>/" + module_name.replace(".", "/").rsplit("/", 1)[0],
+        # **模块体已在加载时执行** ✅ -> 引导模块不要再 exec_def ✅
+        "exec_done": True,
+        "aot": {
+            "functions": sorted(mc.supported_names),
+            "fallback_functions": sorted(mc.fallback_names),
+            "fallback_details": [
+                {"name": plan.name, "reason": plan.reason}
+                for plan in mc.plans if not plan.supported
+            ],
+        },
+    }
+
+
 def _compile_one(module_name, source, out_dir, python_prefix, options):
     """**单个模块**的编译 ✅ —— 返回 (kind, payload) ✅（串行/并发共用 ✅）。
 
-    kind: "ok" -> (fingerprint, pyd Path, mc) ✅；"fail" -> 失败原因字符串 ✅。
+    kind: "ok" -> (fingerprint, pyd Path, record dict) ✅；"fail" -> 失败原因字符串 ✅。
+
+    **增量** ✅：指纹一致时连**前端**都跳过 ✅ —— 模块的 meta 记录缓存进
+    `<stem>.summary.json` ✅（函数清单/回退原因本来要跑一遍 AST 才有 ✅）。
     """
+    init_symbol = driver.init_symbol_for(module_name)
+    stem = init_symbol[len("PyInit_"):]
+    fingerprint = driver.fingerprint_for(module_name, source, options)
+    summary_path = out_dir / (stem + ".summary.json")
+    cache = None
+    try:
+        cache = json.loads(summary_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cache = None
+    if cache and cache.get("fingerprint") == fingerprint and cache.get("record"):
+        pyd_cached = out_dir / str(cache.get("pyd") or "")
+        if pyd_cached.is_file():
+            return "ok", (fingerprint, pyd_cached, _record_for(module_name, source, init_symbol, cached=cache["record"]))
     try:
         mc = driver.compile_module(Path(source), module_name)
     except Exception as exc:  # noqa: BLE001 - 编译失败要回退 ✅ 不能中断构建 ✅
@@ -32,7 +74,6 @@ def _compile_one(module_name, source, out_dir, python_prefix, options):
     if not mc.supported_names:
         return "fail", "没有可 AOT 化的函数"
     try:
-        fingerprint = driver.fingerprint_for(module_name, source, options)
         pyd = driver.build_pyd(
             mc,
             out_dir,
@@ -42,7 +83,16 @@ def _compile_one(module_name, source, out_dir, python_prefix, options):
         )
     except Exception as exc:  # noqa: BLE001 - 编译失败要回退 ✅
         return "fail", "C 编译失败：" + str(exc)[:200]
-    return "ok", (fingerprint, pyd, mc)
+    record = _record_for(module_name, source, mc.init_symbol, mc=mc)
+    try:
+        summary_path.write_text(
+            json.dumps({"fingerprint": fingerprint, "pyd": pyd.name, "record": record},
+                       ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+    return "ok", (fingerprint, pyd, record)
 
 
 def compile_modules(modules, out_dir: Path, python_prefix: Path | None = None,
@@ -84,35 +134,11 @@ def compile_modules(modules, out_dir: Path, python_prefix: Path | None = None,
         if kind != "ok":
             failures[module_name] = payload
             continue
-        fingerprint, pyd, mc = payload
+        fingerprint, pyd, record = payload
         if on_result is not None:
             on_result(module_name, fingerprint, pyd)
-        stem = mc.init_symbol[len("PyInit_"):]
-        entry = PAYLOAD_PREFIX + stem + ".pyd"
-        entries[entry] = pyd.read_bytes()
-        rel = Path(source).name
-        records.append(
-            {
-                "module": module_name,
-                "entry": entry,
-                "init": mc.init_symbol,
-                "kind": "module",
-                "virtual": "<exe>/" + module_name.replace(".", "/") + ".py",
-                "virtual_dir": "<exe>/" + module_name.replace(".", "/").rsplit("/", 1)[0],
-                # **模块体已在加载时执行** ✅（多阶段 ✅ → FromDefAndSpec2 调了 exec 槽位 ✅）
-                # → 引导模块**不要**再调 exec_def ✅（否则会重跑一遍 ✅）
-                "exec_done": True,
-                "aot": {
-                    "functions": sorted(mc.supported_names),
-                    "fallback_functions": sorted(mc.fallback_names),
-                    # 名字 + 原因：严格模式白名单要按"原因"匹配
-                    "fallback_details": [
-                        {"name": plan.name, "reason": plan.reason}
-                        for plan in mc.plans if not plan.supported
-                    ],
-                },
-            }
-        )
+        entries[record["entry"]] = pyd.read_bytes()
+        records.append(record)
         compiled.append(module_name)
 
     return entries, records, failures, sorted(compiled)

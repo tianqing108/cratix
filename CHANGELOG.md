@@ -36,6 +36,7 @@
   引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+- **增量构建跳过前端**：指纹一致时连 AST/IR 都不再跑（meta 记录缓存在 `<stem>.summary.json`）；真实模块前端平均 ~90 ms，40 模块工程增量约省 3–4 s。
 - **`--full` 全量质量门**：四个第三方包探针（pip/pytest/openpyxl/pluggy）+ 克隆自检 + 性能基准全部 PASS（墙钟 2066.6 s、GEO 1.39x）；`_STR0_METHODS` 扩到 16 个（补 title/capitalize/casefold/swapcase）。
 - **`replace/find/index/count` + `list.sort/reverse` 直译**：`PyUnicode_Replace`/`PyUnicode_Find`/`PyUnicode_Count`、`PyList_Sort`/`PyList_Reverse`；基准 `build_records` 1.20x -> **1.25x**、`matrix_ops` 1.15x -> **1.20x**，GEO **1.44x**。
 - **`split()/rsplit()/splitlines()`/`startswith()`/`endswith()` 直译**：`PyUnicode_Split`/`PyUnicode_Splitlines`/`PyUnicode_Tailmatch`；基准 `wordfreq` 1.18x -> **1.21x**，GEO **1.43x**。
@@ -97,7 +98,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：305 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：306 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。
