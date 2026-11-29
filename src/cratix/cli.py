@@ -605,12 +605,24 @@ def _cmd_doctor(args) -> int:
             if cfg.strict_aot and cfg.backend != "aot":
                 check("严格 AOT 后端", False, "strict_aot 需要 [compiler] backend = \"aot\"（pyc 后端不会 AOT 编译）")
 
+    bad = [name for name, ok, _ in checks if not ok]
+    # **`--json`** ✅：CI 里直接判 `ok` ✅（人读输出保持原样 ✅）。
+    if getattr(args, "json", False):
+        import json as _json
+
+        print(_json.dumps({
+            "ok": not bad,
+            "checks": [{"name": n, "ok": bool(ok), "detail": d} for n, ok, d in checks],
+            "advisories": [{"name": n, "detail": d} for n, d in advisories],
+            "failed": bad,
+            "toolchain": _toolchain_data(),
+        }, ensure_ascii=False, indent=2))
+        return EXIT_OK if not bad else EXIT_BUILD_FAIL
     for name, ok, detail in checks:
         mark = "✅" if ok else "❌"
         print("  " + mark + " " + name + (("  " + detail) if detail else ""))
     for name, detail in advisories:
         print("  ⚠️" + " " + name + (("  " + detail) if detail else ""))
-    bad = [name for name, ok, _ in checks if not ok]
     print()
     if bad:
         print("[cratix] 体检未通过：" + ", ".join(bad))
@@ -864,6 +876,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_doctor = sub.add_parser("doctor", help="环境体检：逐条判定能不能构建")
     p_doctor.add_argument("--config", default="")
+    p_doctor.add_argument("--json", action="store_true", help="机器可读输出（ok + 各项检查 + 工具链）")
     p_doctor.set_defaults(func=_cmd_doctor)
     p_info = sub.add_parser("info", help="显示生效的配置")
     p_info.add_argument("--config", default="")

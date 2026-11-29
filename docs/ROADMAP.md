@@ -3913,6 +3913,28 @@ README 顶部加链接 ✅。
 **测试数** ✅：319 -> **320** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2215.3 s** ✅ / **320 项测试** ✅ / 文档 13 份 ✅）。
+## 追加：#342 `cratix doctor --json` ✅
+
+**动机** ✅：`doctor` 是"这台机器能不能构建"的唯一判定入口 ✅，但只有人读输出 ✅；
+CI 里想按项判定只能抓 stdout 文本 ✅。
+
+**改法** ✅：`--json` 输出一份结构化结果 ✅：
+
+```json
+{"ok": true, "checks": [{"name": "Python 3.12+", "ok": true, "detail": "3.14.7"}, ...],
+ "advisories": [...], "failed": [], "toolchain": {"python": ..., "msvc": ...}}
+```
+
+- **退出码与人读模式一致** ✅（0 通过 / 4 未通过 ✅）—— CI 可以直接看退出码，也可以逐项读原因 ✅；
+- `failed` 单列失败项名 ✅（不用自己过滤 ✅）；
+- `advisories` 与 `checks` 分开 ✅（"只提醒不判失败"的项不会污染 ok ✅）。
+
+**测试** ✅：`tests/test_doctor_json.py` ✅ —— 校验字段完整性 ✅、必检项都在 ✅、
+`ok == (failed == [])` ✅、**`ok` 与退出码一致** ✅。
+
+**测试数** ✅：320 -> **321** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2159.8 s** ✅ / **321 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
