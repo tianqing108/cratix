@@ -482,3 +482,40 @@ def class_str_list_methods(text, values):
 def class_str_case_methods(text):
     # **title/capitalize/casefold/swapcase 直译** ✅
     return [text.title(), text.capitalize(), text.casefold(), text.swapcase()]
+
+
+def class_dict_items_loop(data):
+    # **for k, v in d.items() 直译** ✅：精确 dict 走 PyDict_Next ✅
+    parts = []
+    for key, value in data.items():
+        parts.append(str(key) + "=" + str(value))
+    total = 0
+    for key, value in data.items():
+        if value > 2:
+            break
+        total = total + value
+    return [parts, total]
+
+
+class MappingLike:
+    def items(self):
+        return [("x", 1), ("y", 2)]
+
+
+def class_dict_items_mutation():
+    # **迭代中改尺寸** ✅ -> RuntimeError ✅（与 CPython 一致 ✅）
+    data = {"a": 1, "b": 2}
+    try:
+        for key, value in data.items():
+            data["c"] = 3
+    except RuntimeError as exc:
+        return str(exc)
+    return "no-error"
+
+
+def class_dict_items_mapping():
+    # **非 dict 的 mapping** ✅：走通用 items() 路径 ✅
+    parts = []
+    for key, value in MappingLike().items():
+        parts.append(str(key) + str(value))
+    return parts

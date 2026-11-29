@@ -3545,6 +3545,40 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 **测试数** ✅：305 -> **306** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1854.7 s** ✅ / **306 项测试** ✅）。
+## 追加：#327 `for k, v in d.items()` 直译 ✅（性能）
+
+**背景** ✅：字典遍历是真实代码里最常见的形态之一 ✅；以前要建 `items()` 视图 ✅、
+每轮再产出一个 `(k, v)` 元组 ✅ 再解包 ✅。
+
+**改法** ✅：`for` 语句识别 `d.items()` + 双名字目标 ✅ -> **单个循环体** ✅，
+循环里按运行时类型分支 ✅：
+
+```c
+if (PyDict_CheckExact(d)) {  // 精确 dict：PyDict_Next 直接拿键值（零分配）
+    if (!PyDict_Next(d, &pos, &k, &v)) break;
+    if (PyDict_GET_SIZE(d) != before) -> RuntimeError;
+} else {                     // 子类/自定义 mapping：items() + 迭代 + 元组校验
+}
+```
+
+语义要点 ✅（与 CPython 一致 ✅）：
+
+- 迭代中**尺寸变化** -> `RuntimeError: dictionary changed size during iteration` ✅；
+- 元素不是二元组 -> `ValueError` ✅；
+- 非 dict 的 mapping ✅（`items()` 返回任意对序列 ✅）走通用路径 ✅；
+- `break`/`continue`/`else` 仍走原循环帧 ✅。
+
+**基准** ✅（新增语料 `corpus_real.dict_items` ✅，`--repeat 5` ✅）：
+
+| case | 结果 |
+| --- | --- |
+| `corpus_real.dict_items` | **2.34x** ✅ |
+| GEO（全部） | 1.43x -> **1.47x** ✅ |
+
+**实测** ✅：语料新增三个用例 ✅ —— 基本遍历 ✅、迭代中改尺寸（RuntimeError ✅）、
+自定义 mapping（`items()` 返回列表 ✅）；构建/类/codegen_edges 回归 10 项全绿 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1864.2 s** ✅ / **306 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

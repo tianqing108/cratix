@@ -444,6 +444,10 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertEqual(data["str_list_methods"], ["xbxb", 1, 3, 2, 1, [3, 2, 1]])
         # **title/capitalize/casefold/swapcase**
         self.assertEqual(data["str_case"], ["Hello World", "Hello world", "hello world", "HeLLO World"])
+        # **dict.items() 直译循环**（含 break ✅）
+        self.assertEqual(data["dict_items"], [["a=1", "b=2", "c=3"], 3])
+        self.assertEqual(data["dict_items_mutation"], "dictionary changed size during iteration")
+        self.assertEqual(data["dict_items_mapping"], ["x1", "y2"])
         # **映射模式** ✅：键存在 + 子模式 + 非 Mapping 不匹配
         self.assertEqual(
             data["mapping_pattern"],

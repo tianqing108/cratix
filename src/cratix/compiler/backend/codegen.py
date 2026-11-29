@@ -3707,6 +3707,8 @@ class FunctionGen:
             enum_args = self._enumerate_args(node.kids[1])
             if enum_args is not None and self.emit_enumerate_loop(node, enum_args):
                 return
+            if self.emit_dict_items_loop(node):
+                return
             iter_expr = self.emit_expr(node.kids[1])
             it = self.new_helper()
             depth_var, broke_var = self.begin_loop()
@@ -4934,6 +4936,92 @@ class FunctionGen:
         sep = self.emit_const_piece("")
         self.emit(t + " = PyUnicode_Join(" + sep + ", " + parts + ");")
         self.emit("if (" + t + " == NULL) goto cratix_error;")
+
+    def emit_dict_items_loop(self, node) -> bool:
+        """**`for k, v in d.items()`** ✅ —— 精确 dict 时走 `PyDict_Next` ✅（省掉 items 视图 + 每轮元组 ✅）。
+
+        语义要点 ✅（与 CPython 一致 ✅）：
+        - 非精确 dict（子类/自定义 mapping ✅）走通用路径 ✅（`items()` + 迭代 ✅）；
+        - 迭代中**尺寸变化** -> `RuntimeError: dictionary changed size during iteration` ✅；
+        - 元素不是二元组 -> `ValueError` ✅（与解包报错同义 ✅）。
+        形态不匹配返回 False ✅（退回通用 for ✅）。
+        """
+        iterable = node.kids[1]
+        if iterable is None or iterable.kind != "call" or iterable.get("keywords"):
+            return False
+        func = iterable.kids[0] if iterable.kids else None
+        if func is None or func.kind != "attr" or func.get("attr") != "items":
+            return False
+        if len(iterable.kids) != 1:
+            return False
+        target = node.kids[0]
+        if target.kind != "tuple" or len(target.kids) != 2:
+            return False
+        first, second = target.kids
+        if first is None or second is None or first.kind != "name" or second.kind != "name":
+            return False
+        d = self.emit_expr(func.kids[0])
+        self.emit_attr_name(func)
+        it = self.new_helper()
+        item = self.new_tmp()
+        ktmp = self.new_tmp()
+        vtmp = self.new_tmp()
+        fast = self.new_int_helper()
+        posv = self.new_int64_helper()
+        before = self.new_int64_helper()
+        depth_var, broke_var = self.begin_loop()
+        self.emit(fast + " = PyDict_CheckExact(" + d + ");")
+        self.emit(posv + " = 0;")
+        self.emit(before + " = " + fast + " ? PyDict_GET_SIZE(" + d + ") : 0;")
+        self.emit(it + " = NULL;")
+        self.emit(item + " = NULL;")
+        self.emit(ktmp + " = NULL;")
+        self.emit(vtmp + " = NULL;")
+        self.emit("while (1) {")
+        self.emit("    if (" + fast + ") {")
+        self.emit("        PyObject *cratix_k, *cratix_v;")
+        self.emit("        if (!PyDict_Next(" + d + ", &" + posv + ", &cratix_k, &cratix_v)) break;")
+        self.emit("        if (PyDict_GET_SIZE(" + d + ") != " + before + ") {")
+        self.emit("            PyErr_SetString(PyExc_RuntimeError, \"dictionary changed size during iteration\");")
+        self.emit("            goto cratix_error;")
+        self.emit("        }")
+        self.emit("        " + ktmp + " = Py_NewRef(cratix_k);")
+        self.emit("        " + vtmp + " = Py_NewRef(cratix_v);")
+        self.emit("    } else {")
+        self.emit("        if (" + it + " == NULL) {")
+        self.emit("            PyObject *cratix_pairs = PyObject_CallMethodNoArgs(" + d + ", " + self.attr_ref(func) + ");")
+        self.emit("            if (cratix_pairs == NULL) goto cratix_error;")
+        self.emit("            " + it + " = PyObject_GetIter(cratix_pairs);")
+        self.emit("            Py_DECREF(cratix_pairs);")
+        self.emit("            if (" + it + " == NULL) goto cratix_error;")
+        self.emit("        }")
+        self.emit("        " + item + " = PyIter_Next(" + it + ");")
+        self.emit("        if (" + item + " == NULL) {")
+        self.emit("            if (PyErr_Occurred()) goto cratix_error;")
+        self.emit("            break;")
+        self.emit("        }")
+        self.emit("        if (!PyTuple_Check(" + item + ") || PyTuple_GET_SIZE(" + item + ") != 2) {")
+        self.emit("            PyErr_SetString(PyExc_ValueError, \"not enough values to unpack (expected 2)\");")
+        self.emit("            Py_DECREF(" + item + ");")
+        self.emit("            " + item + " = NULL;")
+        self.emit("            goto cratix_error;")
+        self.emit("        }")
+        self.emit("        " + ktmp + " = Py_NewRef(PyTuple_GET_ITEM(" + item + ", 0));")
+        self.emit("        " + vtmp + " = Py_NewRef(PyTuple_GET_ITEM(" + item + ", 1));")
+        self.emit("        Py_DECREF(" + item + ");")
+        self.emit("        " + item + " = NULL;")
+        self.emit("    }")
+        self.emit_assign(first, ktmp)
+        self.emit_assign(second, vtmp)
+        for stmt in node.get("body", []):
+            self.emit_stmt(stmt)
+        self.emit("    ")
+        self.end_loop_body()
+        self.emit("}")
+        self.emit("Py_XDECREF(" + it + ");")
+        self.emit(it + " = NULL;")
+        self.end_loop(broke_var, node.get("orelse", []))
+        return True
 
     def _enumerate_args(self, node):
         """`enumerate(seq[, 常量 start])` ✅ -> (seq_ir, start) ✅；否则 None ✅。"""

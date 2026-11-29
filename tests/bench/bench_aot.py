@@ -57,6 +57,7 @@ CASES = [
     ("corpus_real", "matrix_ops", (12,), 300),
     ("corpus_real", "build_records", (["alpha", "beta", "gamma", "delta"] * 3,), 3000),
     ("corpus_real", "tokenize", ("alpha beta,gamma;delta epsilon" * 2,), 3000),
+    ("corpus_real", "dict_items", ({"a": 1, "b": 2, "c": 3, "d": 4},), 20000),
 ]
 
 

@@ -36,6 +36,7 @@
   引用类作用域名字 / 枚举类 / 类体有 import 的仍整类源码回退（语义正确，AOT 比例 0.965 -> 0.952）。
 
 ### 改进
+- **`for k, v in d.items()` 直译**：精确 dict 走 `PyDict_Next`（省掉 items 视图 + 每轮元组），尺寸变化抛 `RuntimeError`；基准新用例 **2.34x**，GEO 1.43x -> **1.47x**。
 - **增量构建跳过前端**：指纹一致时连 AST/IR 都不再跑（meta 记录缓存在 `<stem>.summary.json`）；真实模块前端平均 ~90 ms，40 模块工程增量约省 3–4 s。
 - **`--full` 全量质量门**：四个第三方包探针（pip/pytest/openpyxl/pluggy）+ 克隆自检 + 性能基准全部 PASS（墙钟 2066.6 s、GEO 1.39x）；`_STR0_METHODS` 扩到 16 个（补 title/capitalize/casefold/swapcase）。
 - **`replace/find/index/count` + `list.sort/reverse` 直译**：`PyUnicode_Replace`/`PyUnicode_Find`/`PyUnicode_Count`、`PyList_Sort`/`PyList_Reverse`；基准 `build_records` 1.20x -> **1.25x**、`matrix_ops` 1.15x -> **1.20x**，GEO **1.44x**。

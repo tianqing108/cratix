@@ -64,3 +64,12 @@ def tokenize(text):
     if current:
         tokens.append(current)
     return tokens
+
+def dict_items(data):
+    """**dict.items() 遍历** ✅ —— 真实代码里最常见的字典扫描 ✅。"""
+    total = 0
+    keys = []
+    for key, value in data.items():
+        total = total + value
+        keys.append(key)
+    return total, keys
