@@ -67,7 +67,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
-- **启动耗时诊断**：`CRATIX_STARTUP_TIMING=1` 时引导模块按阶段打印耗时（bootstrap 导入 / 读取清单 / 装配元数据 / 隔离用户 site / 安装 finder / 引导完成），默认关闭零开销。
+- **启动耗时诊断**：`CRATIX_STARTUP_TIMING=1` 时引导模块与 stub 都按阶段打印耗时（stub 需同时设 `CRATIX_DEBUG=1`）；引导内 `json`/`zipfile` 改为懒导入并单列计时。实测热点：`import json` 43 ms、`import zipfile` 56 ms、`Py_InitializeEx` 44 ms、映射解释器 ~62 ms。
 - **类/继承/属性模糊测试**：36 组随机类（槽位类、property 链、继承 + super、`__add__`/`__eq__`/`__repr__`、classmethod/staticmethod、跨类调用）× 4 组输入 = 144 次比较全一致；129 个函数进 AOT、0 回退。
 - **语句级模糊测试**：60 个随机语句模板（for/while + break/continue/else、try/except/finally、嵌套循环、推导式、星号解包、条件表达式）× 5 组输入 = 300 次比较，AOT 与源码一致且全部函数进 AOT。
 - **字符串/列表方法模糊测试**：120 个随机方法链（upper/split/strip/replace/find/count/切片 + append/sort/reverse/pop）× 7 组输入 = 560 次比较，AOT 与源码一致。

@@ -3767,6 +3767,36 @@ SyntaxError（unterminated string literal ✅）；换成不含换行的字面�
 **测试数** ✅：310 -> **311** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2062.5 s** ✅ / **311 项测试** ✅）。
+## 追加：#336 启动耗时诊断下钻到 stub + 逐模块导入 ✅
+
+**上轮只测到引导层**（~8 ms ✅），这轮把尺子伸到 stub ✅ 和**每个 import** ✅。
+
+**改法** ✅：
+
+1. stub 里加 `cy_tick/cy_stamp` ✅（`CRATIX_STARTUP_TIMING=1` ✅ + 已有 `CRATIX_DEBUG=1` 才输出 ✅），
+   打点：映射解释器准备完毕 ✅ / `Py_InitializeEx` ✅ / bootstrap ✅ / 进入入口前 ✅ / 导入入口模块 ✅ / 入口返回 ✅；
+2. 引导模块把 `json`/`zipfile`/`importlib.util` 改成**懒导入** ✅，并给每次导入单独计时 ✅
+   （`importlib.util` 现在只在真的要加载 AOT 模块时才导入 ✅ —— 纯 pyc 产物完全不付 ✅）。
+
+**hello 实测（同机 ✅）** ✅：
+
+| 阶段 | 耗时 |
+| --- | --- |
+| 载荷解析 + 解压就绪 | ~31 ms ✅ |
+| 手工映射解释器 + API 解析 | ~62 ms ✅ |
+| `Py_InitializeEx` | +44 ms（累计 94 ms）✅ |
+| `import json`（含 re ✅） | **+43 ms** ✅ |
+| `import zipfile`（含 threading 等 ✅） | **+56 ms** ✅ |
+| 打开载荷 zip + 解析 meta | +7 ms ✅ |
+| 装 finder / 兼容元数据 | <1 ms ✅ |
+| 导入入口模块 + 执行 | +4 ms ✅ |
+| **进程总启动** | **~276 ms** ✅（同机 `python -c pass` 85–105 ms ✅） |
+
+**结论（下一步的方向）** ✅：**`import zipfile` 的 56 ms 是最大单笔可省开销** ✅ ——
+引导只需要读 **meta.json 一个条目** ✅，用 `zlib`（内建 C 模块 ✅）+ 极简中央目录解析即可 ✅
+（下一轮做 ✅，预计省 40–55 ms ✅）；`json` 的 43 ms 主要被 `re` 拖累 ✅，暂不动 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2045.4 s** ✅ / **311 项测试** ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

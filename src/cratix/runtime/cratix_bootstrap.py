@@ -17,12 +17,9 @@
     自我导入会导致无限递归）。
 """
 
-import importlib.util
-import json
 import os
 import sys
 import time as _time
-import zipfile
 
 # **启动耗时诊断** ✅：`CRATIX_STARTUP_TIMING=1` 时把各阶段耗时打到 stderr ✅
 # （用户报"产物启动慢"时能一眼看出是引导/装 finder/导入哪个包 ✅）。
@@ -41,7 +38,7 @@ def _mark(label):
         pass
 
 
-_mark("bootstrap 导入")
+_mark("bootstrap 导入（os/sys/time）")
 
 _ZIP = None
 _META = None
@@ -65,7 +62,13 @@ def _zip():
     """打开载荷 zip ✅（只开一次 ✅ —— 反复重开要重解析中央目录 ✅）。"""
     global _ZIP
     if _ZIP is None:
+        # **懒导入** ✅：zipfile 会拉起 threading/struct/binascii 一整串 ✅，
+        # 只在真要读载荷时才付这个钱 ✅（实测它占了引导导入的大头 ✅）。
+        import zipfile
+
+        _mark("  导入 zipfile")
         _ZIP = zipfile.ZipFile(_payload_path())
+        _mark("  打开载荷 zip")
     return _ZIP
 
 
@@ -76,7 +79,11 @@ def _read_entry(name):
 def _load_meta():
     global _META
     if _META is None:
+        import json
+
+        _mark("  导入 json")
         _META = json.loads(_read_entry("meta.json").decode("utf-8"))
+        _mark("  解析 meta.json")
     return _META
 
 
@@ -185,6 +192,9 @@ class _AotFinder:
         rec = self.table.get(fullname)
         if rec is None:
             return None
+        # **懒导入** ✅：没有 AOT 模块时（纯 pyc 产物 ✅）根本不付 importlib.util 的钱 ✅。
+        import importlib.util
+
         loader = _MemExtLoader(rec)
         origin = rec.get("virtual")
         spec = importlib.util.spec_from_loader(

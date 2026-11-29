@@ -166,6 +166,33 @@ __declspec(thread) volatile char cratix_tls_pool[64 * 1024];
 /* 日志函数在下方定义 ✅ —— 本 helper 要用它 ✅ */
 void cy_log(const char *fmt, ...);
 
+/* **启动阶段计时** ✅：`CRATIX_STARTUP_TIMING=1` 时把 stub 各阶段耗时打到 stderr ✅
+ * （与引导模块里的 `[cratix] 启动 ...` 同一开关 ✅ —— 一眼能看出时间花在映解释器还是 Python 层 ✅）。 */
+static LARGE_INTEGER g_t0;
+static int g_timing = -1;
+
+static void cy_tick(void) {
+    if (g_timing < 0) {
+        const char *env = getenv("CRATIX_STARTUP_TIMING");
+        g_timing = (env && env[0] == '1') ? 1 : 0;
+        QueryPerformanceCounter(&g_t0);
+    }
+}
+
+static void cy_stamp(const char *label) {
+    if (g_timing != 1) return;
+    cy_tick();
+    {
+        LARGE_INTEGER now, freq;
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&freq);
+        if (freq.QuadPart > 0) {
+            double ms = (double)(now.QuadPart - g_t0.QuadPart) * 1000.0 / (double)freq.QuadPart;
+            cy_log("[cratix] 启动 stub %-18s %8.2f ms\n", label, ms);
+        }
+    }
+}
+
 /* 宿主 TLS 池 ✅：把宿主自己的 TLS 索引 / 原始数据 / 池位置交给 memdl ✅
  * → 被映射模块各拿**独占**静态 TLS 槽 ✅（x64 的静态 TLS 索引来自模块**自己**的
  *   TLS 目录 ✅ → 运行时可改写 ✅ —— 机制见 memdl.h ✅）。
@@ -2706,6 +2733,8 @@ int main(void) {
         SetEnvironmentVariableW(L"CRATIX_EXE_DIR", dirw);
     }
 
+    cy_tick();
+    cy_stamp("映射解释器/准备完毕");
     cy_log("[stub] calling Py_InitializeEx...\r\n");
     __try {
         if (p_Py_InitializeEx(0) != 0 || !p_Py_IsInitialized()) {
@@ -2721,6 +2750,7 @@ int main(void) {
         cratix_fail_dialog(msg);
         return 3;
     }
+    cy_stamp("Py_InitializeEx");
     cy_log("[stub] Python initialized\n");
     /* **命令行参数 -> sys.argv** ✅ —— 必须在**任何用户代码之前** ✅ */
     cratix_set_argv();
@@ -2772,7 +2802,8 @@ int main(void) {
                 cratix_py_fail_dialog("bootstrap 装载失败（cratix_boot 抛异常）");
                 return 2;
             }
-            cy_log("[stub] bootstrap ok（pyc 兜底路径）\n");
+            cy_stamp("bootstrap");
+        cy_log("[stub] bootstrap ok（pyc 兜底路径）\n");
         } else if (!zipidx_read(&g_zip, be, &bb, &bl)) {
             cratix_fail_dialog("载荷里没有 runtime/cratix_bootstrap.pyd——打包不完整");
             return 2;
@@ -2877,6 +2908,7 @@ int main(void) {
         mod_name = spec;
         attr = colon + 1;
         cy_log("[stub] entry = %s:%s\n", mod_name, attr);
+        cy_stamp("进入入口前");
         mod = p_PyImport_ImportModule(mod_name);
         if (!mod) {
             char msg[600];
@@ -2893,8 +2925,10 @@ int main(void) {
             cratix_py_fail_dialog(msg);
             return 3;
         }
+        cy_stamp("导入入口模块");
         args = p_PyTuple_New(0);
         result = p_PyObject_CallObject(fn, args);
+        cy_stamp("入口返回");
         if (p_Py_DecRef && args) p_Py_DecRef(args);
         if (!result) {
             /* **SystemExit = 正常退出** ✅ —— 翻成退出码 ✅，不能弹窗、不能报“启动失败” ✅。
