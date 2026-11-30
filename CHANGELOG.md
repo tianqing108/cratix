@@ -75,6 +75,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **多模块包的 AOT 端到端**（`tests/e2e/test_package_imports.py`）：4 个模块的包（`__init__` re-export + `__all__` + 包属性、相对导入 `from . import util`、`import pkg.core as alias`、`from pkg import *`、函数内导入）真的经 `cratix build` 编成 AOT、打成 onefile、跑真实入口，输出逐行比对；并断言报告里 `functions_aot > 0` 且 `functions_fallback == 0`。
 - **C 级机制测试再补一条事实**：`PyErr_SetHandledException` 之后 `sys.exc_info()` 仍然可用（返回 `(ValueError, ValueError, None)`），排除了"同步 handled 天生会破坏 exc_info"这个怀疑 —— 上一轮 AOT 里的 `SystemError` 只能出在我们自己的 codegen 路径上。
 - **钉住"`except` 里看不到异常状态"**（`tests/test_handler_exception_state_gap.py`，`expectedFailure`）：AOT handler 里 `sys.exc_info()` 三个都是 None（源码是 `(ValueError, ValueError, tb)`）—— `logging.exception` / `traceback.print_exc` 这类写法会拿不到东西；与 `raise X from None` 的 `__context__` 同一个根因。
 - 本轮按 #391 的计划做了**最小复现 + 逐条试验**：只加"handler 进入时同步 handled"（不加恢复）→ 上下文仍是 None，且 `sys.exc_info()` 变成 `SystemError: null argument to internal routine`；已回滚，结论记 ROADMAP #392。

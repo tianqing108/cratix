@@ -5681,6 +5681,42 @@ info = PyObject_CallMethod(sys, "exc_info", NULL);
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#394 多模块包的 **AOT 端到端** ✅（导入写法全覆盖 ✅）
+
+**为什么要这条** ✅：单元 fuzz 覆盖不到"**跨模块导入 + 打包 + 引导器**"这一层 ✅ ——
+而真实项目恰恰到处都是包 ✅。所以这轮写了一条**产品路径**的 e2e ✅。
+
+**被测的包** ✅（4 个模块 ✅）：
+
+```
+pkg/__init__.py   from .core import Thing, add;  __all__ = [...];  __version__ = "1.2.3"
+pkg/core.py       def add(a, b);  class Thing: kind = "thing";  def label(self)
+pkg/util.py       from .core import add;  def twice(v)
+pkg/main.py       from . import util / from .core import Thing, add
+                  import pkg / import pkg.core as core_alias / from pkg import *
+                  函数内 from .util import twice as local_twice
+```
+
+**怎么验** ✅：
+
+1. `cratix build`（`strict_aot = true` ✅）必须成功 ✅；
+2. `report.json` 里 `functions_aot > 0` 且 **`functions_fallback == 0`** ✅（真 AOT ✅，不是悄悄回退 ✅）；
+3. 跑 onefile 产物 ✅，stdout **逐行**与期望一致 ✅：
+   `twice=14` ✅ `add=3` ✅ `version=1.2.3` ✅ `label=thing:4` ✅ `kind=thing` ✅ `alias=7` ✅ `local=6` ✅ `star=30` ✅。
+
+**一次就过** ✅（12 s ✅，构建缓存热的时候很快 ✅）—— 说明跨模块 AOT + 包 re-export + `*` 导入这条链路是通的 ✅。
+
+**顺带发现的一个小坑（记下来 ✅）** ✅：我先用字符串替换去改测试里的 `FILES` 字面量 ✅，
+把 JSON 转义弄坏了 ✅ -> `SyntaxError: unterminated string literal` ✅。
+教训 ✅：**测试里的多文件字面量不要做字符串手术** ✅，直接**整份重生成** ✅（这轮就是这样修回来的 ✅）。
+
+**测试数** ✅：368 -> **369** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1415.6 s** ✅ / **369 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
