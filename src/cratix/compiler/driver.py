@@ -570,7 +570,24 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 sub.id for sub in ast.walk(node)
                 if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load)
             }
-            captured = sorted(used & (scope.locals_ - {"__class__"}))
+            # **类体内自己绑定的名字不算捕获** ✅（#148 ✅ 实测 bug ✅）：
+            # 方法里 `def make(self): def get(): ...; return get` ✅ ——
+            # `get` 是**方法自己的局部** ✅，旧口径把它当外层捕获 ✅ -> 工厂源码把
+            # `return get` 改写成 `_cratix_cells['get']` ✅ -> 运行期 `KeyError: 'get'` ✅。
+            # 口径 ✅：捕获集 = 读到的名字 - 类体内绑定的名字，再与**外层函数**的局部交集 ✅。
+            _bound_in_class: set = set()
+            for _sub in ast.walk(node):
+                if isinstance(_sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    _bound_in_class.add(_sub.name)
+                elif isinstance(_sub, ast.arg):
+                    _bound_in_class.add(_sub.arg)
+                elif isinstance(_sub, ast.Name) and isinstance(_sub.ctx, (ast.Store, ast.Del)):
+                    _bound_in_class.add(_sub.id)
+                elif isinstance(_sub, ast.ExceptHandler) and _sub.name:
+                    _bound_in_class.add(_sub.name)
+                elif isinstance(_sub, (ast.Global, ast.Nonlocal)):
+                    _bound_in_class.update(_sub.names)
+            captured = sorted((used - _bound_in_class) & (scope.locals_ - {"__class__"}))
             if captured:
                 # **类定义时还没赋值的捕获变量** ✅ -> 工厂会把它当实参传 NULL ✅ -> 段错误 ✅
                 # （实测：`class Guard:` 在 `log = []` **之前** ✅ 方法里用 `log` ✅ —— 这正是
@@ -705,6 +722,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
 
     # --- 闭包 ✅：函数里的嵌套 def ✅（cell 字典 + functools.partial ✅）---
     inner_gens: list = []
+    # **哪些外层函数因为"嵌套 def 的默认值不是字面量"必须回退** ✅（#148 ✅）
+    inner_default_blocked: dict = {}
     inner_sites: dict = {}
     inner_cells: dict = {}
     # **被内层 `nonlocal` 写过的名字** ✅（外层只住 cell 字典 ✅）
@@ -815,6 +834,20 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     inner_written.setdefault(func_node.name, set()).update(written_back)
                 # **更深嵌套** ✅：以前一律跳过 ✅（跨层捕获不支持 ✅）；
                 # 现在 cell 字典有**父链** ✅ -> 任意层都能登记 ✅。
+                # **默认值不是字面量的嵌套 def** ✅（#148 ✅ 实测崩溃 ✅）：
+                # `for i in ...: def make(i=i): ...` ✅ —— 默认表达式要在**外层作用域**求值 ✅，
+                # 而 AOT 的闭包 helper 是在**内层作用域**绑默认值 ✅ -> `i = i` 自引用 ✅
+                # -> `PyNumber_Multiply(NULL, ...)` 访问违例 ✅（实测 ✅）。
+                # 口径 ✅：默认值不是常量 ✅ -> 该 def 改为**按源码回退** ✅（语义正确 ✅）；
+                # 若它还捕获了外层变量 ✅ -> 源码 exec 也拿不到闭包 ✅ -> 让**外层函数整函数回退** ✅。
+                _defaults = list(child.args.defaults) + [d for d in child.args.kw_defaults if d is not None]
+                if not all(isinstance(d, ast.Constant) for d in _defaults):
+                    # 默认值要在**外层作用域**求值 ✅，而 AOT 闭包 helper 是在内层绑默认值 ✅；
+                    # 用"按源码 exec"也不行 ✅（exec 看不到外层局部 ✅ -> NameError ✅ 实测 ✅）。
+                    # 结论 ✅：**外层函数整函数回退** ✅（模块里其它函数照常 AOT ✅）。
+                    inner_default_blocked.setdefault(
+                        func_node.name, "嵌套 def 的默认值不是字面量（需要外层作用域求值 ✅）")
+                    continue
                 name = "_cratix_inner_" + str(len(inner_sites))
                 child._cratix_owner = func_node.name
                 inner_sites[key] = {
@@ -1022,9 +1055,14 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         # **隐藏首参 = cell 字典** ✅（`functools.partial` 会把它绑在前面 ✅）——
         # 没有捕获时**不加** ✅（否则用户参数会错位 ✅ -> "missing required argument" ✅ 实测 ✅）
         hidden = ["_cratix_cells"] if inner_captured else []
+        # **默认值要跟着隐藏首参右对齐** ✅（#148 ✅ 实测 bug ✅）：
+        # 隐藏首参插在最前面 ✅，`defaults` 却原样搬过来 ✅ -> 整表错位一格 ✅
+        # （`def double(v=2)` 变成"`_cratix_cells` 默认 2、`v` 没有默认" ✅ -> TypeError ✅）。
+        _raw_defaults = list(raw_params.get("defaults") or [])
+        _pad = len(hidden) + max(0, len(raw_params.get("names", [])) - len(_raw_defaults))
         inner_params = {
             "names": hidden + list(raw_params.get("names", [])),
-            "defaults": list(raw_params.get("defaults", [])),
+            "defaults": [None] * _pad + _raw_defaults,
             "kwonly": list(raw_params.get("kwonly", [])),
             "kwdefaults": list(raw_params.get("kwdefaults", [])),
             "vararg": raw_params.get("vararg"),
@@ -1151,6 +1189,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             continue
         scope = analyze_function(stmt, module_globals)
         try:
+            # **嵌套 def 的默认值要外层求值** ✅ -> 这个函数整体回退 ✅（#148 ✅ 实测访问违例 ✅）。
+            if stmt.name in inner_default_blocked:
+                raise Unsupported(inner_default_blocked[stmt.name])
             # **`nonlocal` 写回** ✅ 现在支持了 ✅（内层写 cell ✅、外层只住 cell 字典 ✅）——
             # 这里只拦"**本函数自己**声明了 nonlocal 又自己写"的怪情况 ✅（那说明它是嵌套函数 ✅）。
             # **不能扫整棵子树** ✅：内层 def 的写回是正常的 ✅（以前扫子树 -> 外层被误判回退 ✅ 实测 ✅）。

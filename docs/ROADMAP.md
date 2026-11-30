@@ -4808,6 +4808,74 @@ f10: raise ValueError("cause") from KeyError("root")
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1135.3 s** ✅ / **353 项测试** ✅）。
 
 
+## 追加：#373 闭包 fuzz 一夜三 bug ✅（`KeyError` / **访问违例** / `TypeError` ✅）
+
+**怎么挖到的** ✅：给"闭包 / `nonlocal` / 延迟绑定 / 默认参数 / 高阶函数"补一套差分 fuzz ✅
+（`tests/test_differential_fuzz_closures.py` ✅，10 类模板 × 70 函数 × 6 组输入 ✅）。
+**第一次跑就红** ✅ —— 而且是三个不同的真 bug ✅。
+
+### bug 1 ✅：函数里的类 + 方法返回闭包 -> `KeyError` ✅
+
+```python
+def f6(items):
+    class Holder:
+        def make(self):
+            def get(): return self.value * 2
+            return get
+```
+
+生成的类工厂源码里 `return get` 被改写成 `_cratix_cells['get']` ✅ -> 运行期 `KeyError: 'get'` ✅。
+**根因** ✅：判定"类捕获了外层哪些名字"时 ✅，把**类体内自己绑定的名字**也算了进去 ✅
+（`get` 明明是方法 `make` 的局部 ✅）。**修法** ✅：捕获集减去"类体内绑定的名字" ✅
+（参数 ✅ / 赋值 ✅ / 嵌套 def/class ✅ / except ✅ / global-nonlocal ✅）。
+
+### bug 2 ✅：嵌套 def 的非字面量默认值 -> **访问违例 0xC0000005** ✅
+
+```python
+for i in range(3):
+    def make(i=i):
+        return i * 2
+```
+
+**根因** ✅：默认表达式 `i` 要在**外层**求值 ✅，而闭包 helper 是在**内层作用域**绑默认值 ✅
+-> 生成 `v_i = v_i`（自引用）✅ -> `PyNumber_Multiply(NULL, 2)` ✅。
+**修法** ✅：这类"默认值不是字面量"的嵌套 def ✅ -> **外层函数整函数回退** ✅（语义正确优先 ✅）；
+（"按源码 exec"也不行 ✅ —— exec 看不到外层局部 ✅ -> `NameError: i` ✅ 实测 ✅。）
+
+### bug 3 ✅：嵌套 def 的字面量默认值 -> `TypeError: missing required argument` ✅
+
+```python
+def constant_default(items):
+    def double(v=2): return v * len(items)
+    return double()
+```
+
+**根因** ✅：闭包 helper 有**隐藏首参** `_cratix_cells` ✅，而 `defaults` 表是原样搬过来的 ✅
+-> 整表**错位一格** ✅（`_cratix_cells` 拿到默认 2 ✅、`v` 变成没有默认 ✅）。
+**修法** ✅：`defaults` 右对齐补 `None` ✅。
+
+**收益与代价（诚实 ✅）** ✅：
+
+| 项 | 改前 | 改后 |
+| --- | --- | --- |
+| 标准库模块编译成功 | 640 / 642 ✅ | **640 / 642**（不变 ✅） |
+| 函数 AOT / 回退 | 15027 / 439 ✅ | **14932 / 480** ✅（-95 ✅） |
+| 崩溃 | 0 ✅ | **0** ✅ |
+
+少掉的 95 个函数就是"含非字面量默认值嵌套 def"的那些外层函数 ✅ —— **用 0.6% 的覆盖率换掉一个访问违例** ✅，划算 ✅。
+
+**测试** ✅：
+
+- `tests/test_differential_fuzz_closures.py` ✅：420 次比对 ✅，回退上限 10/70 ✅（不许回退风暴 ✅）；
+- `tests/test_nested_def_defaults.py` ✅：非字面量默认值**不许崩**且结果一致 ✅、字面量默认值**仍要 AOT** ✅。
+
+**测试数** ✅：353 -> **355** ✅；`docs/aot-coverage.md` 已按新数字重生成 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1247.5 s** ✅ / **355 项测试** ✅ / 覆盖率扫描 30.3 s ✅）。
+
+门禁里的覆盖率扫描复验了上表 ✅：标准库 640/642 ✅、AOT 14932 / 回退 480 ✅、崩溃 0 ✅；pip 4218 / 300 ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
