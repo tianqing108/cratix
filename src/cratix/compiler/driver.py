@@ -845,8 +845,16 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     # 默认值要在**外层作用域**求值 ✅，而 AOT 闭包 helper 是在内层绑默认值 ✅；
                     # 用"按源码 exec"也不行 ✅（exec 看不到外层局部 ✅ -> NameError ✅ 实测 ✅）。
                     # 结论 ✅：**外层函数整函数回退** ✅（模块里其它函数照常 AOT ✅）。
-                    inner_default_blocked.setdefault(
-                        func_node.name, "嵌套 def 的默认值不是字面量（需要外层作用域求值 ✅）")
+                    _reason = "嵌套 def 的默认值不是字面量（需要外层作用域求值）"
+                    inner_default_blocked.setdefault(func_node.name, _reason)
+                    # **同时登记一个"带原因的占位 site"** ✅：否则 codegen 走到这个 def 语句会报
+                    # `嵌套定义（未登记）` ✅ —— 那是**症状** ✅，不是原因 ✅（实测：真实原因被埋 ✅）。
+                    inner_sites[key] = {
+                        "def_name": child.name,
+                        "name": "",
+                        "captures": [],
+                        "unsupported_reason": _reason,
+                    }
                     continue
                 name = "_cratix_inner_" + str(len(inner_sites))
                 child._cratix_owner = func_node.name

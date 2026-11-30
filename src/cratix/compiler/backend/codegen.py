@@ -2762,6 +2762,9 @@ class FunctionGen:
         site = self.inner_sites.get(node.get("key"))
         if site is None:
             raise Unsupported("嵌套定义（未登记）")
+        if site.get("unsupported_reason"):
+            # **登记时就已知不支持**：报**真实原因**，别让上层只看到"未登记"这个症状
+            raise Unsupported(site["unsupported_reason"])
         if site.get("fallback_source"):
             # **模块级控制流里的 def** ✅：直接写模块字典 ✅（`__globals__` 就是它 ✅，与源码一致 ✅）。
             if self.func_name == "<module>":
