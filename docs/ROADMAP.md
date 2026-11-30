@@ -4420,6 +4420,37 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1155.4 s** ✅ / **332 项测试** ✅）。
 
 
+## 追加：#361 宿主环境隔离的回归护栏 ✅（敌意 PYTHONPATH / cwd / PYTHONHOME ✅）
+
+**动机** ✅：`cratix` 的卖点是**零落盘 + 自包含** ✅ —— 产物必须**只**吃自己载荷里的东西 ✅。
+反例很致命 ✅：产物启动时顺手捡宿主的 `PYTHONPATH` / 当前目录 / 用户 site ✅ ->
+**本机能跑、换台机器 ModuleNotFoundError** ✅（或者被宿主同名模块顶替 ✅，行为静默改变 ✅）。
+
+**先验行为（手工）** ✅：在敌意环境里跑 `examples/stats` 产物 ✅ ——
+
+| 敌意条件 | 结果 |
+| --- | --- |
+| `PYTHONPATH` 指向含"会抛异常的 `json.py`"的目录 ✅ | 正常 ✅ |
+| cwd = 同一敌意目录（还含 `app.py` ✅ `sitecustomize.py` ✅） | 正常 ✅ |
+| `PYTHONHOME=C:\nope` ✅ | 正常 ✅ |
+
+**结论** ✅：隔离本来就成立 ✅ —— 但**没有测试守** ✅（这种"已经对了"的性质最容易被后续改动破坏 ✅）。
+
+**改法** ✅：`tests/e2e/test_host_env_isolation.py` ✅ —— 一次构建 ✅，四条断言 ✅：
+
+1. 基线 ✅；
+2. 敌意 `PYTHONPATH` ✅；
+3. 敌意 cwd ✅（同名 `json.py` / `app.py` / 会抛 `RuntimeError` 的 `sitecustomize.py` ✅）；
+4. 敌意 `PYTHONHOME` + `PYTHONSTARTUP` ✅。
+
+每条都要求 ✅：退出码 0 ✅、输出里有 `json=` ✅、**输出里不出现 `hostile`** ✅（真的没捡 ✅）。
+整套 4 条只花 **4.9 s** ✅。
+
+**测试数** ✅：332 -> **336** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1188.2 s** ✅ / **336 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
