@@ -516,6 +516,53 @@ def _strict_aot_problem(cfg, aot_function_counts, aot_failures, module_coverage,
     return "; ".join(problems)
 
 
+def _build_stub_shared(plat, variant_dir: Path, cache_root: Path, variant: str, cfg, log,
+                      wait_seconds: float = 15.0) -> Path:
+    """**共享目录里编 stub** ✅ —— 同一台机器上两个构建同时来也不能打架 ✅。
+
+    为什么需要 ✅：stub 缓存是**跨工程共享**的 ✅（#357 ✅）。两个构建（CI 矩阵 ✅ / 并行测试 ✅）
+    同时冷启动会**在同一个目录里跑 cl.exe** ✅ -> 目标 obj/exe 互相覆盖 ✅、pdb 写冲突 ✅。
+
+    口径 ✅：
+    1. 抢 `variant/.build.lock`（`O_CREAT|O_EXCL` ✅）—— 抢到就正常编 ✅，编完删锁 ✅；
+    2. 没抢到 = 别人在编 ✅ -> 轮询等 `stub.exe` 出现（最多 ~15 s ✅），出现就复用 ✅；
+    3. 还是等不到 ✅ -> **自己编到进程私有目录** ✅（能构建成功最重要 ✅，只是这次不复用缓存 ✅）。
+    """
+    try:
+        variant_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return plat.build_stub(variant_dir, cfg.console, cfg.icon)
+    lock = variant_dir / ".build.lock"
+    got_lock = False
+    try:
+        fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.close(fd)
+        got_lock = True
+    except OSError:
+        got_lock = False
+    if got_lock:
+        try:
+            return plat.build_stub(variant_dir, cfg.console, cfg.icon)
+        finally:
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+    # 别人在编 -> 等结果
+    deadline = time.time() + max(0.0, float(wait_seconds))
+    while time.time() < deadline:
+        try:
+            candidate = variant_dir / "stub.exe"
+            if candidate.is_file() and candidate.stat().st_size > 0:
+                return candidate
+        except OSError:
+            pass
+        time.sleep(0.2)
+    private = cache_root / (variant + ".tmp." + str(os.getpid()) + "." + str(time.time_ns()))
+    log("[cratix] 提示：stub 缓存目录被别的构建占用，本次编到临时目录（不影响产物）")
+    return plat.build_stub(private, cfg.console, cfg.icon)
+
+
 def _compile_only_outcome(cfg, closure, build_dir, prefix, timer, log, summary_log=None) -> BuildOutcome:
     """`cratix build --compile-only` ✅ —— 只做 AOT 编译 + 覆盖率判定 ✅，**不打包** ✅。
 
@@ -1039,7 +1086,7 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
             payload.write_payload, payload_path, entries, meta, _compress_cache,
         max(0, int(getattr(cfg, "jobs", 0) or 0)),
         )
-        f_stub = pool.submit(plat.build_stub, _stub_dir, cfg.console, cfg.icon)
+        f_stub = pool.submit(_build_stub_shared, plat, _stub_dir, _stub_cache_root, _variant, cfg, log)
         payload_path = f_payload.result()
         stub_exe = f_stub.result()
     # stub 从共享缓存**复制**进工程 ✅：拼装/报告仍读得到 ✅，工程目录也保持自描述 ✅。
