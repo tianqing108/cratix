@@ -46,6 +46,29 @@ def _run(title: str, command: list, cwd: Path | None = None) -> tuple:
     if not ok:
         for line in (proc.stderr or "").strip().splitlines()[-8:]:
             print("  ! " + line)
+        # **失败要能复盘** ✅：以前只打最后几行 ✅ -> 具体哪个测试失败被截掉 ✅
+        # （实测：某轮门禁只显示 "! FAILED (failures=1)" ✅，重跑又全绿 ✅，完全查不出是哪个 ✅）。
+        # 现在把整份输出落盘 ✅，并把失败/错误行摘出来 ✅。
+        try:
+            safe = "".join(c if (c.isalnum() or c in "_-") else "_" for c in title)[:40]
+            fail_log = ROOT / "build" / ("check-fail-" + safe + ".log")
+            fail_log.parent.mkdir(parents=True, exist_ok=True)
+            fail_log.write_text(
+                "# " + title + chr(10) + chr(10)
+                + "## stdout" + chr(10) + (proc.stdout or "") + chr(10) + chr(10)
+                + "## stderr" + chr(10) + (proc.stderr or ""),
+                encoding="utf-8",
+            )
+            highlights = [
+                line.strip()
+                for line in ((proc.stdout or "") + chr(10) + (proc.stderr or "")).splitlines()
+                if line.startswith(("FAIL:", "ERROR:", "FAILED"))
+            ][:12]
+            for line in highlights:
+                print("  ! " + line[:200])
+            print("  ! 完整输出：" + str(fail_log))
+        except OSError:
+            pass
     print("  -> " + ("PASS" if ok else "FAIL") + "  (%.1f s)" % elapsed)
     return ok, elapsed
 
