@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`cratix cache`**（`list` / `clear [--name stdlib|compress|stub]`，支持 `--json`）：共享缓存看得见也删得掉，不保留"`--clean` 清不到的神秘占用"。
 - **`cratix doctor` 报共享缓存体积**：三处跨工程缓存（标准库 / 压缩 / stub）的路径与大小，`--json` 里的 `caches` 字段机器可读；路径与大小逻辑集中到新模块 `packaging/caches.py`（`pipeline.py` / `payload.py` 不再各抄一份 LOCALAPPDATA 默认值）。
 - **载荷缺失/损坏的优雅失败**（`tests/e2e/test_damaged_payload.py`）：目录发行版漏拷 `payload.zip`、下载被截断、文件被改坏三种情形都必须退出码 2 + 一行 `[cratix] 启动失败：…`，且尽快退出不弹窗。
 - **宿主环境隔离的回归测试**（`tests/e2e/test_host_env_isolation.py`）：产物在敌意 `PYTHONPATH` / 敌意 cwd（同名 `json.py`、`app.py`、会爆炸的 `sitecustomize.py`）/ `PYTHONHOME` / `PYTHONSTARTUP` 下都必须照常跑且不捡宿主模块。
@@ -133,7 +134,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：340 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：342 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。

@@ -4540,6 +4540,48 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 （#209 那条护栏第二次抓到同类问题 ✅）；`git add` 后重跑：**质量门 PASS ✅**（**1237.2 s** ✅ / **340 项测试** ✅）。
 
 
+## 追加：#365 `cratix cache` ✅（共享缓存看得见、删得掉 ✅）
+
+**动机** ✅：#364 让 `doctor` **报出**了三处共享缓存（本机 66.6 MB ✅），但只报不给出口 ✅ ——
+用户想清理还得自己去翻 `%LOCALAPPDATA%\cratix` ✅，或者以为 `build --clean` 会顺手清掉 ✅（并不会 ✅）。
+
+**改法** ✅：新增子命令 `cratix cache` ✅ ——
+
+```
+cratix cache                           # 三处缓存：名字 + 体积 + 路径 + 合计 + 清理提示
+cratix cache clear                     # 全清（打印每一项释放量 + 合计）
+cratix cache clear --name compress     # 只清一处（stdlib / compress / stub）
+cratix cache list --json               # {"caches":[{name,path,bytes}], "total_bytes": …}
+cratix cache clear --json              # {"cleared":[{name,path,freed_bytes}], "freed_bytes": …}
+```
+
+**实测（本机 ✅）** ✅：
+
+```
+[cratix] 共享缓存（跨工程复用；`cratix build --clean` 不清这些）：
+  · 标准库   43.6 MB  C:\Users\…\cratix\stdlibcache
+  · 压缩    18.8 MB  C:\Users\…\cratix\compresscache
+  · stub   4.2 MB  C:\Users\…\cratix\stubcache
+  合计 66.6 MB
+  清理：cratix cache clear [--name stdlib|compress|stub|all]
+```
+
+**安全** ✅：`--name` 非法值 = 用法错误（退出码 **3** ✅）；删不掉的目录只记 `error` ✅、不抛 ✅；
+删除目标**只**来自 `caches.report()` ✅（不接受任意路径 ✅）。
+
+**测试** ✅：`tests/test_cache_cmd.py` 两条 ✅ —— 全程用 `CRATIX_*_CACHE` 指到**临时目录** ✅（绝不动真实缓存 ✅）：
+① `list --json` 三项名字/字节/合计 ✅ + 人类模式有清理提示 ✅；
+② `clear --name compress` 只删压缩 ✅（其余两处仍在 ✅）-> `clear` 全清 ✅ -> 非法名退出码 3 ✅。
+
+**测试数** ✅：340 -> **342** ✅（README 命令表 / CHANGELOG 同步 ✅）。
+
+**过程中的教训** ✅：这轮我先用"读全文 + 字符串替换 + 整文件写回"改 `cli.py` ✅，
+结果把解析器那一段（101 行 ✅）弄丢了 ✅ —— `git diff --numstat` 立刻发现 ✅ -> `git checkout` 还原 ✅，
+改成两次**定点 `edit`**（各自锚点唯一 ✅）才安全 ✅。**大文件别整文件重写** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1188.1 s** ✅ / **342 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -888,6 +888,63 @@ def _cmd_doctor(args) -> int:
     return EXIT_OK
 
 
+def _cmd_cache(args) -> int:
+    """**共享缓存的管理入口** —— 看体积 / 清掉。
+
+    为什么需要：这三处缓存是**用户级**的（跨工程复用），`cratix build --clean` 不清它们；
+    磁盘紧张时要有一个明确、可控的出口，而不是让人去翻 `%LOCALAPPDATA%`。
+    """
+    import json as _json
+    import shutil as _shutil
+
+    from .packaging import caches as _caches
+
+    as_json = bool(getattr(args, "json", False))
+    action = getattr(args, "cache_action", "list")
+    chosen = getattr(args, "name", None) or "all"
+    rows = _caches.report()
+    if action == "list":
+        if as_json:
+            print(_json.dumps({
+                "caches": [
+                    {"name": name, "path": str(path), "bytes": size}
+                    for name, path, size in rows
+                ],
+                "total_bytes": sum(size for _n, _p, size in rows),
+            }, ensure_ascii=False, indent=2))
+            return EXIT_OK
+        print("[cratix] 共享缓存（跨工程复用；`cratix build --clean` 不清这些）：")
+        for name, path, size in rows:
+            print("  · " + name.ljust(4) + _caches.human_size(size).rjust(9) + "  " + str(path))
+        print("  合计 " + _caches.human_size(sum(size for _n, _p, size in rows)))
+        print("  清理：cratix cache clear [--name stdlib|compress|stub|all]")
+        return EXIT_OK
+
+    # **clear** ✅：只删点名的那几个目录 ✅（默认 all ✅）。
+    known = {"stdlib": "标准库", "compress": "压缩", "stub": "stub"}
+    if chosen != "all" and chosen not in known:
+        print("[cratix] --name 只能是 stdlib / compress / stub / all", file=sys.stderr)
+        return EXIT_USAGE
+    freed = 0
+    cleared = []
+    for name, path, size in rows:
+        if chosen != "all" and known.get(chosen) != name:
+            continue
+        try:
+            if path.is_dir():
+                _shutil.rmtree(path, ignore_errors=True)
+            cleared.append({"name": name, "path": str(path), "freed_bytes": size})
+            freed += size
+        except OSError as exc:  # noqa: BLE001 - 删不掉就当没清，别炸
+            cleared.append({"name": name, "path": str(path), "freed_bytes": 0, "error": str(exc)[:200]})
+    if as_json:
+        print(_json.dumps({"cleared": cleared, "freed_bytes": freed}, ensure_ascii=False, indent=2))
+        return EXIT_OK
+    for item in cleared:
+        print("  · 已清理 " + item["name"] + "（释放 " + _caches.human_size(item["freed_bytes"]) + "）  " + item["path"])
+    print("[cratix] 已释放 " + _caches.human_size(freed) + "（下次构建会按需重建）")
+    return EXIT_OK
+
 def _toolchain_data() -> dict:
     """工具链信息 ✅（`info --json` 用 ✅ —— `_print_toolchain` 的机器可读版 ✅）。"""
     import platform as _plat
@@ -1153,6 +1210,12 @@ def main(argv: list[str] | None = None) -> int:
     p_doctor.add_argument("--config", default="")
     p_doctor.add_argument("--json", action="store_true", help="机器可读输出（ok + 各项检查 + 工具链）")
     p_doctor.set_defaults(func=_cmd_doctor)
+    p_cache = sub.add_parser("cache", help="共享缓存：看体积 / 清掉（标准库 / 压缩 / stub）")
+    p_cache.add_argument("cache_action", nargs="?", choices=["list", "clear"], default="list",
+                         help="list（默认）：看三处缓存的体积；clear：删掉")
+    p_cache.add_argument("--name", default="", help="clear 时只清一个：stdlib / compress / stub（默认 all）")
+    p_cache.add_argument("--json", action="store_true", help="机器可读输出")
+    p_cache.set_defaults(func=_cmd_cache)
     p_info = sub.add_parser("info", help="显示生效的配置")
     p_info.add_argument("--config", default="")
     p_info.add_argument("--json", action="store_true", help="机器可读输出（配置 + 工具链 + 上次构建摘要）")
