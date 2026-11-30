@@ -5717,6 +5717,37 @@ pkg/main.py       from . import util / from .core import Thing, add
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#395 产物上的 **CLI 表面**也被测住了 ✅（`verify` / `deps` / `explain` ✅）
+
+**上一轮**（#394 ✅）只验了"包能跑" ✅；但用户真正敲的是**命令** ✅ ——
+这轮补一条在**真产物**上跑三条命令的 e2e ✅：
+
+| 命令 | 断言 |
+| --- | --- |
+| `cratix verify --entry --json` ✅ | `ok == true` ✅、退出码 0 ✅、输出里含入口打印的 `spans=5,-1,0` ✅ |
+| `cratix deps --json` ✅ | 4 个应用模块都在 ✅、`unresolved == []` ✅ |
+| `cratix explain --json` ✅ | `aot == 3` ✅、`fallback == 0` ✅、`ratio == 1.0` ✅、`reasons == []` ✅ |
+
+**被测的应用** ✅：`app/model.py`（`@dataclass` + 自定义异常 `RangeError` ✅）✅、
+`app/service.py`（跨模块 `try/except` ✅）✅、`app/main.py`（生成器表达式 `join` ✅）✅。
+
+**过程中踩到两处"契约不同于直觉"✅（都记下来 ✅）** ✅：
+
+1. **`--json` 是美化多行输出** ✅ —— 我一开始按"最后一行是 JSON"解析 ✅ -> `JSONDecodeError` ✅；
+   改成"从头找 `{`、再从尾部往前找能解析的 `}`" ✅（helper `_json_from` ✅）。
+   教训 ✅：**CLI 的 JSON 契约要按"真输出"写测试** ✅，不要假设单行 ✅。
+2. **`explain --json` 的字段是 `aot` / `fallback` / `ratio`** ✅，不是 `functions_aot` ✅ ——
+   我按 `report.json` 的字段名写 ✅ -> 断言 0 > 0 失败 ✅。
+   **顺手提到**：`report.json`（构建报告 ✅）与 `explain --json`（覆盖率视图 ✅）字段名不同 ✅，
+   这对用户是个小坑 ✅ —— 记进 ROADMAP 待议（要不要统一 ✅）。
+
+**测试数** ✅：369 -> **370** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1413.7 s** ✅ / **370 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
