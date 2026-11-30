@@ -5403,6 +5403,46 @@ fuzz 里这一项**暂时移出** ✅，缺口写在这里 ✅；下一轮按"�
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#387 `__post_init__` 的 unset slot 修好了 ✅（#386 填坑 ✅）
+
+**根因** ✅：属性读的**槽位快路径**太武断 ✅ ——
+
+```c
+if (Py_TYPE(obj) == cratix_type_R) {
+    v = ((struct *)obj)->ln;
+    if (v == NULL) { AttributeError("cratix: unset slot 'ln'"); }   // ← 这里
+}
+```
+
+`@dataclass` 会把**带默认值的字段**留在类上（`ln = -1` ✅），实例槽可能真的没赋值 ✅；
+Python 语义是**继续找类属性** ✅，而我们在第一步就报错了 ✅。
+
+**修法** ✅：槽位为空时**回到属性协议** ✅ ——
+
+```c
+    if (v == NULL) {
+        v = PyObject_GetAttr(obj, name);       /* 类属性 / 实例字典 / 描述符 兜底 */
+        if (v == NULL) goto cratix_error;      /* 真的没有才报错 */
+    } else { Py_INCREF(v); }
+```
+
+**效果** ✅：`Range(3, 8).length` 走 AOT 读得到 **5** ✅（`__post_init__` 里写回 5 ✅）；
+`tests/test_differential_fuzz_stdlib_classes.py` 的 `op_post_init` **加回 FUNCS** ✅，
+16 组里 15 组 AOT 且与源码完全一致 ✅（`Mode`/StrEnum 仍整类回退 ✅ 语义正确 ✅）。
+
+**遗留（如实记）** ✅：AOT 里的**写**（编译后的 `self.ln = ...`）落在**槽位** ✅，
+而 Python 层（`@dataclass` 生成的 `__init__`）的**写**落在**实例字典** ✅ ——
+于是同一个对象，AOT 读（走槽位）和 Python 读（走字典）可能看到不同值 ✅（本轮先保证**不报错且 AOT 内部自洽** ✅）。
+下一步：让 `tp_setattro` 在名字命中槽表时**同时镜像进槽位** ✅（或让 AOT 读优先看实例字典 ✅），
+并补一条"混合读写"的回归用例 ✅。
+
+**测试数** ✅：364（不变 ✅ —— 只是把移出的用例加回 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1360.4 s** ✅ / **364 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

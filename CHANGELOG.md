@@ -7,6 +7,7 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **槽位读不到就回退属性协议**（`@dataclass` + `__post_init__` 报 `AttributeError: cratix: unset slot`）：实例槽为空时以前直接报错，现在先走 `PyObject_GetAttr`（类属性/实例字典兜底），与 Python 语义一致。
 - **字面量里的星号解包**（`[0, *first, 9]` / `(*first, 9)` / `[*"ab"]` / `{*a}`）：以前把被解包对象**整个当元素**塞进去（`[0, [1, 2], 9]`）；现在列表/元组用 `PyList_Extend` + `PyList_AsTuple`、集合用 `set.update`（`PySet_Update` 不是 C API）。
 - **类在函数里 + 方法返回闭包**（差分 fuzz 逮到）：类体里自己绑定的名字（如方法里的 `def get()`）以前被当成"外层闭包捕获"，工厂源码把 `return get` 改写成 `_cratix_cells['get']` -> 运行期 `KeyError: 'get'`。
 - **嵌套 def 的默认值**（同一个 fuzz 连带逮到）：① 非字面量默认值（`for i in ...: def make(i=i)`）被当成内层参数自引用 -> `PyNumber_Multiply(NULL, 2)` **访问违例**；② 字面量默认值因为隐藏首参 `_cratix_cells` 导致 `defaults` 整表错位 -> `TypeError: missing required argument`。现在 ① 外层函数整函数回退（正确性优先）② 默认值右对齐。

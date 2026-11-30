@@ -4188,10 +4188,13 @@ class FunctionGen:
             self.emit("if (Py_TYPE(" + obj + ") == (PyTypeObject *)cratix_type_" + c_ident(class_name) + ") {")
             self.emit("    " + t + " = ((" + struct_name + " *)" + obj + ")->" + field + ";")
             self.emit("    if (" + t + " == NULL) {")
-            self.emit("        PyErr_Format(PyExc_AttributeError, \"cratix: unset slot '%s'\", " + c_string(node.get("attr")) + ");")
-            self.emit("        goto cratix_error;")
+            # **槽位没赋值就回到属性协议**（#386）：`@dataclass` 这类“类上还留着默认值”的字段，
+            # 实例槽可能是空的，但 Python 语义是**继续找类属性**（`ln = -1`），而不是立刻 AttributeError。
+            self.emit("        " + t + " = PyObject_GetAttr(" + obj + ", " + self.attr_ref(node) + ");")
+            self.emit("        if (" + t + " == NULL) goto cratix_error;")
+            self.emit("    } else {")
+            self.emit("        Py_INCREF(" + t + ");")
             self.emit("    }")
-            self.emit("    Py_INCREF(" + t + ");")
             self.emit("} else {")
             self.emit("    " + t + " = PyObject_GetAttr(" + obj + ", " + self.attr_ref(node) + ");")
             self.emit("    if (" + t + " == NULL) goto cratix_error;")
