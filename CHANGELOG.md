@@ -75,6 +75,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **C 级机制测试再补一条事实**：`PyErr_SetHandledException` 之后 `sys.exc_info()` 仍然可用（返回 `(ValueError, ValueError, None)`），排除了"同步 handled 天生会破坏 exc_info"这个怀疑 —— 上一轮 AOT 里的 `SystemError` 只能出在我们自己的 codegen 路径上。
 - **钉住"`except` 里看不到异常状态"**（`tests/test_handler_exception_state_gap.py`，`expectedFailure`）：AOT handler 里 `sys.exc_info()` 三个都是 None（源码是 `(ValueError, ValueError, tb)`）—— `logging.exception` / `traceback.print_exc` 这类写法会拿不到东西；与 `raise X from None` 的 `__context__` 同一个根因。
 - 本轮按 #391 的计划做了**最小复现 + 逐条试验**：只加"handler 进入时同步 handled"（不加恢复）→ 上下文仍是 None，且 `sys.exc_info()` 变成 `SystemError: null argument to internal routine`；已回滚，结论记 ROADMAP #392。
 - **异常上下文机制的 C 级事实基准**（`tests/test_exception_context_mechanism.py`）：用最小 C 扩展验证"进 handler 时 `PyErr_SetHandledException` + `PyErr_SetObject` 会自动补 `__context__`"、"`__suppress_context__` 必须在 `SetObject` 之后写"，为后续在 codegen 里实现提供可执行依据。

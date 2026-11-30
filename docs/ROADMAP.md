@@ -5641,6 +5641,46 @@ C 扩展里能用 ✅（因为那里是 CPython 自己 `PyErr_SetObject` 建的�
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#393 缩小包围圈 ✅：`SetHandledException` 本身**不**破坏 `sys.exc_info` ✅
+
+**上一轮的悬案** ✅：加了 "handler 命中处 `PyErr_SetHandledException(cratix_ev)`" 之后 ✅，
+`sys.exc_info()` 变成 `SystemError: null argument to internal routine` ✅ ——
+当时怀疑是"只设了 `exc_value`、没设完整三元组" ✅。
+
+**这轮用最小 C 扩展验证 ✅**（`build/scratch_entry/ctxprobe2.c` ✅）：
+
+```c
+PyErr_SetHandledException(inst);
+info = PyObject_CallMethod(sys, "exc_info", NULL);
+// -> ('type', 'ValueError', False)   ← 完全正常，没有 SystemError
+```
+
+所以 ✅：`SetHandledException` **不会**破坏 `sys.exc_info` ✅ ——
+那个 `SystemError` 只能出在**我们自己的生成代码**里 ✅（不再怀疑 CPython ✅）。
+这条已经写进 `tests/test_exception_context_mechanism.py` ✅（第二个实验 + 三条断言 ✅），
+以后每次跑门禁都会验证一遍 ✅。
+
+**排除法之后剩下的可能（下一轮的清单 ✅）** ✅：
+
+1. **`cratix_ev` 的归属** ✅：分派里 `PyErr_Fetch` 拿到三元组 ✅，随后 `Py_XDECREF(et/ev/etb)` ✅；
+   而 `handled` 持有的是 `Py_NewRef(cratix_ev)` ✅ —— 若某条路径先 DECREF 再取 ✅ 就会拿到悬垂指针 ✅；
+2. **handled 的恢复时机** ✅：handler 里嵌套 try 时 ✅，"恢复"会把外层 handled 清成 NULL ✅，
+   内层再 `SetHandledException` 就少一层上下文 ✅（不过这次只加了 sync、没加恢复 ✅ 仍然崩 ✅，所以还有别的原因 ✅）；
+3. **`sys.exc_info()` 的调用路径** ✅：我们走 `PyObject_CallMethod`/快速属性缓存 ✅ ——
+   需要确认调用时 `sys` 模块对象与 `exc_info` 属性引用都非 NULL ✅（`cratix_an_*` 缓存初始化时机 ✅）。
+
+**为什么值得继续** ✅：这三条都不是"概念做不到" ✅，而是**实现细节** ✅ ——
+而 C 扩展已经证明"概念可行" ✅（#391 ✅ / 本条 ✅）。
+
+**测试** ✅：`tests/test_exception_context_mechanism.py` 从 1 个实验扩到 2 个 ✅。
+
+**测试数** ✅：368（不变 ✅ —— 只扩了既有测试 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1399.8 s** ✅ / **368 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
