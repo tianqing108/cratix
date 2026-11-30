@@ -713,7 +713,25 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         and target.value.id == "self"
                     ):
                         writes.add(target.attr)
-        names = sorted(n for n in writes if n.isidentifier() and n not in ("self", "__class__"))
+        # **类体里已经绑定过的名字不做槽位**（#388 差分 fuzz 逮到）：
+        # 类创建时会把类体绑定（`length: int = -1` / `kind = "base"`）写进类型字典 ✅，
+        # 那会**覆盖掉 PyMemberDef 描述符** ✅ -> Python 层的读写落到实例字典 ✅、
+        # 而 AOT 快路径还在读结构体槽位 ✅ -> 同一个对象两种视图 ✅（@dataclass 的默认值字段必踩 ✅）。
+        # 口径 ✅：这类字段一律走实例字典（与 CPython 一致 ✅），不进槽位 ✅。
+        _class_bound: set = set()
+        for _entry in stmt.body:
+            if isinstance(_entry, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                _class_bound.add(_entry.name)
+            elif isinstance(_entry, ast.Assign):
+                for _target in _entry.targets:
+                    if isinstance(_target, ast.Name):
+                        _class_bound.add(_target.id)
+            elif isinstance(_entry, ast.AnnAssign) and _entry.value is not None and isinstance(_entry.target, ast.Name):
+                _class_bound.add(_entry.target.id)
+        names = sorted(
+            n for n in writes
+            if n.isidentifier() and n not in ("self", "__class__") and n not in _class_bound
+        )
         class_slots_map[stmt.name] = {name: index for index, name in enumerate(names)}
 
     # **类级回退** ✅ —— 单个类不支持（继承 ✅ / 类体语句 ✅）不该拖垮整个模块 ✅：

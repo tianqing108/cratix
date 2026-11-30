@@ -1,4 +1,4 @@
-"""`@dataclass` + `__post_init__`：AOT 写（槽位）与 Python 读（属性协议）的**视图不一致**（#388）。
+"""`@dataclass` + `__post_init__`：AOT 写与 Python 读必须看到同一个值（#388 / #389）。
 
 实测（Round 163）：
 
@@ -17,7 +17,7 @@ AOT 内部读 `R(3, 8).ln` 得 5（走槽位）；但同一对象从 Python 层�
 根因方向：`__post_init__`（AOT 编译）把值写进**实例槽位**，而 Python 层的读走成员描述符/实例字典，
 两条写路径没有对齐（Round 162 修的是"槽位为空时回退属性协议"，只解决了**读**这一半）。
 
-用 `expectedFailure` 钉住：修好会报 unexpected success。
+Round 164 修好后这里改成**正常断言**：两条读路径都必须拿到 5。
 """
 from __future__ import annotations
 
@@ -59,7 +59,6 @@ def _have_msvc() -> bool:
 @unittest.skipUnless(_have_msvc(), "需要 MSVC 工具链")
 class DataclassWriteConsistencyGapTest(unittest.TestCase):
 
-    @unittest.expectedFailure
     def test_python_view_sees_aot_write(self):
         root = Path(tempfile.mkdtemp(prefix="cratix_dcwrite_"))
         src_path = root / "dcwrite_mod.py"
