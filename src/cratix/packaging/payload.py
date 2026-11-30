@@ -195,6 +195,7 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=Non
     # （否则新增的排除目录仍在缓存里 ✅ → 仍会被收进载荷 ✅）。
     want_marker = (
         f"{sys.version}|{sys.base_prefix}|opt={sys.flags.optimize}|pycpipe={PYC_PIPELINE_VERSION}|"
+        + ("scope=closure|" if only_modules is not None else "scope=all|")
         # **源码前缀也要进标记** ✅：旧口径只有构建解释器的 base_prefix ✅ ——
         # CRATIX_PYTHON_HOME 换到同版本的另一个安装（自定义/embeddable ✅）时标记不变 ✅
         # → 旧 stdlib_src 被复用 ✅ → 载荷里是**上一个前缀**的标准库 ✅（实测 aaa→aaa）。
@@ -222,7 +223,8 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=Non
             force=True,
             legacy=False,
             optimize=sys.flags.optimize,
-            workers=4,
+            # **并行度跟机器走** ✅：以前硬编码 4 ✅ -> 8 核机器冷构建白等一半 ✅。
+            workers=max(1, min(8, (os.cpu_count() or 4))),
         )
         if not ok:
             # **编译失败不能标记成功** ✅：旧实现忽略返回值 ✅ →

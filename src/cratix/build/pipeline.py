@@ -540,15 +540,31 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
     # **标准库闭包** ✅：`stdlib_scope = "closure"` 时先算"会被 import 到的标准库模块" ✅
     # （种子 = 项目闭包 + 第三方条目名 ✅ + 解释器启动基座 ✅），只收它们的 .pyc ✅。
     _stdlib_only = None
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        f_proj = pool.submit(payload.collect_project, closure, cfg.project_root, stage, log)
-        f_third = pool.submit(
-            payload.collect_third_party, closure, site_packages, stage, log,
-            extra_tops=getattr(cfg, "include_modules", None) or (),
-            project_root=cfg.project_root,
-        )
-        project_entries = f_proj.result()
-        third = f_third.result()
+    # **默认（all ✅）三路并行** ✅ —— 标准库编译与项目/第三方收集同时跑 ✅；
+    # 只有 `stdlib_scope = "closure"` 才需要先拿到项目/第三方模块名 ✅（那时才串行 ✅）。
+    if str(getattr(cfg, "stdlib_scope", "all")) != "closure":
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            f_std = pool.submit(payload.collect_stdlib, prefix, stage, log)
+            f_proj = pool.submit(payload.collect_project, closure, cfg.project_root, stage, log)
+            f_third = pool.submit(
+                payload.collect_third_party, closure, site_packages, stage, log,
+                extra_tops=getattr(cfg, "include_modules", None) or (),
+                project_root=cfg.project_root,
+            )
+            stdlib_entries = f_std.result()
+            project_entries = f_proj.result()
+            third = f_third.result()
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            f_proj = pool.submit(payload.collect_project, closure, cfg.project_root, stage, log)
+            f_third = pool.submit(
+                payload.collect_third_party, closure, site_packages, stage, log,
+                extra_tops=getattr(cfg, "include_modules", None) or (),
+                project_root=cfg.project_root,
+            )
+            project_entries = f_proj.result()
+            third = f_third.result()
+        stdlib_entries = {}
     if str(getattr(cfg, "stdlib_scope", "all")) == "closure":
         try:
             from ..packaging import stdlib_closure
@@ -565,7 +581,10 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
         except Exception as exc:  # noqa: BLE001 - 算不出来就退回全收（宁可大不能缺 ✅）
             log("[payload] 警告：标准库闭包计算失败（" + type(exc).__name__ + "）—— 退回全收 ✅")
             _stdlib_only = None
-    stdlib_entries = payload.collect_stdlib(prefix, stage, log, only_modules=_stdlib_only)
+    # **只有 closure 模式才要在这里单独收** ✅：all 模式已经在上面三路并行里收完了 ✅
+    # （无条件再收一遍 = 白干一遍标准库编译 ✅ + 把并行收益抹掉 ✅）。
+    if str(getattr(cfg, "stdlib_scope", "all")) == "closure":
+        stdlib_entries = payload.collect_stdlib(prefix, stage, log, only_modules=_stdlib_only)
     entries.update(stdlib_entries)
     entries.update(project_entries)
     # **项目数据文件** ✅：`[payload] include_files` 的 glob（相对项目根 ✅）。
