@@ -74,6 +74,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **钉住 `@dataclass` + `__post_init__` 的视图不一致**（`tests/test_dataclass_write_consistency_gap.py`，`expectedFailure`）：AOT 编译的 `__post_init__` 把值写进**实例槽位**，Python 层读走属性协议拿到旧值 —— Round 162 只修了「读」这一半。
 - **标准库类配方的差分 fuzz**（`tests/test_differential_fuzz_stdlib_classes.py`）：`@dataclass`（默认值 / `replace` / 排序 / frozen / 继承）、`enum` / `IntFlag` / `StrEnum`+`auto()`、`functools.total_ordering`、`property` 读写、`NamedTuple`、`asdict`/`fields`、`cached_property`、`lru_cache` 方法 —— 16 组里 15 组 AOT 且与源码完全一致。
 - **fuzz 逮到真 bug（未修，已记 ROADMAP #386）**：`@dataclass` 的 `__post_init__` 里读写同名字段报 `AttributeError: cratix: unset slot` —— 例如 `@dataclass Range(start, stop, length=-1)` 在 `__post_init__` 里 `self.length = ...`。
 - **`tests/bench/bench_aot.py --json`**：CI 直接拿结构化基准（`cases` / `total_speedup` / `geo_mean`），人类可读表格不再混进 JSON（以前分隔线会漏出来）。
