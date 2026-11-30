@@ -31,8 +31,10 @@ class ExplainJsonTest(unittest.TestCase):
         proc = self._run('--json')
         self.assertEqual(proc.returncode, 0, (proc.stderr or '')[-600:])
         data = json.loads(proc.stdout)
-        for key in ('modules', 'fallbacks', 'aot', 'fallback', 'ratio', 'reasons'):
+        for key in ('modules', 'fallbacks', 'aot', 'fallback', 'ratio', 'reasons', 'top_reasons'):
             self.assertIn(key, data)
+        # **top_reasons**：前 N 条，条数不超过 --top（默认 10）。
+        self.assertLessEqual(len(data['top_reasons']), 10)
         self.assertEqual(data['fallback'], 0)
         self.assertAlmostEqual(data['ratio'], 1.0, places=3)
         names = [m['module'] for m in data['modules']]

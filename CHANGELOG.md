@@ -72,6 +72,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`cratix explain --top N`**（默认 10）：回退原因只列前 N 条；`--json` 同时给出 `top_reasons`（全量仍在 `reasons` 里），CI 不必自己截断。
+- 本轮再次尝试修异常上下文缺口（handler 里显式补 `__context__` / 同步 handled 状态），实测仍未生效，**已整体回滚**，缺口仍由 `tests/test_exception_context_gap.py` 的两个 `expectedFailure` 钉住。
 - **异常上下文缺口钉住**：`tests/test_exception_context_gap.py` 用 `expectedFailure` 记录两处与 CPython 的差异（`except` 里抛新异常时的隐式 `__context__`、`raise X from None` 的 `__suppress_context__`），修好后会自动报 "unexpected success"。
 - 尝试过两条修法（handler 进入时 `PyErr_SetHandledException` 同步、`cratix_raise_from` 里先 SetObject 再写属性），实测都没让上下文变对，已**整体回滚**并留下排查记录（ROADMAP #381）。
 - **异常/清理语义差分 fuzz**（`tests/test_differential_fuzz_exceptions_cleanup.py`）：try/else/finally、with 的 `__exit__` 吞异常/抛异常、嵌套 with、异常链、bare raise、finally 覆盖 return、循环 break/continue 与 finally 顺序、assert 消息。

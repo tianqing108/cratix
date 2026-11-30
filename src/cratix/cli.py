@@ -330,8 +330,9 @@ def _cmd_explain(args) -> int:
     say(f"合计：AOT {totals['ok']} / 回退 {totals['fallback']} = {ratio:.3f}")
     if reasons and args.only != "fallback":
         say()
-        say("== 回退原因 top 10 ==")
-        for reason, count in sorted(reasons.items(), key=lambda item: -item[1])[:10]:
+        _top = max(1, int(getattr(args, "top", 10) or 10))
+        say("== 回退原因 top " + str(_top) + " ==")
+        for reason, count in sorted(reasons.items(), key=lambda item: -item[1])[:_top]:
             say(f"{count:5d}  {reason}")
         hints = _fallback_hints(reasons)
         if hints:
@@ -349,6 +350,11 @@ def _cmd_explain(args) -> int:
             "fallback": totals["fallback"],
             "ratio": (totals["ok"] / total_n) if total_n else 0.0,
             "reasons": [{"reason": r, "count": c} for r, c in sorted(reasons.items(), key=lambda kv: -kv[1])],
+            # **前 N 条**：CI 想直接拿"主要回退原因"时不用自己截断（全量仍在 reasons 里）。
+            "top_reasons": [
+                {"reason": r, "count": c}
+                for r, c in sorted(reasons.items(), key=lambda kv: -kv[1])[:max(1, int(getattr(args, "top", 10) or 10))]
+            ],
         }, ensure_ascii=False, indent=2))
     return EXIT_OK
 
@@ -1204,6 +1210,7 @@ def main(argv: list[str] | None = None) -> int:
                            help="输出结构化 JSON（给 CI/工具用）")
     p_explain.add_argument("--only", choices=["fallback"], help="只列回退函数")
     p_explain.add_argument("--limit", type=int, default=200, help="最多列多少个函数")
+    p_explain.add_argument("--top", type=int, default=10, help="回退原因 top N（默认 10）")
     p_explain.set_defaults(func=_cmd_explain)
 
     p_doctor = sub.add_parser("doctor", help="环境体检：逐条判定能不能构建")

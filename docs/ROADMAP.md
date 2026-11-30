@@ -5225,6 +5225,37 @@ fuzz 里这一项**暂时移出**并记在这里 ✅（诚实标缺口 ✅，不
 两个 expectedFailure 正常计为预期失败 ✅）。覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#382 `cratix explain --top N` ✅（+ 又一次"没修成"的如实记录 ✅）
+
+**异常上下文缺口** ✅：本轮又试了一轮 ✅（把 `handled` 一路传进 `cratix_raise_ctx` ✅、
+并在 handler 分派处 `cratix_link_context(ev, prev)` 补 `__context__` ✅）✅ ——
+生成出来的 C **完全符合预期** ✅（`cratix_raise_ctx(cratix_t9, cratix_cur_exc)` ✅、
+`cratix_link_context(cratix_ev, cratix_prev_exc)` 都在 ✅），但运行期观察值**一点没变** ✅。
+为保持主干净 ✅ **再次整体回滚** ✅（`git checkout -- src/` ✅）—— 这个坑比预想的深 ✅，
+下次要么先用最小 C 扩展复现（不经 codegen ✅）、要么直接读 CPython 3.14 的 `_PyErr_SetObject` 实现 ✅。
+缺口仍由 `tests/test_exception_context_gap.py` 的两个 `expectedFailure` 钉住 ✅。
+
+**本轮真正落地的** ✅：`cratix explain --top N` ✅（默认 10 ✅）✅ ——
+
+```
+cratix explain --top 3      # 回退原因只列前 3 条
+cratix explain --json --top 3   # JSON 里多一个 top_reasons（全量仍在 reasons）
+```
+
+**为什么值得加** ✅：真实项目跑 `explain` 常常几十种回退原因 ✅，
+终端里 top 10 够看 ✅、但 CI 想"只取最主要那几条"以前得自己截断 ✅。
+现在 `--json` 直接给 `top_reasons` ✅（条数 ≤ `--top` ✅）✅。
+
+**测试** ✅：`tests/test_cli_explain.py` 新增 `test_top_limits_reason_lines` ✅（`--top 1` 只出现一行"回退原因 top 1" ✅）；
+`tests/test_explain_json.py` 断言 JSON 里必须出现 `top_reasons` 且条数 ≤ 10 ✅。
+
+**测试数** ✅：359 -> **360** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1248.8 s** ✅ / **360 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

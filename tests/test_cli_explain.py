@@ -79,6 +79,14 @@ class ExplainTest(unittest.TestCase):
         self.assertIn("生成器", output, output)
         self.assertIn("合计：", output)
 
+    def test_top_limits_reason_lines(self):
+        """--top N：回退原因只列前 N 条（默认 10）。"""
+        code, output = self._run("--top", "1")
+        self.assertEqual(code, 0, output[-400:])
+        self.assertIn("回退原因 top 1", output)
+        reasons = [line for line in output.splitlines() if line.startswith("== 回退原因")]
+        self.assertEqual(len(reasons), 1, output[-400:])
+
     def test_explain_only_fallback(self):
         code, output = self._run("--only", "fallback")
         self.assertEqual(code, 0)
