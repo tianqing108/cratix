@@ -4195,6 +4195,33 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2193.6 s** ✅ / **328 项测试** ✅）。
 
+## 追加：#353 构建末的体积建议 ✅
+
+**动机** ✅：`ext_scope` / `stdlib_scope` 两个开关解决"怎么变小" ✅，但用户**不知道什么时候该用** ✅ ——
+得先自己跑 `cratix payload` 看半天 ✅。
+
+**改法** ✅：构建收尾时做一次**廉价判定** ✅：
+
+| 载荷里带了 | 项目闭包里需要它当 | 提示 |
+| --- | --- | --- |
+| `_tkinter` ✅ | `tkinter` ✅ | Tcl/Tk ✅ |
+| `_ssl` ✅ | `ssl` ✅ | OpenSSL ✅ |
+| `_sqlite3` ✅ | `sqlite3` ✅ | SQLite ✅ |
+| `_decimal` ✅ | `decimal` ✅ | libmpdec ✅ |
+
+命中就给一行 ✅：`载荷里带了 Tcl/Tk、OpenSSL、SQLite、libmpdec，但项目闭包里没用到（约省几 MB：加 --ext-scope closure …）` ✅；
+**已经用 closure 时不再提示** ✅（不制造噪音 ✅）。
+
+**实测（hello ✅）** ✅：默认构建打印提示 ✅、`--ext-scope closure` 构建**不再打印** ✅、耗时 3.14 s -> 2.67 s ✅。
+
+**测试** ✅：`tests/e2e/test_payload_hint.py` ✅ —— 同一个工程构建两次 ✅：
+① 默认必须有提示 ✅；② `--ext-scope closure` 必须没有提示 ✅。
+
+**测试数** ✅：328 -> **329** ✅（README / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2434.2 s** ✅ / **329 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

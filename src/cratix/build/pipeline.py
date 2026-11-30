@@ -658,6 +658,27 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
         except Exception:  # noqa: BLE001 - 拿不到闭包就退回 all（宁可大不能缺 ✅）
             _ext_allow = None
     stdlib_ext = payload.collect_stdlib_extensions(prefix, log, allow_modules=_ext_allow)
+    # **体积建议** ✅：默认口径收了 C 扩展 ✅，但闭包里根本没用到那个"包装模块" ✅ ->
+    # 直接告诉用户这一条怎么省（比让人自己盯 `cratix payload` 快得多 ✅）。
+    try:
+        _closure_names = set(closure.modules) | {str(m) for m in (getattr(cfg, "include_modules", None) or ())}
+        _heavy = (
+            ("_tkinter", "tkinter", "Tcl/Tk"),
+            ("_ssl", "ssl", "OpenSSL"),
+            ("_sqlite3", "sqlite3", "SQLite"),
+            ("_decimal", "decimal", "libmpdec"),
+        )
+        _unused_ext = [
+            (ext, label) for ext, wrapper, label in _heavy
+            if ext in {rec["module"] for rec in stdlib_ext["extensions"]}
+            and wrapper not in _closure_names
+            and ext not in _closure_names
+        ]
+        if _unused_ext and str(getattr(cfg, "ext_scope", "all")) == "all":
+            log("[cratix] 提示：载荷里带了 " + "、".join(label for _ext, label in _unused_ext)
+                + "，但项目闭包里没用到（约省几 MB：加 --ext-scope closure 或 [payload] ext_scope = \"closure\"）")
+    except Exception:  # noqa: BLE001 - 建议失败不影响构建
+        pass
     entries.update(stdlib_ext["entries"])
     extensions.extend(stdlib_ext["extensions"])
     _fill_extension_dlls(entries, prefix, site_packages, log)
