@@ -5600,6 +5600,47 @@ PyErr_Format(..., PyList_GET_SIZE(seq));   // ← 已经是 NULL 了
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#392 根因收窄 ✅：**handler 没把异常状态交给解释器** ✅
+
+**换了个更简单的观察角度** ✅：不看 `__context__` ✅，直接看 `sys.exc_info()` ✅ ——
+
+```python
+def exc_info_state():
+    try:
+        raise ValueError("inner")
+    except ValueError:
+        return sys.exc_info()   # 源码 (ValueError, ValueError, tb) / AOT (None, None, None)
+```
+
+一句话 ✅：**AOT 的 handler 把异常只存在自己的 C 变量里 ✅，没有交给解释器 ✅** ——
+这解释了三个"看起来无关"的现象 ✅：`__context__` 缺失 ✅、`raise X from None` 的 suppress 不对 ✅、
+`sys.exc_info()` 全是 None ✅（顺带影响 `logging.exception` / `traceback.print_exc` ✅）。
+
+**按 #391 的计划做了逐条试验** ✅（每次只加一处 ✅、跑一次最小复现 ✅）：
+
+| 加了什么 | 结果 |
+| --- | --- |
+| 只在 handler 命中处 `PyErr_SetHandledException(cratix_ev)`（不加恢复 ✅） | 上下文**仍是 None** ✅，且 `sys.exc_info()` 变成 **`SystemError: null argument to internal routine`** ✅ |
+
+**`SystemError` 的线索（重要 ✅）** ✅：`PyErr_SetHandledException` 只设置 `exc_value` ✅，
+而 3.14 的 `sys.exc_info()` 还会读 `exc_type`/`exc_tb` 一侧的状态 ✅ —— "只设 value" 会让它撞到 NULL ✅。
+C 扩展里能用 ✅（因为那里是 CPython 自己 `PyErr_SetObject` 建的完整链 ✅），我们**手工拼**就不行 ✅。
+**下一步的正确方向** ✅：不要手工"补一半" ✅，而是让异常**经过 CPython 自己的 raise 通道** ✅
+（例如在 handler 里把异常 `PyErr_Restore` 回去、由解释器按正常 `except` 语义维护 exc_info ✅），
+或者在生成代码里维护 `PyErr_SetExcInfo` 的**完整三元组** ✅ —— 这两条都要改分派结构 ✅，
+不是"加两句"能解决的 ✅（这也是前两轮失败的根本原因 ✅）。
+
+**本轮产出** ✅：`tests/test_handler_exception_state_gap.py` ✅ ——
+用 `sys.exc_info()` 这个**更简单也更有说服力**的复现打 `expectedFailure` ✅；
+它比原来的 `__context__` 用例更能说明"真实代码（日志/追踪）会受影响" ✅。
+
+**测试数** ✅：367 -> **368** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1389.1 s** ✅ / **368 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
