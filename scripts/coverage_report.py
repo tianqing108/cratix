@@ -29,43 +29,95 @@ from cratix.compiler import driver  # noqa: E402
 SKIP = ("site-packages", "lib2to3", "test/")
 
 
+def _compile_one(task):
+    """**子进程里编一个模块** ✅（顶层函数 ✅ —— spawn 才可 pickle ✅）。
+
+    只回**小结果** ✅：模块级原因 / 函数计数 / 每个原因的次数与前 3 个例子 ✅
+    （把 `ModuleCompiled` 整个对象传回来既慢又容易踩不可 pickle 的字段 ✅）。
+    """
+    path_str, name, rel = task
+    try:
+        from cratix.compiler import driver
+
+        mc = driver.compile_module(Path(path_str), name)
+    except Exception as exc:  # noqa: BLE001
+        return {"rel": rel, "crash": type(exc).__name__}
+    if not mc.module_ok:
+        return {
+            "rel": rel,
+            "module_reason": mc.module_reason.split(chr(65288))[0].strip()[:48],
+        }
+    reasons = collections.Counter()
+    examples = []
+    for plan in mc.plans:
+        if plan.supported:
+            continue
+        reason = plan.reason.split(chr(65288))[0].strip()[:48]
+        reasons[reason] += 1
+        if len(examples) < 64:
+            examples.append((reason, rel[:-3].replace("/", ".") + "." + plan.name))
+    return {
+        "rel": rel,
+        "ok": True,
+        "aot": len(mc.supported_names),
+        "fallback": len(mc.fallback_names),
+        "reasons": dict(reasons),
+        "examples": examples,
+    }
+
+
 def collect():
     stdlib = Path(sysconfig.get_paths()["stdlib"])
-    total = ok = module_fallback = crashes = 0
-    aot = fallback = 0
-    module_reasons = collections.Counter()
-    func_reasons = collections.Counter()
-    func_examples = collections.defaultdict(list)
-    slowest = []
+    tasks = []
     for path in sorted(stdlib.rglob("*.py")):
         rel = str(path.relative_to(stdlib)).replace(chr(92), "/")
         if any(part in rel for part in SKIP):
             continue
-        total += 1
-        name = "std." + rel[:-3].replace("/", ".")
-        try:
-            mc = driver.compile_module(path, name)
-        except Exception as exc:  # noqa: BLE001
+        tasks.append((str(path), "std." + rel[:-3].replace("/", "."), rel))
+    # **多进程并行** ✅：前端 + 代码生成是纯 Python ✅（GIL 下线程没用 ✅）；
+    # 一个模块一个任务 ✅ -> 结果按任务顺序聚合 ✅（与串行完全一致的数字 ✅）。
+    # 起不来（spawn 受限/环境怪）就退回串行 ✅（宁可慢不能不出报告 ✅）。
+    results = None
+    try:
+        import concurrent.futures as _futures
+        import os as _os
+
+        workers = max(1, min(8, (_os.cpu_count() or 4)))
+        with _futures.ProcessPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(_compile_one, tasks, chunksize=8))
+    except Exception:  # noqa: BLE001
+        results = None
+    if results is None:
+        results = [_compile_one(task) for task in tasks]
+
+    total = len(results)
+    ok = module_fallback = crashes = aot = fallback = 0
+    module_reasons = collections.Counter()
+    func_reasons = collections.Counter()
+    func_examples = collections.defaultdict(list)
+    slowest = []
+    for item in results:
+        rel = item["rel"]
+        if "crash" in item:
             crashes += 1
-            module_reasons["崩溃：" + type(exc).__name__] += 1
+            module_reasons["崩溃：" + item["crash"]] += 1
             continue
-        if not mc.module_ok:
+        if "module_reason" in item:
             module_fallback += 1
-            module_reasons[mc.module_reason.split(chr(65288))[0].strip()[:48]] += 1
+            module_reasons[item["module_reason"]] += 1
             continue
         ok += 1
-        aot += len(mc.supported_names)
-        fallback += len(mc.fallback_names)
-        bad = [plan for plan in mc.plans if not plan.supported]
-        for plan in bad:
-            reason = plan.reason.split(chr(65288))[0].strip()[:48]
-            func_reasons[reason] += 1
-            # **每个原因留几个例子** ✅ —— 报告要能直接指到"哪个模块的哪个函数" ✅
-            # （以前只有次数 ✅ -> 想清理还得另外跑脚本 ✅）。
+        aot += item["aot"]
+        fallback += item["fallback"]
+        bad_count = 0
+        for reason, count in item["reasons"].items():
+            func_reasons[reason] += count
+            bad_count += count
+        for reason, example in item["examples"]:
             if len(func_examples[reason]) < 3:
-                func_examples[reason].append(rel[:-3].replace("/", ".") + "." + plan.name)
-        if bad:
-            slowest.append((len(bad), rel))
+                func_examples[reason].append(example)
+        if bad_count:
+            slowest.append((bad_count, rel))
     return {
         "total": total, "ok": ok, "module_fallback": module_fallback, "crashes": crashes,
         "aot": aot, "fallback": fallback,
@@ -73,7 +125,6 @@ def collect():
         "func_examples": func_examples,
         "with_fallback": sorted(slowest, reverse=True)[:15],
     }
-
 
 def collect_package(root: Path, display: str):
     """**真实第三方包**的体检 ✅（比标准库更接近用户代码 ✅）。"""
