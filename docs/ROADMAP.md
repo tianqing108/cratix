@@ -5525,6 +5525,46 @@ type(R.__dict__['length']).__name__    # -> 'int'   ← 本该是 member_descrip
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#390 迭代/容器协议 fuzz ✅ + 解包错误消息对齐 ✅（顺带修一个真崩溃 ✅）
+
+**新 fuzz** ✅：`tests/test_differential_fuzz_iteration.py` ✅ —— 19 组 ✅：
+
+| 覆盖 | 例子 |
+| --- | --- |
+| 自定义迭代协议 ✅ | `__iter__`/`__next__`（含 `StopIteration`） ✅ |
+| 容器协议 ✅ | `__contains__`/`__len__`/`__getitem__`，**只有 `__getitem__` 的旧式迭代** ✅ |
+| dict 视图 ✅ | `keys/values/items`、**迭代中修改**（RuntimeError ✅）、`setdefault`/`update`/`pop`/`get` ✅ |
+| set 运算 ✅ | `|` `&` `-` `^`、子集、`isdisjoint`、`add/discard/update/remove` ✅ |
+| 内建聚合 ✅ | `reversed`/`enumerate(start=)`/`any`/`all`/`sum`/`min`/`max`（生成器形式 ✅）/`zip(strict=True)` ✅ |
+| stdlib 容器 ✅ | `Counter`/`defaultdict`/`deque(maxlen=)`/`itertools`(islice/chain/groupby/pairwise/accumulate)/`heapq`/`bisect`/`functools.reduce` ✅ |
+| 推导式 ✅ | 嵌套 `for` + 条件、集合推导、字典推导 ✅ |
+
+**第一遍就红了一处（有价值 ✅）** ✅：两边的 `ValueError` **消息不同** ✅ ——
+CPython 是 `not enough values to unpack (expected 2, got 1)` ✅，我们是 `cratix: unpack count mismatch` ✅。
+对用户可见的文本 ✅，于是**对齐文案** ✅（4 个发射点 ✅）。
+
+**顺手修掉一个真崩溃** ✅：星号解包（`a, *b, c = seq`）的错误分支原本是 ✅
+
+```c
+Py_DECREF(seq); seq = NULL;
+PyErr_Format(..., PyList_GET_SIZE(seq));   // ← 已经是 NULL 了
+```
+
+-> **0xC0000005** ✅（门禁里 `test_18_starred_unpack` 的 AOT 子进程直接挂掉 ✅）。
+修法 ✅：进错误分支前先 `int n = PyList_GET_SIZE(seq);` ✅ 再用 `n` ✅。
+
+**为什么这轮才发现** ✅：旧代码那条消息是常量 ✅、根本不读 `seq` ✅；**换成动态消息**才把这个"先用后释"暴露出来 ✅ ——
+算是"改文案顺手揪出真 bug"的典型 ✅。
+
+**测试** ✅：19 组全部与源码一致（消息也一致 ✅）。
+
+**测试数** ✅：365 -> **366** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1388.2 s** ✅ / **366 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

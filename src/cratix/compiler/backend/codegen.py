@@ -1558,7 +1558,7 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            Py_DECREF(cratix_uv);")
             out.append("            if (cratix_useq == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            if (PySequence_Fast_GET_SIZE(cratix_useq) != " + str(len(_unames)) + ") {")
-            out.append("                PyErr_SetString(PyExc_ValueError, \"cratix: unpack count mismatch\");")
+            out.append("                PyErr_Format(PyExc_ValueError, \"too many values to unpack (expected %d)\", " + str(len(_unames)) + ");")
             out.append("                Py_DECREF(cratix_useq); Py_DECREF(cls); Py_DECREF(m); return NULL;")
             out.append("            }")
             for _ui, _uname in enumerate(_unames):
@@ -3257,7 +3257,12 @@ class FunctionGen:
         # **必须用 PySequence_Fast_* 宏** ✅ —— `PySequence_Fast` 对 list 输入返回的是**list** ✅，
         # 用 PyTuple_GET_ITEM 会触发 CPython 的断言 ✅（实测：`Assertion failed: PyTuple_Check(op)` ✅）。
         self.emit("if (PySequence_Fast_GET_SIZE(" + seq + ") != " + str(len(kids)) + ") {")
-        self.emit("    PyErr_SetString(PyExc_ValueError, \"cratix: unpack count mismatch\");")
+        # **错误消息与 CPython 对齐**（差分 fuzz 逮到：这条文本用户看得见）：
+        self.emit("    if (PySequence_Fast_GET_SIZE(" + seq + ") < " + str(len(kids)) + ") {")
+        self.emit("        PyErr_Format(PyExc_ValueError, \"not enough values to unpack (expected %d, got %zd)\", " + str(len(kids)) + ", PySequence_Fast_GET_SIZE(" + seq + "));")
+        self.emit("    } else {")
+        self.emit("        PyErr_Format(PyExc_ValueError, \"too many values to unpack (expected %d)\", " + str(len(kids)) + ");")
+        self.emit("    }")
         self.emit("    goto cratix_error;")
         self.emit("}")
         for i, kid in enumerate(kids):
@@ -3275,10 +3280,13 @@ class FunctionGen:
         self.emit("if (" + seq + " == NULL) goto cratix_error;")
         prefix = star_index
         suffix = len(kids) - star_index - 1
-        self.emit("if (PyList_GET_SIZE(" + seq + ") < " + str(prefix + suffix) + ") {")
+        # **尺寸必须在 DECREF 之前取**（实测：DECREF 后再 PyList_GET_SIZE 会访问违例）。
+        _usize = self.new_int_helper()
+        self.emit(_usize + " = (int)PyList_GET_SIZE(" + seq + ");")
+        self.emit("if (" + _usize + " < " + str(prefix + suffix) + ") {")
         self.emit("    Py_DECREF(" + seq + ");")
         self.emit("    " + seq + " = NULL;")
-        self.emit("    PyErr_SetString(PyExc_ValueError, \"cratix: not enough values to unpack\");")
+        self.emit("    PyErr_Format(PyExc_ValueError, \"not enough values to unpack (expected %d, got %d)\", " + str(prefix + suffix) + ", " + _usize + ");")
         self.emit("    goto cratix_error;")
         self.emit("}")
         for i in range(prefix):
@@ -5187,7 +5195,7 @@ class FunctionGen:
         self.emit("            break;")
         self.emit("        }")
         self.emit("        if (!PyTuple_Check(" + item + ") || PyTuple_GET_SIZE(" + item + ") != 2) {")
-        self.emit("            PyErr_SetString(PyExc_ValueError, \"not enough values to unpack (expected 2)\");")
+        self.emit("            PyErr_SetString(PyExc_ValueError, \"not enough values to unpack (expected 2, got 1)\");")
         self.emit("            Py_DECREF(" + item + ");")
         self.emit("            " + item + " = NULL;")
         self.emit("            goto cratix_error;")
