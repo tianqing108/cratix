@@ -5181,6 +5181,50 @@ fuzz 里这一项**暂时移出**并记在这里 ✅（诚实标缺口 ✅，不
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅（修的是正确性 ✅）。
 
 
+## 追加：#381 异常上下文缺口：**钉住 + 排查记录** ✅（这轮没修成 ✅，如实记 ✅）
+
+**目标** ✅：把 #380 的缺口（`raise X from None` 在 handler 里上下文不对 ✅）修掉 ✅。
+**结果** ✅：**没修成** ✅ —— 两条修法都试了 ✅，实测都没让 `__context__` 变对 ✅，
+为保持主干净 ✅ **整体回滚** ✅（`git checkout -- src/cratix/compiler/backend/` ✅）。
+
+**先把缺口钉住** ✅：新增 `tests/test_exception_context_gap.py` ✅ —— 两个 `expectedFailure` ✅：
+
+| 用例 | 源码 | AOT 现状 |
+| --- | --- | --- |
+| `except` 里抛新异常 -> 隐式 `__context__` | `['ValueError', 'inner']` ✅ | `['NoneType', 'None']` ✅ |
+| `raise RuntimeError('clean') from None`（在 handler 里） | `[None, True, 'ValueError']` ✅ | `[None, False, 'RuntimeError']` ✅ |
+
+钉住的价值 ✅：修好那天 unittest 会报 **unexpected success** ✅（自动提醒改成正式断言 ✅），
+平时也不会让缺口悄悄扩大 ✅。
+
+**试过的两条修法（都没成）** ✅：
+
+1. **handler 进入时同步解释器的 handled 状态** ✅：命中 handler 后 `PyErr_GetHandledException()` 存档 ✅、
+   `PyErr_SetHandledException(cratix_ev)` 设置 ✅，离开时恢复 ✅ —— 生成代码编译通过 ✅、跑起来也对 ✅，
+   但 `__context__` 依然是 None ✅。说明**隐式上下文不是在这个点取值的** ✅
+   （CPython 的 `_PyErr_SetObject` 走的是 `tstate->exc_info` 那条路 ✅）。
+2. **`cratix_raise_from` 里先 `PyErr_SetObject`、再写 `__context__`/`__suppress_context__`** ✅：
+   依据是"SetObject 之后属性才不会被重设" ✅ —— 实测 `__suppress_context__` 仍是 False ✅、
+   `__context__` 反而指向了**它自己** ✅（自引用 ✅）。
+
+**顺带发现的两个"坑"（记录下来，别再踩）** ✅：
+
+- **改 runtime.h 后必须确认真的重编了** ✅：`driver.build_pyd` 每次现编 ✅，但打包路径走 stub 缓存 ✅ ——
+  两处口径不同 ✅，排查"改了没反应"时要先分清走的是哪条 ✅。
+- **在 codegen 里翻 `needs_cur_exc` 这种"生成期状态"要格外小心** ✅：
+  我一度在 emit 的时候把它置 True ✅ -> 声明表已经生成完了 ✅ -> 生成出来的常量/寄存器错位 ✅
+  （现象是函数返回了**另一个函数**的常量 ✅）✅。这类状态必须在**函数开始生成前**定好 ✅。
+
+**下一步（留给后面）** ✅：正确做法应该是**在 C 层维护 exc_info 链** ✅ ——
+进 handler 时 `PyErr_SetHandledException` ✅ **并且**把当前异常作为 `PyException_SetContext` 的显式来源 ✅，
+同时保证 `PyErr_SetObject` 之后不再被覆盖 ✅；或者干脆在 handler 里改成"先建实例、设好属性、再 `PyErr_Restore`" ✅。
+
+**测试数** ✅：357 -> **359** ✅（两个 expectedFailure ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1289.6 s** ✅ / **359 项测试** ✅，
+两个 expectedFailure 正常计为预期失败 ✅）。覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

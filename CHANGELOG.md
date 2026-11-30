@@ -72,6 +72,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **异常上下文缺口钉住**：`tests/test_exception_context_gap.py` 用 `expectedFailure` 记录两处与 CPython 的差异（`except` 里抛新异常时的隐式 `__context__`、`raise X from None` 的 `__suppress_context__`），修好后会自动报 "unexpected success"。
+- 尝试过两条修法（handler 进入时 `PyErr_SetHandledException` 同步、`cratix_raise_from` 里先 SetObject 再写属性），实测都没让上下文变对，已**整体回滚**并留下排查记录（ROADMAP #381）。
 - **异常/清理语义差分 fuzz**（`tests/test_differential_fuzz_exceptions_cleanup.py`）：try/else/finally、with 的 `__exit__` 吞异常/抛异常、嵌套 with、异常链、bare raise、finally 覆盖 return、循环 break/continue 与 finally 顺序、assert 消息。
 - **修掉 `try/finally` 的异常路径**（fuzz 逮到）：`emit_try_handlers` 只在有 try_blocks/with_blocks 时才发分派，**纯 try/finally 没有分派** -> 异常传播时 finally 被整段跳过。
 - **修掉 assert 消息**（fuzz 逮到）：`PyErr_Format("%s", PyObject_Str(msg))` 把 PyObject* 当 C 字符串，断言消息变成 `'\x03'`；改用 `PyErr_SetObject`。
