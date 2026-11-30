@@ -72,6 +72,9 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **异常/清理语义差分 fuzz**（`tests/test_differential_fuzz_exceptions_cleanup.py`）：try/else/finally、with 的 `__exit__` 吞异常/抛异常、嵌套 with、异常链、bare raise、finally 覆盖 return、循环 break/continue 与 finally 顺序、assert 消息。
+- **修掉 `try/finally` 的异常路径**（fuzz 逮到）：`emit_try_handlers` 只在有 try_blocks/with_blocks 时才发分派，**纯 try/finally 没有分派** -> 异常传播时 finally 被整段跳过。
+- **修掉 assert 消息**（fuzz 逮到）：`PyErr_Format("%s", PyObject_Str(msg))` 把 PyObject* 当 C 字符串，断言消息变成 `'\x03'`；改用 `PyErr_SetObject`。
 - **共享 DEFLATE 容器发布扛并发**：`precompress_deflate` 里发布容器用的裸 `os.replace` 在门禁上偶发 `PermissionError [WinError 5]`（两个构建同时写同一个 `deflate.d9.p3.14.zip`）；改用 `_replace_tolerant`，并且缓存写失败一律不让构建挂（缓存是纯优化）。
 - **函数内定义的类引用它自己**（差分 fuzz 逮到）：`class Local: def describe(self): return Local.tag` 以前编译成模块级方法直接引用 `Local` -> 运行期 `NameError`（去掉这个名字后又变成 `KeyError: 'Local'`）。修法：类自身的名字也计入外层函数的 cell 捕获，类工厂的晚绑定路径在调用时从 `_cratix_cells['Local']` 取；类创建后把类对象写进 cell 字典。
 - **嵌套 def 的非字面量默认值也能 AOT 了**：CPython 在 def 语句处求值、每个函数对象各自记住；现在 def 语句处求值后放进**该 def 专属的 cell 字典**（`\001parent` 挂外层链），内层 helper 参数缺省时才取 —— 循环里 `for i: def f(j=i)` 每个函数拿到当次的值。标准库函数 AOT 14935 -> **15030**（+95），回退 477 -> **436**。

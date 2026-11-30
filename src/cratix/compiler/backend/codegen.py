@@ -3068,7 +3068,9 @@ class FunctionGen:
         **必须返回行列表** ✅ —— 直接 self.emit ✅ 会追加到 gen.lines ✅，
         而函数体早已 join ✅ ✅ → 分派代码会**丢失** ✅ ✅（实测 ✅）。
         """
-        if not self.try_blocks and not self.with_blocks:
+        # **纯 try/finally 也要分派**（#155 差分 fuzz 逮到）：以前这里只看 try_blocks / with_blocks，
+        # 于是 `try: ... finally: ...` 在**异常路径**上根本没有分派 -> finally 被跳过。
+        if not self.try_blocks and not self.with_blocks and not self.finally_all:
             return []
         start = len(self.lines)
         self.emit("    if (cratix_try_n > 0) {")
@@ -3928,7 +3930,8 @@ class FunctionGen:
             self.emit("if (!cratix_truth(" + t + ")) {")
             if len(node.kids) > 1 and node.kids[1] is not None:
                 msg = self.emit_expr(node.kids[1])
-                self.emit("    PyErr_Format(PyExc_AssertionError, \"%s\", PyObject_Str(" + msg + "));")
+                # **别把 PyObject* 当 %s 传**（#155 实测：断言消息变成 '\x03'）：
+                self.emit("    PyErr_SetObject(PyExc_AssertionError, " + msg + ");")
             else:
                 self.emit("    PyErr_SetString(PyExc_AssertionError, \"\");")
             self.emit("    goto cratix_error;")
