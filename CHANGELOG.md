@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **跨类直调的零参/单参快路径**：零参用共享空元组、单参复用静态元组（守卫成立时才走），`self_calls` 1.29x -> 1.35x、`attribute_reads` 1.04x -> 1.15x。
 - **构建末的体积建议**：默认口径把 `_tkinter`/`_ssl`/`_sqlite3`/`_decimal` 收进载荷、而项目闭包里没用到对应包装模块时，构建结束给一行提示（告诉用户可加 `--ext-scope closure` 省几 MB）；已用 closure 时不再提示。
 - **`[payload] stdlib_scope`**：`all`（默认，全收）/ `closure`（只收静态 import 能走到的标准库模块，并把命中的包整棵保留）；实测标准库互引很密，能剪掉的主要是 turtle 这类无人引用的顶层树（脚本类应用载荷 6.19 MB，全收 14.4 MB）。
 - **`[payload] ext_scope`**：`all`（默认，收全部标准库 C 扩展）/ `closure`（只收项目闭包 + `include_modules` 点名的扩展，hello 实测载荷 14.4 MB -> 7.1 MB、原生条目 37 -> 3）；`--ext-scope` 可临时覆盖。

@@ -4759,6 +4759,43 @@ class FunctionGen:
                 _xobj = self.emit_expr(target.kids[0])
                 self.emit_attr_name(target)
                 _xvals = [self.emit_expr(child) for child in positional]
+                _guard = "Py_TYPE(" + _xobj + ") == (PyTypeObject *)cratix_type_" + c_ident(_xcls) + ")"
+                # **零参跨类直调** ✅：守卫成立时用共享空元组 ✅（不分配 ✅）；
+                # 守卫不成立才走"取属性 + 无参调用" ✅（那条路径根本不需要元组 ✅）。
+                if not _xvals:
+                    self.emit("if (" + _guard + ") {")
+                    self.emit("    " + t + " = " + _xfn + "(" + _xobj + ", cratix_empty_args(), NULL);")
+                    self.emit("} else {")
+                    self.emit("    PyObject *cratix_xm = PyObject_GetAttr(" + _xobj + ", " + self.attr_ref(target) + ");")
+                    self.emit("    if (cratix_xm == NULL) goto cratix_error;")
+                    self.emit("    " + t + " = PyObject_CallNoArgs(cratix_xm);")
+                    self.emit("    Py_DECREF(cratix_xm);")
+                    self.emit("}")
+                    self.emit("if (" + t + " == NULL) goto cratix_error;")
+                    return True
+                # **单参跨类直调** ✅：复用静态元组 ✅（与 `self.foo(x)` 直调同口径 ✅）。
+                if len(_xvals) == 1:
+                    _stup = self.new_static_tuple()
+                    self.emit("if (" + _guard + ") {")
+                    self.emit("    if (" + _stup + " == NULL) {")
+                    self.emit("        " + _stup + " = PyTuple_New(1);")
+                    self.emit("        if (" + _stup + " == NULL) goto cratix_error;")
+                    self.emit("        Py_INCREF(Py_None);")
+                    self.emit("        PyTuple_SET_ITEM(" + _stup + ", 0, Py_None);")
+                    self.emit("    }")
+                    self.emit("    Py_INCREF(" + _xvals[0] + ");")
+                    self.emit("    PyTuple_SET_ITEM(" + _stup + ", 0, " + _xvals[0] + ");")
+                    self.emit("    " + t + " = " + _xfn + "(" + _xobj + ", " + _stup + ", NULL);")
+                    self.emit("    Py_INCREF(Py_None);")
+                    self.emit("    PyTuple_SET_ITEM(" + _stup + ", 0, Py_None);")
+                    self.emit("} else {")
+                    self.emit("    PyObject *cratix_xm = PyObject_GetAttr(" + _xobj + ", " + self.attr_ref(target) + ");")
+                    self.emit("    if (cratix_xm == NULL) goto cratix_error;")
+                    self.emit("    " + t + " = PyObject_CallOneArg(cratix_xm, " + _xvals[0] + ");")
+                    self.emit("    Py_DECREF(cratix_xm);")
+                    self.emit("}")
+                    self.emit("if (" + t + " == NULL) goto cratix_error;")
+                    return True
                 _xtup = self.new_tmp()
                 self.emit(_xtup + " = PyTuple_New(" + str(len(_xvals)) + ");")
                 self.emit("if (" + _xtup + " == NULL) goto cratix_error;")
