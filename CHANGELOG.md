@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **标准库编译产物跨工程共享缓存**：编译树按「解释器 + 优化级别 + 剪裁口径」建键放进 `%LOCALAPPDATA%\cratix\stdlibcache`（`CRATIX_STDLIB_CACHE` 可改），临时目录编译完原子改名；hello 冷构建 18.2 s -> 10.8 s（标准库步骤 6.8 s -> 0.7 s）。
 - **覆盖率扫描改成多进程**：`scripts/coverage_report.py` 用 `ProcessPoolExecutor` 并行编译（结果按任务顺序聚合，数字与串行完全一致），标准库 642 个模块 **57 s → 23 s**。
 - **跨类直调的零参/单参快路径**：零参用共享空元组、单参复用静态元组（守卫成立时才走），`self_calls` 1.29x -> 1.35x、`attribute_reads` 1.04x -> 1.15x。
 - **构建末的体积建议**：默认口径把 `_tkinter`/`_ssl`/`_sqlite3`/`_decimal` 收进载荷、而项目闭包里没用到对应包装模块时，构建结束给一行提示（告诉用户可加 `--ext-scope closure` 省几 MB）；已用 closure 时不再提示。

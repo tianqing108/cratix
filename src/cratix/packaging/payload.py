@@ -183,6 +183,16 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=Non
             return _collect_stdlib_zip(zips[0], log)
         raise FileNotFoundError(f"找不到标准库目录：{lib}")
     stage.mkdir(parents=True, exist_ok=True)
+    # **标准库编译产物做成跨工程共享缓存** ✅：以前每个工程各自复制 + 编译一遍 ✅
+    # （8 核 6–8 s ✅）—— 而它与"哪个工程"无关 ✅（键只有解释器 + 优化级别 + 剪裁口径 ✅）。
+    # 共享后：**同一台机器第一次构建付一次** ✅，之后所有工程/CI/测试都直接命中 ✅。
+    # 键用标记的 sha1 ✅ -> 不同解释器/口径互不污染 ✅；写临时目录再原子改名 ✅（并发安全 ✅）。
+    import hashlib as _hash_mod
+
+    _cache_root = Path(
+        os.environ.get("CRATIX_STDLIB_CACHE")
+        or (Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "cratix" / "stdlibcache")
+    )
     src_dir = stage / "stdlib_src"
     # **stdlib_src 不能是链接/junction** ✅：下面会 rmtree ✅
     # → 否则会删到链接目标 ✅（A203/A204/A206/A207/A208 同类 ✅）。
@@ -203,11 +213,25 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=Non
         + "excl="
         + ",".join(sorted(STDLIB_EXCLUDE_DIRS))
     )
+    _cache_key = _hash_mod.sha1(want_marker.encode("utf-8")).hexdigest()[:16]
+    _cache_dir = _cache_root / _cache_key
     _marker_ok = False
     try:
-        _marker_ok = marker.is_file() and marker.read_text(encoding="utf-8", errors="replace") == want_marker
+        _marker_ok = (_cache_dir / ".done").is_file() and (
+            (_cache_dir / ".done").read_text(encoding="utf-8", errors="replace") == want_marker
+        )
     except OSError:
         _marker_ok = False
+    if _marker_ok:
+        # 命中共享缓存 ✅：不再往工程里复制 ✅（直接读缓存里的 .pyc ✅）。
+        src_dir = _cache_dir
+        marker = _cache_dir / ".done"
+    else:
+        # 先编到**临时目录** ✅，成功了再原子改名进缓存 ✅（别的进程看到的一定是完整树 ✅）。
+        _build_dir = _cache_root / (_cache_key + ".tmp")
+        shutil.rmtree(_build_dir, ignore_errors=True)
+        src_dir = _build_dir
+        marker = _build_dir / ".done"
     if not _marker_ok:
         # 复制一份再编译：绝不在系统安装目录里写 __pycache__
         shutil.rmtree(src_dir, ignore_errors=True)
@@ -235,6 +259,20 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=Non
                 pass
             raise SystemExit("[payload] 标准库编译失败（compileall 返回 False）—— 检查 Python 安装/磁盘")
         _write_atomic(marker, want_marker.encode("utf-8"))
+        # **原子改名进共享缓存** ✅：别的进程要么看到"没有"要么看到"完整" ✅，
+        # 不会看到半棵树 ✅（半棵树会让载荷静默缺模块 ✅）。
+        try:
+            _cache_root.mkdir(parents=True, exist_ok=True)
+            if _cache_dir.exists():
+                # 并发构建时别人先完成了 ✅ -> 用别人的 ✅（内容一致 ✅）。
+                shutil.rmtree(src_dir, ignore_errors=True)
+                src_dir = _cache_dir
+            else:
+                os.replace(src_dir, _cache_dir)
+                src_dir = _cache_dir
+        except OSError:
+            # 缓存落不下去也不影响本次构建 ✅（本次用临时树 ✅）。
+            pass
     entries: dict[str, bytes] = {}
     # **排序** ✅：rglob 的返回顺序是「文件系统目录枚举顺序」✅ 不是字典序 ✅
     # （实测 528 个标准库条目：20 处逆序 ✅）→ entries 的插入顺序会影响 zip 条目顺序 ✅

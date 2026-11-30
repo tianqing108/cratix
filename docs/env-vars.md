@@ -14,6 +14,7 @@
 | `CRATIX_FASTCALL` | `0` | **关掉** FASTCALL 调用约定（排查编译器问题时用） |
 | `CRATIX_VERIFY_TMP` | 路径 | `cratix verify` 用的临时目录 |
 | `CRATIX_QT_CACHE` | 路径 | Qt 原生库的磁盘缓存根（B 形态产物用） |
+| `CRATIX_STDLIB_CACHE` | 路径 | 标准库编译产物的**跨工程共享缓存**根（默认 `%LOCALAPPDATA%\cratix\stdlibcache`；键 = 解释器 + 优化级别 + 剪裁口径） |
 | `CRATIX_QT_DISK` | `0` | 关掉 Qt 走磁盘缓存（改为纯内存映射） |
 
 ## 产物运行期
@@ -53,4 +54,3 @@
 
 另有几个只是**编译期宏**、不能当环境变量用：`CRATIX_REGION_BYTES`（映射区域字节）、
 `CRATIX_INFLIGHT_MAX`（在飞的加密/解压块上限）、`CRATIX_TLS_MAX_MODULES`（TLS 槽模块数上限）。
-
