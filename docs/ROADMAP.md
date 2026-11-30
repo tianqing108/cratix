@@ -5256,6 +5256,46 @@ cratix explain --json --top 3   # JSON 里多一个 top_reasons（全量仍在 r
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#383 星号解包（字面量里）**没生效** ✅ —— fuzz 逮到 ✅ / 修复未遂 ✅
+
+**新 fuzz** ✅：`tests/test_differential_fuzz_strings_format.py` ✅（15 组：split/strip/pad/case/replace/find/join ✅、
+`str.format` 各种 spec ✅、`%` ✅、str 谓词矩阵 ✅、translate ✅、unicode ✅、bytes ✅、切片步长 ✅、`int(x, 0)` 边界 ✅）
+与 `tests/test_differential_fuzz_calls.py` ✅（13 组调用约定 ✅）。**两套第一遍都过** ✅，只有一处例外 ✅：
+
+```python
+first = [1, 2]
+[0, *first, 9]      # 源码 [0, 1, 2, 9]；AOT **[0, [1, 2], 9]**
+(*first, 9)         # 源码 (1, 2, 9)；AOT **([1, 2], 9)**
+[*'ab']             # 源码 ['a', 'b']；AOT **['ab']**
+{**{'a': 1}}        # 这个是对的 ✅（字典那条另走一条路）
+```
+
+**根因** ✅：`emit_sequence()` 对每个 kid 直接 `emit_expr` + `SET_ITEM` ✅ ——
+**完全不认 `starred`** ✅（把被解包的对象当成一个元素 ✅）。
+
+**修复尝试（失败）** ✅：改成"先建 list ✅ + 普通元素 Append ✅ + star 元素 `PyList_Extend` ✅、
+元组最后 `PyList_AsTuple` ✅"，`{*a}` 用 `set.update`（`PySet_Update` 在 C API 里**不存在** ✅ 实测 C4013 ✅）✅。
+编译通过 ✅，但**运行期 0xC0000005** ✅ —— 大概率是 Extend 之后我对临时变量**又 DECREF 了一次** ✅
+（`emit_expr` 返回的新引用 + 出口清理 ✅），或者元组换手时漏了 NULL ✅。**已整体回滚** ✅。
+
+**fuzz 里的处理（诚实）** ✅：这一项从 `FUNCS` 里**移出** ✅，缺口写在这里 ✅；
+下次修的时候把它加回去 ✅（`test_differential_fuzz_calls.py` 里那行代码还在 ✅）。
+
+**下一步（很明确）** ✅：`emit_sequence` 里 star 分支只做三件事 ✅：
+① `value = emit_expr(...)` ✅；② `PyList_Extend(t, value)` ✅；③ **`Py_DECREF(value); value = NULL;`** ✅
+（顺序不能反 ✅，且元组换手后旧 list 必须 DECREF ✅）—— 下次先用最小模块（`return [*a]` ✅）单独验证 ✅。
+
+**一个操作失误（已修）** ✅：写新字符串 fuzz 时**覆盖了同名旧文件** ✅（`tests/test_differential_fuzz_strings.py` ✅ 101 行 ✅），
+`git status` 一眼看到 `M` 才发现 ✅ -> `git checkout --` 恢复 ✅，新内容改名 `..._strings_format.py` ✅。
+**教训** ✅：新建测试文件前先 `git status` 看一眼它是不是已存在 ✅。
+
+**测试数** ✅：360 -> **362** ✅（两套新 fuzz ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1274.1 s** ✅ / **362 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
