@@ -1,7 +1,7 @@
 # AOT 覆盖率报告 ✅（自动生成 ✅）
 
 > 由 `scripts/coverage_report.py` 生成 ✅ —— 扫的是**本机标准库** ✅，不是抽样 ✅。
-> 时间 ✅：2026-11-30 21:25
+> 时间 ✅：2026-11-30 23:01
 > Python ✅：3.14.7（cpython-314）
 
 ## 总览
@@ -12,37 +12,37 @@
 | **编译成功模块** | **640** |
 | 模块级回退 | 2 |
 | **崩溃** | **0** |
-| **函数 AOT** | **14935** |
-| 函数回退 | 477 |
-| AOT 比例 | **0.969** |
+| **函数 AOT** | **15030** |
+| 函数回退 | 436 |
+| AOT 比例 | **0.972** |
 
 ## 函数级回退原因（top 12）
 
 | 次数 | 原因 |
 | --- | --- |
-| 189 | 生成器 |
+| 192 | 生成器 |
 | 142 | async 方法 |
-| 32 | yield |
-| 32 | 嵌套定义 |
+| 33 | yield |
 | 21 | async 函数 |
-| 13 | 嵌套 def 的默认值不是字面量 |
 | 11 | 模块级语句回退 |
 | 9 | 表达式类型：YieldFrom |
 | 5 | 函数体过大 |
 | 4 | 方法体过大 |
 | 1 | 类属性引用了类作用域里稍后定义的名字：__slots__ |
 | 1 | 类属性引用了类作用域里稍后定义的名字：last_refresh_cache |
+| 1 | 类属性值不是常量：UNSUPPORTED |
+| 1 | 类属性值不是常量：compression_level |
 
 ## 回退原因示例（top 6 ✅ 每个最多 3 个 ✅）
 
 | 次数 | 原因 | 例子（模块.函数 ✅） |
 | --- | --- | --- |
-| 189 | 生成器 | _ast_unparse.buffered<br>_ast_unparse.block<br>_ast_unparse.delimit |
+| 192 | 生成器 | _ast_unparse.buffered<br>_ast_unparse.block<br>_ast_unparse.delimit |
 | 142 | async 方法 | asyncio.base_events.drain<br>asyncio.base_events.restore<br>asyncio.base_events.start_serving |
-| 32 | yield | _py_warnings._cratix_inner_4<br>concurrent.futures._base._cratix_inner_0<br>difflib._cratix_inner_1 |
-| 32 | 嵌套定义 | _threading_local.create_dict<br>_weakrefset.__init__<br>concurrent.futures.process.__init__ |
+| 33 | yield | _py_warnings._cratix_inner_4<br>concurrent.futures._base._cratix_inner_0<br>ctypes.macholib.dyld._cratix_inner_0 |
 | 21 | async 函数 | asyncio.runners.run<br>asyncio.staggered.staggered_race<br>asyncio.streams.open_connection |
-| 13 | 嵌套 def 的默认值不是字面量 | asyncio.tasks.gather<br>ctypes.macholib.dyld.dyld_image_suffix_search<br>difflib._mdiff |
+| 11 | 模块级语句回退 | _pyrepl.types.<module stmt TypeAlias><br>_pyrepl.types.<module stmt TypeAlias><br>_pyrepl.types.<module stmt TypeAlias> |
+| 9 | 表达式类型：YieldFrom | glob._cratix_inner_2<br>glob._cratix_inner_3<br>glob._cratix_inner_4 |
 
 ## 模块级回退原因（top 12）
 
@@ -64,12 +64,12 @@
 | 14 | asyncio/streams.py |
 | 10 | traceback.py |
 | 10 | glob.py |
-| 10 | asyncio/tasks.py |
 | 10 | asyncio/selector_events.py |
 | 10 | asyncio/proactor_events.py |
-| 9 | weakref.py |
-| 8 | xml/etree/ElementTree.py |
+| 9 | asyncio/tasks.py |
 | 8 | pdb.py |
+| 8 | ipaddress.py |
+| 8 | _pyrepl/types.py |
 
 ## 真实第三方包：pip ✅
 
@@ -81,8 +81,8 @@
 | 编译成功 | **396** |
 | 模块级回退 | 8 |
 | **崩溃** | **0** |
-| **函数 AOT** | **4218** |
-| 函数回退 | 300 |
+| **函数 AOT** | **4220** |
+| 函数回退 | 299 |
 | AOT 比例 | **0.934** |
 
 | 次数 | 回退原因 |

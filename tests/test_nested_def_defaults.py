@@ -47,10 +47,13 @@ class NestedDefDefaultsTest(unittest.TestCase):
             # 字面量默认值：仍要 AOT（不能一刀切回退）。
             self.assertIn("constant_default", mc.supported_names)
             self.assertEqual(aot.constant_default([1, 2, 3]), source_ns["constant_default"]([1, 2, 3]))
-            # 回退原因必须是**真原因**，不能是"嵌套定义（未登记）"这种症状（#152）。
+            # #153 起：**非字面量默认值也 AOT**（def 语句处求值 -> 这个 def 专属的 cell 字典 ->
+            # 缺省时才取），所以这里一个回退都不许有。
             reasons = [plan.reason for plan in mc.plans if not plan.supported]
-            self.assertTrue(any("默认值不是字面量" in reason for reason in reasons), reasons)
-            self.assertFalse(any("未登记" in reason for reason in reasons), reasons)
+            self.assertEqual(reasons, [])
+            self.assertIn("run", mc.supported_names)
+            # 循环里的 def 必须**各自记住当次的值**（不是共享同一份）。
+            self.assertEqual(aot.run([]), [0, 2, 4])
 
 
 if __name__ == "__main__":

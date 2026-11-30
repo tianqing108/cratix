@@ -10,6 +10,7 @@ v1 的判定与生成都做**函数级** ✅：
 from __future__ import annotations
 
 import ast
+import copy
 import hashlib
 import importlib
 import sys
@@ -820,7 +821,13 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 _outer_caps = set()
                 if _outer_key in inner_sites:
                     _outer_caps = set(inner_sites[_outer_key].get("captures") or ())
-                captured = (inner_scope.free & (outer.locals_ | _outer_caps))
+                # 默认值表达式在**外层**求值，不算这个函数的闭包变量（#153 实测踩到：
+                # `def make(j=i)` 里 `i` 只出现在默认值里，却被算成捕获 -> 外层没有 cell 字典 -> 整函数回退）。
+                _body_only = copy.deepcopy(child)
+                _body_only.args.defaults = []
+                _body_only.args.kw_defaults = [None] * len(_body_only.args.kw_defaults)
+                _body_scope = analyze_function(_body_only, module_globals)
+                captured = (_body_scope.free & (outer.locals_ | _outer_caps))
                 key = (getattr(child, "lineno", 0), getattr(child, "col_offset", 0))
                 if key in inner_sites:
                     continue
@@ -840,21 +847,52 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 # -> `PyNumber_Multiply(NULL, ...)` 访问违例 ✅（实测 ✅）。
                 # 口径 ✅：默认值不是常量 ✅ -> 该 def 改为**按源码回退** ✅（语义正确 ✅）；
                 # 若它还捕获了外层变量 ✅ -> 源码 exec 也拿不到闭包 ✅ -> 让**外层函数整函数回退** ✅。
-                _defaults = list(child.args.defaults) + [d for d in child.args.kw_defaults if d is not None]
-                if not all(isinstance(d, ast.Constant) for d in _defaults):
-                    # 默认值要在**外层作用域**求值 ✅，而 AOT 闭包 helper 是在内层绑默认值 ✅；
-                    # 用"按源码 exec"也不行 ✅（exec 看不到外层局部 ✅ -> NameError ✅ 实测 ✅）。
-                    # 结论 ✅：**外层函数整函数回退** ✅（模块里其它函数照常 AOT ✅）。
-                    _reason = "嵌套 def 的默认值不是字面量（需要外层作用域求值）"
-                    inner_default_blocked.setdefault(func_node.name, _reason)
-                    # **同时登记一个"带原因的占位 site"** ✅：否则 codegen 走到这个 def 语句会报
-                    # `嵌套定义（未登记）` ✅ —— 那是**症状** ✅，不是原因 ✅（实测：真实原因被埋 ✅）。
+                _pos_defaults = list(child.args.defaults)
+                _kw_defaults = [d for d in child.args.kw_defaults if d is not None]
+                _all_defaults = _pos_defaults + _kw_defaults
+                # **默认值不是字面量的嵌套 def** ✅（#148 访问违例 / #153 改成 AOT ✅）：
+                # CPython 在**def 语句处**（外层作用域）求值默认值 ✅，每个函数对象各自记住 ✅。
+                # AOT 做法 ✅：def 语句处求值 ✅ -> 存进**这个 def 专属的小 cell 字典** ✅
+                # （`\001parent` 挂到外层 cells ✅，所以捕获照旧能沿链找到 ✅）✅；
+                # 内层 helper 的参数绑定在"缺省"时从 `_cratix_cells["__dflt_k"]` 取 ✅ ——
+                # 于是"循环里 `def f(x=x)`"每次拿到当次的值 ✅（不是共享同一个 ✅）。
+                _default_exprs = []
+                _default_cells = {}
+                _nonconst = False
+                for _idx, _node in enumerate(_all_defaults):
+                    if isinstance(_node, ast.Constant):
+                        continue
+                    _nonconst = True
+                    _pname = None
+                    if _idx < len(_pos_defaults):
+                        _arg_names = [a.arg for a in child.args.args]
+                        _pos = len(_arg_names) - len(_pos_defaults) + _idx
+                        if 0 <= _pos < len(_arg_names):
+                            _pname = _arg_names[_pos]
+                    else:
+                        _kidx = _idx - len(_pos_defaults)
+                        if 0 <= _kidx < len(child.args.kwonlyargs):
+                            _pname = child.args.kwonlyargs[_kidx].arg
+                    if not _pname:
+                        break
+                    _ckey = "__dflt_" + str(len(_default_exprs))
+                    try:
+                        _default_exprs.append((_ckey, builder.build_expr(_node)))
+                    except Unsupported:
+                        _nonconst = False
+                        break
+                    _default_cells[_pname] = _ckey
+                if _nonconst and _default_exprs:
+                    name = "_cratix_inner_" + str(len(inner_sites))
+                    child._cratix_owner = func_node.name
                     inner_sites[key] = {
+                        "name": name,
                         "def_name": child.name,
-                        "name": "",
-                        "captures": [],
-                        "unsupported_reason": _reason,
+                        "captures": sorted(captured),
+                        "default_exprs": _default_exprs,
+                        "default_cells": _default_cells,
                     }
+                    inner_gens.append((name, child, captured))
                     continue
                 name = "_cratix_inner_" + str(len(inner_sites))
                 child._cratix_owner = func_node.name
@@ -1062,7 +1100,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         raw_params = inner_built["params"]
         # **隐藏首参 = cell 字典** ✅（`functools.partial` 会把它绑在前面 ✅）——
         # 没有捕获时**不加** ✅（否则用户参数会错位 ✅ -> "missing required argument" ✅ 实测 ✅）
-        hidden = ["_cratix_cells"] if inner_captured else []
+        _site_defaults = (inner_sites.get((getattr(inner_node, "lineno", 0), getattr(inner_node, "col_offset", 0))) or {})
+        _needs_cells = bool(inner_captured) or bool(_site_defaults.get("default_exprs"))
+        hidden = ["_cratix_cells"] if _needs_cells else []
         # **默认值要跟着隐藏首参右对齐** ✅（#148 ✅ 实测 bug ✅）：
         # 隐藏首参插在最前面 ✅，`defaults` 却原样搬过来 ✅ -> 整表错位一格 ✅
         # （`def double(v=2)` 变成"`_cratix_cells` 默认 2、`v` 没有默认" ✅ -> TypeError ✅）。
@@ -1078,6 +1118,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         }
         inner_scope = analyze_function(inner_node, module_globals)
         inner_scope.free = inner_scope.free - set(inner_captured)
+        if _needs_cells:
+            inner_scope.locals_ = set(inner_scope.locals_) | {"_cratix_cells"}
         # **隐藏首参也是局部变量** ✅ —— 不登记的话 C 里不会声明这个变量 ✅
         if inner_captured:
             inner_scope.locals_ = set(inner_scope.locals_) | {"_cratix_cells"}
@@ -1086,7 +1128,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 inner_name, inner_params, inner_built["body"], inner_scope, consts,
                 lambda_names=lambda_names,
                 inner_sites=inner_sites,
-                closure_names=set(inner_captured),
+                closure_names=set(inner_captured) | ({"_cratix_cells"} if _needs_cells else set()),
+                default_cells=dict(_site_defaults.get("default_cells") or {}),
                 # **内层函数自己的 cell 字典** ✅：它的局部变量被更内层捕获时要镜像 ✅
                 # （`inner_cells` 按外层函数名登记 ✅ —— 以前内层 gen 没收到 ✅）。
                 cell_names=inner_cells.get(getattr(inner_node, "name", ""), set()),

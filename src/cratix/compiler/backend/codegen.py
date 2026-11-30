@@ -1923,13 +1923,15 @@ class FunctionGen:
                  known_classes=None, enclosing_class=None, package="", lambda_names=None,
                  cell_names=None, inner_sites=None, closure_names=None, lambda_captures=None,
                  genexp_captures=None, deleted_locals=None, mdef_names=None,
-                 cells_only=None, int_safe=None, str_safe=None):
+                 cells_only=None, int_safe=None, str_safe=None, default_cells=None):
         # **所在模块的包名** ✅（相对导入要解析成绝对名 ✅）
         self.package = package or ""
         # **lambda 名字表** ✅（(行, 列) -> 模块级函数名 ✅）
         self.lambda_names = dict(lambda_names or {})
         # **闭包** ✅：本函数里"住在 cell 字典里"的局部 ✅ / 嵌套 def 的登记表 ✅ / 自己捕获的名字 ✅
         self.cell_names = set(cell_names or ())
+        # 默认值住在 cell 字典里的参数（#153）：参数名 -> cells 键。
+        self.default_cells = dict(default_cells or {})
         self.inner_sites = dict(inner_sites or {})
         # **lambda 捕获表** ✅（(行, 列) -> 捕获的名字 ✅）
         self.lambda_captures = dict(lambda_captures or {})
@@ -2180,6 +2182,17 @@ class FunctionGen:
             if default is None:
                 self.emit("        PyErr_Format(PyExc_TypeError, \"cratix: missing required argument: %s\", " + c_string(name) + ");")
                 self.emit("        goto cratix_error;")
+            elif name in self.default_cells and self.closure_names:
+                # 默认值在 def 语句处（外层作用域）求过值、存进了这个 def 专属的 cell 字典；
+                # 这里"缺省"才取（#153）。
+                _cells = self.local_var("_cratix_cells")
+                self.emit("        cratix_kwv = PyDict_GetItemString(" + _cells + ", " + c_string(self.default_cells[name]) + ");")
+                self.emit("        if (cratix_kwv == NULL) {")
+                self.emit("            PyErr_SetString(PyExc_RuntimeError, \"cratix: default value missing\");")
+                self.emit("            goto cratix_error;")
+                self.emit("        }")
+                self.emit("        " + var + " = cratix_kwv;")
+                self.emit("        Py_INCREF(" + var + ");")
             else:
                 self.emit_value_into(var, default)
             self.emit("    }")
@@ -2817,12 +2830,27 @@ class FunctionGen:
         self.emit("Py_INCREF(" + fn + ");")
 
         value = self.new_tmp()
-        if site["captures"]:
+        _dflt_exprs = site.get("default_exprs") or []
+        if site["captures"] or _dflt_exprs:
+            # **这个 def 专属的 cell 字典**（#153）：默认值不是字面量时，CPython 在 def 语句处
+            # 求值、每个函数对象各自记住；这里同样每次 def 语句执行都建一个新字典、把值塞进去，
+            # 再把字典作为隐藏首参传给 helper —— 循环里的 def 才不会共享同一份默认值。
             _cells_expr = self.cells_var
             if not _cells_expr and self.closure_names:
-                # **自己没有 cell 字典** ✅ 但**捕获了父层变量** ✅ -> 直接把父层字典传下去 ✅
-                # （子函数会建自己的字典 ✅ 并挂父链 ✅）。
                 _cells_expr = self.local_var("_cratix_cells")
+            if _dflt_exprs:
+                _own = self.new_tmp()
+                self.emit(_own + " = PyDict_New();")
+                self.emit("if (" + _own + " == NULL) goto cratix_error;")
+                if _cells_expr:
+                    self.emit("if (PyDict_SetItemString(" + _own + ", \"\\001parent\", " + _cells_expr + ") < 0) goto cratix_error;")
+                for _ckey, _expr in _dflt_exprs:
+                    _dv = self.emit_expr(_expr)
+                    if _dv is None:
+                        raise Unsupported("嵌套 def 的默认值表达式没法求值")
+                    self.emit("if (" + _dv + " == NULL) goto cratix_error;")
+                    self.emit("if (PyDict_SetItemString(" + _own + ", " + c_string(_ckey) + ", " + _dv + ") < 0) goto cratix_error;")
+                _cells_expr = _own
             if not _cells_expr:
                 raise Unsupported("嵌套定义捕获了变量但没有 cell 字典")
             fmod = self.new_tmp()
