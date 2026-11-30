@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **数值/位运算/比较的差分模糊测试**（`tests/test_differential_fuzz_numbers.py`）：120 个随机生成的函数 × 12 组输入 = **1440 次**与 CPython 逐条比对，覆盖 //、%、**、位运算、混合浮点、链式比较、三元、tuple/list 比较；要求**全部 AOT**（0 回退）。
 - **`cratix build --compile-only`**：只做 AOT 编译 + 覆盖率判定（含 `--strict-aot` 与差分探针语义），不写载荷/不拼装/不出产物；`report.json` 里带 `compile_only: true` 与完整覆盖率明细（失败也落盘，CI 可解析）。hello AOT 构建 9.5 s -> 6.0 s。
 - **`scripts/run_tests.py` 记录每项耗时**（门禁的单元测试步骤改用它，跑完打印最慢 15 项）：以前 300+ 项测试只知道总耗时，优化只能猜。
 - **压缩结果与 stub 也跨工程共享缓存**（`CRATIX_COMPRESS_CACHE` / `CRATIX_STUB_CACHE`）：`--clean` 重复构建 10.8 s -> **2.7 s**（载荷写出 8.5 s -> 0.7 s）。
@@ -129,7 +130,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：331 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：332 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。
