@@ -841,6 +841,16 @@ def _cmd_doctor(args) -> int:
             if cfg.strict_aot and cfg.backend != "aot":
                 check("严格 AOT 后端", False, "strict_aot 需要 [compiler] backend = \"aot\"（pyc 后端不会 AOT 编译）")
 
+    # **共享缓存体积** ✅：`--clean` 只清工程缓存 ✅，这三个是**用户级**的 ✅ ——
+    # 磁盘紧张的用户得看得到它们在哪、多大 ✅（不然只会在系统盘莫名少掉几十 MB ✅）。
+    _cache_rows = []
+    try:
+        from .packaging import caches as _caches
+
+        _cache_rows = _caches.report()
+    except Exception:  # noqa: BLE001 - 体检项不能把 doctor 自身打断
+        _cache_rows = []
+
     bad = [name for name, ok, _ in checks if not ok]
     # **`--json`** ✅：CI 里直接判 `ok` ✅（人读输出保持原样 ✅）。
     if getattr(args, "json", False):
@@ -852,6 +862,10 @@ def _cmd_doctor(args) -> int:
             "advisories": [{"name": n, "detail": d} for n, d in advisories],
             "failed": bad,
             "toolchain": _toolchain_data(),
+            "caches": [
+                {"name": name, "path": str(path), "bytes": size}
+                for name, path, size in _cache_rows
+            ],
         }, ensure_ascii=False, indent=2))
         return EXIT_OK if not bad else EXIT_BUILD_FAIL
     for name, ok, detail in checks:
@@ -859,6 +873,12 @@ def _cmd_doctor(args) -> int:
         print("  " + mark + " " + name + (("  " + detail) if detail else ""))
     for name, detail in advisories:
         print("  ⚠️" + " " + name + (("  " + detail) if detail else ""))
+    if _cache_rows:
+        from .packaging.caches import human_size as _human
+
+        print("  共享缓存（跨工程复用；`--clean` 不清这些）：")
+        for name, path, size in _cache_rows:
+            print("    · " + name + "  " + _human(size) + "  " + str(path))
     print()
     if bad:
         print("[cratix] 体检未通过：" + ", ".join(bad))

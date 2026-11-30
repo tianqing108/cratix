@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`cratix doctor` 报共享缓存体积**：三处跨工程缓存（标准库 / 压缩 / stub）的路径与大小，`--json` 里的 `caches` 字段机器可读；路径与大小逻辑集中到新模块 `packaging/caches.py`（`pipeline.py` / `payload.py` 不再各抄一份 LOCALAPPDATA 默认值）。
 - **载荷缺失/损坏的优雅失败**（`tests/e2e/test_damaged_payload.py`）：目录发行版漏拷 `payload.zip`、下载被截断、文件被改坏三种情形都必须退出码 2 + 一行 `[cratix] 启动失败：…`，且尽快退出不弹窗。
 - **宿主环境隔离的回归测试**（`tests/e2e/test_host_env_isolation.py`）：产物在敌意 `PYTHONPATH` / 敌意 cwd（同名 `json.py`、`app.py`、会爆炸的 `sitecustomize.py`）/ `PYTHONHOME` / `PYTHONSTARTUP` 下都必须照常跑且不捡宿主模块。
 - **数值/位运算/比较的差分模糊测试**（`tests/test_differential_fuzz_numbers.py`）：120 个随机生成的函数 × 12 组输入 = **1440 次**与 CPython 逐条比对，覆盖 //、%、**、位运算、混合浮点、链式比较、三元、tuple/list 比较；要求**全部 AOT**（0 回退）。

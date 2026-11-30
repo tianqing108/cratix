@@ -25,7 +25,7 @@ class DoctorJsonTest(unittest.TestCase):
         blob = (proc.stdout or "") + (proc.stderr or "")
         self.assertIn(proc.returncode, (0, 4), blob[-1500:])
         data = json.loads(proc.stdout)
-        self.assertEqual(sorted(data), ["advisories", "checks", "failed", "ok", "toolchain"])
+        self.assertEqual(sorted(data), ["advisories", "caches", "checks", "failed", "ok", "toolchain"])
         names = [item["name"] for item in data["checks"]]
         for required in ("Python 3.12+", "Python 头文件", "MSVC 生成工具", "stub 可编译", "临时目录可写", "site-packages"):
             self.assertIn(required, names)
@@ -35,6 +35,12 @@ class DoctorJsonTest(unittest.TestCase):
         self.assertEqual(data["ok"], data["failed"] == [])
         self.assertEqual(data["ok"], proc.returncode == 0)
         self.assertIn("python", data["toolchain"])
+        # **共享缓存也要能机器读** ✅：名字 / 路径 / 字节数 ✅（`--clean` 不清它们 ✅）。
+        self.assertEqual([item["name"] for item in data["caches"]], ["标准库", "压缩", "stub"])
+        for item in data["caches"]:
+            self.assertTrue(Path(item["path"]).is_absolute(), item)
+            self.assertGreaterEqual(item["bytes"], 0, item)
+        # `--json` 模式 stdout 只留 JSON ✅（人类可读的"共享缓存…"那几行只在非 json 模式出现 ✅）。
 
 
 if __name__ == "__main__":

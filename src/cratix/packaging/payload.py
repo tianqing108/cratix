@@ -189,10 +189,9 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=Non
     # 键用标记的 sha1 ✅ -> 不同解释器/口径互不污染 ✅；写临时目录再原子改名 ✅（并发安全 ✅）。
     import hashlib as _hash_mod
 
-    _cache_root = Path(
-        os.environ.get("CRATIX_STDLIB_CACHE")
-        or (Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "cratix" / "stdlibcache")
-    )
+    from . import caches as _caches
+
+    _cache_root = _caches.stdlib_root()
     src_dir = stage / "stdlib_src"
     # **stdlib_src 不能是链接/junction** ✅：下面会 rmtree ✅
     # → 否则会删到链接目标 ✅（A203/A204/A206/A207/A208 同类 ✅）。

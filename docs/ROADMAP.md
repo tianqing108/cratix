@@ -4504,6 +4504,42 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **待办（诚实记一笔）** ✅：这次偶发失败的真凶还没定位 ✅ —— 有了这份日志 ✅，
 下次再偶发就能直接看到用例名与断言 ✅，再决定是修测试的时间假设还是修代码 ✅。
+## 追加：#364 `cratix doctor` 报共享缓存体积 ✅（44 MB + 18 MB + 4 MB ✅）
+
+**动机** ✅：前几轮为了加速构建引入了**三处用户级共享缓存** ✅（#356 / #357 ✅）：
+
+| 缓存 | 本机实测体积 |
+| --- | --- |
+| `stdlibcache`（标准库编译产物 ✅） | **43.6 MB** ✅ |
+| `compresscache`（ZSTD/DEFLATE 结果 ✅） | **18.2 MB** ✅ |
+| `stubcache`（stub 编译产物 ✅） | **4.2 MB** ✅ |
+
+它们**不在工程目录里** ✅、`--clean` 也**不清** ✅ —— 磁盘紧张的用户会发现系统盘"莫名"少掉几十 MB ✅
+却找不到在哪 ✅。
+
+**改法** ✅：
+
+1. 新增 `packaging/caches.py` ✅：三个缓存根的**唯一定义** ✅（`CRATIX_*_CACHE` 覆盖 + `%LOCALAPPDATA%` 默认 ✅）、
+   `dir_size()` ✅、`human_size()` ✅、`report()` ✅；
+2. `pipeline.py` / `payload.py` 改为调用它 ✅（以前两处各抄了一份默认值逻辑 ✅ —— 抄错就会"报的不是实际用的" ✅）；
+3. `cratix doctor` 末尾打印这三处 ✅（名字 + 体积 + 路径 ✅），`--json` 增加 `caches` 字段 ✅。
+
+**实测** ✅：
+
+```
+  共享缓存（跨工程复用；`--clean` 不清这些）：
+    · 标准库  43.6 MB  C:\Users\…\cratix\stdlibcache
+    · 压缩  18.2 MB  C:\Users\…\cratix\compresscache
+    · stub  4.2 MB  C:\Users\…\cratix\stubcache
+```
+
+**测试** ✅：`tests/test_doctor_json.py` 扩了断言 ✅ —— `caches` 三项名字固定 ✅、
+路径是绝对路径 ✅、字节数 ≥ 0 ✅（`--json` 的 stdout 仍是纯 JSON ✅）。
+
+**本轮验收** ✅：第一次跑门在**第 5 步（仓库自检）**失败 ✅ —— 新文件 `src/cratix/packaging/caches.py` 还没 `git add` ✅
+（#209 那条护栏第二次抓到同类问题 ✅）；`git add` 后重跑：**质量门 PASS ✅**（**1237.2 s** ✅ / **340 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

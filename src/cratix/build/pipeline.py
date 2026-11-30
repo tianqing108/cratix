@@ -1019,16 +1019,12 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
     plat = platforms.current()
     # **压缩缓存也跨工程共享** ✅：ZSTD 34 个原生条目一压 3.5 s ✅ ——
     # 而压缩结果只跟"内容 + 级别"有关 ✅（键里已经有内容哈希 ✅）-> 换个工程就能复用 ✅。
-    _compress_cache = Path(
-        os.environ.get("CRATIX_COMPRESS_CACHE")
-        or (Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "cratix" / "compresscache")
-    )
+    from ..packaging import caches as _caches
+
+    _compress_cache = _caches.compress_root()
     # **stub 编译缓存也共享** ✅：以前每个工程都编一遍（~0.7 s ✅）；
     # stub 只跟"控制台/图标 + 源码指纹 + 工具链"有关 ✅ -> 按变体分目录共享 ✅。
-    _stub_cache_root = Path(
-        os.environ.get("CRATIX_STUB_CACHE")
-        or (Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "cratix" / "stubcache")
-    )
+    _stub_cache_root = _caches.stub_root()
     _variant = "console" if cfg.console else "gui"
     if cfg.icon is not None:
         try:
