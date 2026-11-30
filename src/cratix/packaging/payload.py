@@ -2018,7 +2018,12 @@ def precompress_deflate(entries: dict[str, bytes], cache_dir: Path, workers: int
             with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as zf:
                 for digest in sorted(wanted):
                     zf.writestr(digest, wanted[digest], compress_type=zipfile.ZIP_STORED)
-            os.replace(tmp, container)
+            # **容器发布要扛并发**（门禁实测：两个构建同时写同一个容器 -> WinError 5）：
+            # 缓存是纯优化，写不进去也**绝不能让构建失败**。
+            try:
+                _replace_tolerant(tmp, container)
+            except OSError:
+                pass
         finally:
             try:
                 tmp.unlink(missing_ok=True)

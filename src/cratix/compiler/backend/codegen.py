@@ -3841,10 +3841,15 @@ class FunctionGen:
                     self.emit("Py_DECREF(" + fn_copy + ");")
                     self.emit(fn_copy + " = NULL;")
                     self.emit("if (" + result_tmp + " == NULL) goto cratix_error;")
-                    var = self.local_var(factory["class_name"])
+                    _cls_name = factory["class_name"]
+                    var = self.local_var(_cls_name)
                     self.emit("Py_XDECREF(" + var + ");")
                     self.emit(var + " = " + result_tmp + ";")
                     self.emit(result_tmp + " = NULL;")
+                    # **类名自己也要进 cell 字典**（#154 差分 fuzz 逮到）：工厂的晚绑定路径
+                    # 会在**调用时**读 `_cratix_cells["Local"]`（方法里写 `Local.tag`）—— 没人写就 KeyError。
+                    if _cls_name in self.cell_names and self.cells_var:
+                        self.emit("if (PyDict_SetItemString(" + self.cells_var + ", " + c_string(_cls_name) + ", " + var + ") < 0) goto cratix_error;")
                     return
                 self.emit(args + " = PyTuple_New(" + str(len(factory["captured"])) + ");")
                 self.emit("if (" + args + " == NULL) { Py_DECREF(" + fn_copy + "); goto cratix_error; }")
@@ -3861,7 +3866,8 @@ class FunctionGen:
                 self.emit("Py_DECREF(" + fn_copy + ");")
                 self.emit(fn_copy + " = NULL;")
                 self.emit("if (" + result_tmp + " == NULL) goto cratix_error;")
-                var = self.local_var(factory["class_name"])
+                _cls_name = factory["class_name"]
+                var = self.local_var(_cls_name)
                 self.emit("Py_XDECREF(" + var + ");")
                 self.emit(var + " = " + result_tmp + ";")
                 self.emit(result_tmp + " = NULL;")

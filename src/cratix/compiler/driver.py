@@ -588,7 +588,12 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     _bound_in_class.add(_sub.name)
                 elif isinstance(_sub, (ast.Global, ast.Nonlocal)):
                     _bound_in_class.update(_sub.names)
-            captured = sorted((used - _bound_in_class) & (scope.locals_ - {"__class__"}))
+            # **类自己的名字**也是外层函数的局部** ✅（#154 差分 fuzz 逮到 ✅）：
+            # 方法里写 `Local.tag` ✅ -> `Local` 是外层局部 ✅，类体内并没有绑定它 ✅
+            # （绑定发生在类语句**之后** ✅），所以不能算"类体内自己绑定的名字" ✅；
+            # 漏掉它会生成模块级方法直接引用 `Local` ✅ -> 运行期 `NameError` ✅。
+            _self_ref = {node.name} if node.name in used else set()
+            captured = sorted(((used - _bound_in_class) | _self_ref) & (scope.locals_ - {"__class__"}))
             if captured:
                 # **类定义时还没赋值的捕获变量** ✅ -> 工厂会把它当实参传 NULL ✅ -> 段错误 ✅
                 # （实测：`class Guard:` 在 `log = []` **之前** ✅ 方法里用 `log` ✅ —— 这正是

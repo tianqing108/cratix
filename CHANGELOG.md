@@ -72,6 +72,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **共享 DEFLATE 容器发布扛并发**：`precompress_deflate` 里发布容器用的裸 `os.replace` 在门禁上偶发 `PermissionError [WinError 5]`（两个构建同时写同一个 `deflate.d9.p3.14.zip`）；改用 `_replace_tolerant`，并且缓存写失败一律不让构建挂（缓存是纯优化）。
+- **函数内定义的类引用它自己**（差分 fuzz 逮到）：`class Local: def describe(self): return Local.tag` 以前编译成模块级方法直接引用 `Local` -> 运行期 `NameError`（去掉这个名字后又变成 `KeyError: 'Local'`）。修法：类自身的名字也计入外层函数的 cell 捕获，类工厂的晚绑定路径在调用时从 `_cratix_cells['Local']` 取；类创建后把类对象写进 cell 字典。
 - **嵌套 def 的非字面量默认值也能 AOT 了**：CPython 在 def 语句处求值、每个函数对象各自记住；现在 def 语句处求值后放进**该 def 专属的 cell 字典**（`\001parent` 挂外层链），内层 helper 参数缺省时才取 —— 循环里 `for i: def f(j=i)` 每个函数拿到当次的值。标准库函数 AOT 14935 -> **15030**（+95），回退 477 -> **436**。
 - **回退原因归位**：`_threading_local.create_dict` 这类"嵌套 def 的默认值不是字面量"以前报成 `嵌套定义（未登记）`（症状），现在登记时带上真实原因；标准库函数回退里这一类的数量从分散的 13 + 32 合并为 **45**（唯一可行动大类）。
 - **`match` 的嵌套结构模式也能 AOT 了**：`case {"items": [a, *rest]}:` / `case [*_] as whole:` 这类"序列/映射当子模式"以前整函数回退，现在统一走语句级 `_match_check()`（失败跳下一个 case、整 case 匹配成功才绑定）；match fuzz 的 60 个函数从 13 个回退降到 **0**，标准库函数 AOT 14932 -> 14935（回退 480 -> 477）。
