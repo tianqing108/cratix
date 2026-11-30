@@ -4342,6 +4342,31 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 单元测试 1976.9 s -> **939.9 s** ✅ —— 同一套 329 项测试，跑一遍省了一半时间 ✅。
 
 
+## 追加：#358 测试耗时可见化 ✅（`scripts/run_tests.py` ✅）
+
+**动机** ✅：前几轮把门禁从 2020 s 压到 976 s ✅，但"**下一步该压哪一项**"只能猜 ✅ ——
+300+ 项测试只有总耗时 ✅，谁最慢完全看不见 ✅。
+
+**改法** ✅：`scripts/run_tests.py` ✅ ——
+
+1. 自定义 `TextTestResult` 记每项耗时 ✅（不改判定逻辑 ✅）；
+2. 跑完打印**最慢的 N 项** ✅（`--top` 可调 ✅，默认 20 ✅）；
+3. `scripts/check.py` 的单元测试步骤改用它 ✅（`--top 15` ✅）—— 门禁日志里直接能看到热点 ✅。
+
+**本轮门禁实测** ✅（PASS ✅ / 总 **1121.0 s** ✅ / 单元测试 **1082.4 s** ✅）：
+
+| 耗时 | 用例 |
+| --- | --- |
+| 12.89 s ✅ | `test_icon_is_embedded`（图标资源 + 构建 ✅） |
+| 12.54 s ✅ | `test_hooks_work_aot`（stdlib hooks 用 AOT ✅） |
+| 11.58 s ✅ | `test_closure_scope_builds_runs_and_shrinks` ✅ |
+| 11.11 s ✅ | `test_control_flow_fallback_def_stays_aot` ✅ |
+| 11.07 s ✅ | `test_01_no_allow_fails_with_two` ✅ |
+| 10.97 s ✅ | `test_strict_aot_onedir_in_unicode_path` ✅ |
+
+**结论（下一轮的方向）** ✅：最慢的这批全是 **e2e 构建类** ✅ ——
+单次 3–13 s ✅，主要由"AOT 编译 + 载荷写出 + 起产物"构成 ✅；
+要再压就得在这些共享/合并上做文章 ✅（把同一工程的多条断言合并到一次构建 ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

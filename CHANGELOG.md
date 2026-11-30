@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`scripts/run_tests.py` 记录每项耗时**（门禁的单元测试步骤改用它，跑完打印最慢 15 项）：以前 300+ 项测试只知道总耗时，优化只能猜。
 - **压缩结果与 stub 也跨工程共享缓存**（`CRATIX_COMPRESS_CACHE` / `CRATIX_STUB_CACHE`）：`--clean` 重复构建 10.8 s -> **2.7 s**（载荷写出 8.5 s -> 0.7 s）。
 - **修 `cratix build --clean --json` 的 stdout 污染**：`--clean` 提示以前直接进 stdout，与 JSON 混在一起；现在 `--json` 时走 stderr。
 - **标准库编译产物跨工程共享缓存**：编译树按「解释器 + 优化级别 + 剪裁口径」建键放进 `%LOCALAPPDATA%\cratix\stdlibcache`（`CRATIX_STDLIB_CACHE` 可改），临时目录编译完原子改名；hello 冷构建 18.2 s -> 10.8 s（标准库步骤 6.8 s -> 0.7 s）。
