@@ -70,6 +70,24 @@ class StartupTimingTest(unittest.TestCase):
             self.assertIn("timing-ok", run2.stdout)
             self.assertIn("bootstrap 导入", run2.stderr)
             self.assertIn("引导完成", run2.stderr)
+            # **stub 阶段也要在** ✅：这三行是定位"时间花在映射解释器 / 解释器初始化 / Python 层"的关键 ✅，
+            # 旧实现有三个坑让它从来没打印过（g_timing 初值 -1 先 return / 走 cy_log 要 CRATIX_DEBUG / 写 stdout 而不是 stderr）。
+            self.assertIn("启动 stub 映射解释器", run2.stderr)
+            self.assertIn("启动 stub Py_InitializeEx", run2.stderr)
+            self.assertIn("启动 stub 导入入口模块", run2.stderr)
+            # 阶段数字要按时间递增（映射 < 初始化 < 入口返回）
+            def _ms(label):
+                for line in run2.stderr.splitlines():
+                    if label in line:
+                        return float(line.rsplit("ms", 1)[0].rsplit(None, 1)[-1])
+                self.fail("没找到阶段：" + label)
+
+            mapped = _ms("映射解释器")
+            init = _ms("Py_InitializeEx")
+            entry = _ms("导入入口模块")
+            self.assertLess(mapped, init, "映射应该早于解释器初始化")
+            self.assertLess(init, entry, "解释器初始化应该早于导入入口")
+            self.assertLess(entry, 60000, "总启动耗时不该到一分钟量级")
 
 
 if __name__ == "__main__":

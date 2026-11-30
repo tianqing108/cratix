@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **修启动阶段计时**：`CRATIX_STARTUP_TIMING=1` 以前只打印 Python 引导那几行，stub 阶段因三个坑（先 return 后初始化 / 走要 CRATIX_DEBUG 的 cy_log / 写 stdout）从来没出现过；现在 stub 各阶段写 stderr，且基准点是进程刚起来。
 - **`cratix cache`**（`list` / `clear [--name stdlib|compress|stub]`，支持 `--json`）：共享缓存看得见也删得掉，不保留"`--clean` 清不到的神秘占用"。
 - **`cratix doctor` 报共享缓存体积**：三处跨工程缓存（标准库 / 压缩 / stub）的路径与大小，`--json` 里的 `caches` 字段机器可读；路径与大小逻辑集中到新模块 `packaging/caches.py`（`pipeline.py` / `payload.py` 不再各抄一份 LOCALAPPDATA 默认值）。
 - **载荷缺失/损坏的优雅失败**（`tests/e2e/test_damaged_payload.py`）：目录发行版漏拷 `payload.zip`、下载被截断、文件被改坏三种情形都必须退出码 2 + 一行 `[cratix] 启动失败：…`，且尽快退出不弹窗。

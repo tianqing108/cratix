@@ -4582,6 +4582,43 @@ cratix cache clear --json              # {"cleared":[{name,path,freed_bytes}], "
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1188.1 s** ✅ / **342 项测试** ✅）。
 
 
+## 追加：#366 启动阶段计时修好了三个坑 ✅（现在能一眼看出时间花在哪 ✅）
+
+**动机** ✅：`CRATIX_STARTUP_TIMING=1` 号称"打印 stub + 引导模块各阶段" ✅，
+本轮实测发现 **stub 那半边一行都没打印过** ✅ —— 只有 Python 引导那几行 ✅。
+
+**三个坑（都在 `stub.c` ✅）** ✅：
+
+| # | 坑 ✅ | 后果 ✅ |
+| --- | --- | --- |
+| 1 ✅ | `cy_stamp` 里 **先** `if (g_timing != 1) return;` **后** `cy_tick()` ✅ | `g_timing` 初值 -1 ✅ -> 第一次调用直接返回 ✅ -> 永远 -1 ✅ |
+| 2 ✅ | 走 `cy_log` ✅，而它要 `CRATIX_DEBUG=1` ✅ | 只设计时开关时仍然静默 ✅ |
+| 3 ✅ | 写 **stdout** ✅，而引导模块写 **stderr** ✅ | 重定向 stderr 只拿到一半时间线 ✅ |
+
+**额外修** ✅：`cy_tick()` 挪到 `main()` 开头 ✅ —— 否则第一次 stamp（映射解释器 ✅）显示 0.00 ms ✅，
+把最值钱的"映射 + 准备"那段悄悄漏掉 ✅。
+
+**修好后 hello 的真实时间线** ✅（stderr ✅）✅：
+
+```
+[cratix] 启动 stub 映射解释器/准备完毕    60.18 ms
+[cratix] 启动 stub Py_InitializeEx      109.35 ms
+[cratix] 启动 读取 meta.marshal           5.08 ms
+[cratix] 启动 引导完成                   5.34 ms
+[cratix] 启动 stub bootstrap            126.68 ms
+[cratix] 启动 stub 导入入口模块         130.30 ms
+[cratix] 启动 stub 入口返回             130.35 ms
+```
+
+结论 ✅：进程内到入口跑完约 **130 ms** ✅ —— 大头是**映射解释器 60 ms** ✅ + **`Py_InitializeEx` 49 ms** ✅，
+Python 层（读清单 + 装 finder + 导入入口）只占 **~10 ms** ✅。（墙钟 ~185 ms ✅，其余是进程创建/加载/退出 ✅。）
+
+**测试** ✅：`tests/e2e/test_startup_timing.py` 扩了断言 ✅ —— 三个 stub 阶段都必须在 stderr ✅，
+且数字要**递增** ✅（映射 < 初始化 < 导入入口 ✅）、总量不到一分钟量级 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1195.9 s** ✅ / **342 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

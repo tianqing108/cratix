@@ -180,15 +180,26 @@ static void cy_tick(void) {
 }
 
 static void cy_stamp(const char *label) {
-    if (g_timing != 1) return;
+    /* **先初始化再判断** ✅：`g_timing` 的初值是 -1 ✅，只有 `cy_tick()` 才会读环境变量 ✅。
+     * 旧写法先 `if (g_timing != 1) return;` ✅ -> 第一次调用直接返回 ✅ -> `g_timing` 永远是 -1 ✅
+     * -> **`CRATIX_STARTUP_TIMING=1` 从来没打印过 stub 阶段** ✅（实测 ✅）。 */
     cy_tick();
+    if (g_timing != 1) return;
     {
         LARGE_INTEGER now, freq;
         QueryPerformanceCounter(&now);
         QueryPerformanceFrequency(&freq);
         if (freq.QuadPart > 0) {
             double ms = (double)(now.QuadPart - g_t0.QuadPart) * 1000.0 / (double)freq.QuadPart;
-            cy_log("[cratix] 启动 stub %-18s %8.2f ms\n", label, ms);
+            /* **不能用 cy_log** ✅：它要 `CRATIX_DEBUG=1` ✅（产品默认静默 ✅），
+             * 而阶段计时只需要 `CRATIX_STARTUP_TIMING=1` ✅。
+             * **也不能用 cy_warn** ✅：它默认写 **stdout** ✅ —— 而引导模块那几行 `[cratix] 启动 …` 走 **stderr** ✅，
+             * 两半分开就拼不出完整时间线 ✅（实测：重定向 stderr 捕获不到 stub 阶段 ✅）。 */
+            FILE *t_out = stderr ? stderr : stdout;
+            if (t_out) {
+                fprintf(t_out, "[cratix] 启动 stub %-18s %8.2f ms\n", label, ms);
+                fflush(t_out);
+            }
         }
     }
 }
@@ -2139,6 +2150,10 @@ int main(void) {
     long long entry_rc = 0; /* **入口退出码** ✅：int 返回值 / SystemExit.code ✅ */
 
     cy_log_init(); /* 日志通道 ✅（控制台 / 文件 / NUL ✅）—— 必须最先 ✅ */
+    /* **计时基准点 = 进程刚起来** ✅：`cy_tick()` 才记 t0 ✅，
+     * 不在这里调的话✅，第一次 stamp（映射解释器/准备完毕✅）会是 0.00 ms ✅ ——
+     * 把最值钱的"映射 + 准备"那段悄悄漏掉 ✅（实测过 ✅）。 */
+    cy_tick();
     cratix_diag_set_main_tid(GetCurrentThreadId()); /* 诊断用 ✅：主线程 tid ✅ */
     /* **运行期默认不启用用户 site** ✅ —— 必须在**映射解释器 DLL 之前**设置 ✅：
      * Python 的配置在解释器初始化时读环境 ✅，而后续 `SetEnvironmentVariableW` 实测不生效 ✅
