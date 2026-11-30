@@ -169,8 +169,12 @@ def _collect_stdlib_zip(zpath: Path, log=print) -> dict[str, bytes]:
     return entries
 
 
-def collect_stdlib(python_prefix: Path, stage: Path, log=print) -> dict[str, bytes]:
-    """把标准库编译成 .pyc 并收集为 {条目名: 字节}（条目名相对 zip 根）。"""
+def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=None) -> dict[str, bytes]:
+    """把标准库编译成 .pyc 并收集为 {条目名: 字节}（条目名相对 zip 根）。
+
+    `only_modules` ✅：给定时**只收这些模块的 .pyc** ✅（`[payload] stdlib_scope = "closure"` ✅，
+    由 `stdlib_closure.resolve` 算出来 ✅；None = 全收 ✅ 默认行为不变 ✅）。
+    """
     lib = python_prefix / "Lib"
     if not lib.is_dir():
         # **embeddable 发行版没有 Lib**：标准库在 pythonXY.zip（内层是 .pyc）。
@@ -265,6 +269,12 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print) -> dict[str, byt
             marker.unlink(missing_ok=True)
             raise SystemExit(f"[payload] 标准库 .pyc 缓存损坏：{name}（已清标记，重跑构建会重编）")
         entries[name] = blob
+    if only_modules is not None:
+        from . import stdlib_closure
+
+        _before = len(entries)
+        entries = stdlib_closure.filter_entries(entries, only_modules)
+        log(f"[payload] 标准库闭包：只收 {len(entries)} 个（剪掉 {_before - len(entries)} 个）")
     log(f"[payload] 标准库条目：{len(entries)}")
     return entries
 

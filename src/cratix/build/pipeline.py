@@ -537,17 +537,35 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
     # --- 2. 收集（3 线程并行：标准库 / 项目 / 第三方）---
     entries: dict[str, bytes] = {}
     extensions: list[dict] = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        f_std = pool.submit(payload.collect_stdlib, prefix, stage, log)
+    # **标准库闭包** ✅：`stdlib_scope = "closure"` 时先算"会被 import 到的标准库模块" ✅
+    # （种子 = 项目闭包 + 第三方条目名 ✅ + 解释器启动基座 ✅），只收它们的 .pyc ✅。
+    _stdlib_only = None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         f_proj = pool.submit(payload.collect_project, closure, cfg.project_root, stage, log)
         f_third = pool.submit(
             payload.collect_third_party, closure, site_packages, stage, log,
             extra_tops=getattr(cfg, "include_modules", None) or (),
             project_root=cfg.project_root,
         )
-        stdlib_entries = f_std.result()
         project_entries = f_proj.result()
         third = f_third.result()
+    if str(getattr(cfg, "stdlib_scope", "all")) == "closure":
+        try:
+            from ..packaging import stdlib_closure
+
+            _seeds = set(closure.modules) | set(getattr(cfg, "include_modules", None) or ())
+            for _name in third["entries"]:
+                _stem = _name[:-4] if _name.endswith(".pyc") else _name
+                _seeds.add(_stem.replace("/", "."))
+            _mods, _unknown = stdlib_closure.resolve(prefix, _seeds, log)
+            if _mods is not None:
+                _stdlib_only = _mods
+                log("[payload] stdlib_scope=closure：标准库闭包 " + str(len(_mods)) + " 个模块"
+                    + ("（另有 " + str(len(_unknown)) + " 个名字解析不到 —— 第三方/项目/别名 ✅）" if _unknown else ""))
+        except Exception as exc:  # noqa: BLE001 - 算不出来就退回全收（宁可大不能缺 ✅）
+            log("[payload] 警告：标准库闭包计算失败（" + type(exc).__name__ + "）—— 退回全收 ✅")
+            _stdlib_only = None
+    stdlib_entries = payload.collect_stdlib(prefix, stage, log, only_modules=_stdlib_only)
     entries.update(stdlib_entries)
     entries.update(project_entries)
     # **项目数据文件** ✅：`[payload] include_files` 的 glob（相对项目根 ✅）。

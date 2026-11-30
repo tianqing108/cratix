@@ -4132,6 +4132,38 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 **测试数** ✅：326 -> **327** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2361.3 s** ✅ / **327 项测试** ✅）。第一次跑门时被 `test_cli_doc_sync` 拦住（README 命令表漏了新 flag ✅）—— 补上 `--ext-scope` 后通过 ✅。
+## 追加：#351 `[payload] stdlib_scope` ✅（标准库闭包 ✅，收益有限但口径明确 ✅）
+
+**动机** ✅：`ext_scope` 之后 hello 的载荷仍有 **558 个标准库 .pyc / 4.5 MB** ✅ ——
+其中 `turtle` / `pdb` / `unittest` 这些脚本类应用根本用不到 ✅。
+
+**改法** ✅：`[payload] stdlib_scope = "all" | "closure"` ✅ + `--stdlib-scope` ✅：
+
+1. 新模块 `packaging/stdlib_closure.py` ✅：从种子（项目闭包 + 第三方条目名 + 解释器启动基座 ✅）
+   静态解析 `import`/`from ... import`/相对 import ✅ 递归求标准库闭包 ✅；
+2. **命中的包整棵保留** ✅ —— 标准库大量用 `importlib.import_module("encodings." + name)` 这类动态写法 ✅，
+   不整棵保留就会在启动期崩 ✅（实测第一版：`LookupError: no codec search functions registered` ✅，
+   修完 `__init__` 映射后又踩到 `unknown encoding: utf-8` ✅，两次都是**编码器被子模块动态加载** ✅）；
+3. 条目名到模块名的映射要**把 `__init__` 归到包名** ✅（漏了会丢掉所有包的入口 ✅）；
+4. 算不出来就**退回全收** ✅（宁可大不能缺 ✅）。
+
+**实测（hello ✅ 同机 ✅）** ✅：
+
+| 配置 | 条目 | 压缩后 |
+| --- | --- | --- |
+| 默认（all / all ✅） | 602 | 14.4 MB ✅ |
+| ext_scope=closure ✅ | 568 | 7.1 MB ✅ |
+| **ext + stdlib 都 closure** ✅ | **492** | **6.19 MB（-57%）** ✅ |
+
+**诚实的收益评估** ✅：标准库**互相 import 极密** ✅ —— 从 `json/re/hashlib/base64/datetime` 出发，
+静态闭包就有 **1404** 个模块名 ✅（`_collections_abc -> annotationlib -> ast -> argparse -> difflib -> doctest -> pdb -> asyncio` ✅），
+所以能剪的主要是 `turtle` 这类**没人引用的顶层树** ✅（stdlib_scope 单独贡献 ~76 个条目 / ~0.5 MB ✅）。
+口径照旧 ✅：**默认 all** ✅、opt-in 才剪 ✅、动态 import 的模块用 `include_modules` 点名 ✅。
+
+**测试** ✅：`tests/e2e/test_stdlib_scope.py` ✅ —— 用 `re/hashlib/base64/datetime/json` 的应用 ✅：
+构建 ✅ -> 运行输出正确 ✅（跑起来本身就是启动基座完整的证据 ✅）-> payload 里没有 `turtle` ✅、条目 < 560 ✅。
+
+**测试数** ✅：327 -> **328** ✅（README 命令表 ✅ / CHANGELOG 同步 ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

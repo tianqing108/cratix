@@ -51,6 +51,7 @@ class Config:
     # **项目数据文件**（相对项目根的 glob）—— 应用用 Path(__file__) 读的模板/词表等
     include_files: list = field(default_factory=list)
     ext_scope: str = "all"
+    stdlib_scope: str = "all"
     # 配置里的“非致命但容易踩”的信息（未知项 / 预留项），由 CLI 打印
     warnings: list = field(default_factory=list)
 
@@ -183,7 +184,7 @@ _KNOWN_SECTIONS = {
     "payload": {
         "exclude_modules", "exclude_stdlib", "exclude_stdlib_extensions",
         "exclude_packages", "qt_keep_plugins", "native_in_package", "project_tops",
-        "include_modules", "include_files", "ext_scope",
+        "include_modules", "include_files", "ext_scope", "stdlib_scope",
     },
 }
 # **预留但还没实现** ✅：先响亮地提示 ✅，别让用户以为设了就生效 ✅（PLAN 里有、代码里没接 ✅）。
@@ -377,6 +378,10 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     if _ext_scope not in ("all", "closure"):
         raise ConfigError('[payload] ext_scope 只能是 "all" 或 "closure"（当前：' + _ext_scope + '）')
 
+    _stdlib_scope = _expect_str(payload.get("stdlib_scope"), "[payload] stdlib_scope", "all").strip()
+    if _stdlib_scope not in ("all", "closure"):
+        raise ConfigError('[payload] stdlib_scope 只能是 "all" 或 "closure"（当前：' + _stdlib_scope + '）')
+
     # **项目数据文件** ✅（相对项目根的 glob ✅）：应用用 `Path(__file__)` 读模板/词表等 ✅。
     _include_files = _validated_include_files(
         _expect_str_list(payload.get("include_files"), "[payload] include_files", '["app/*.json"]')
@@ -403,6 +408,7 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         include_modules=_include_modules,
         include_files=_include_files,
         ext_scope=_ext_scope,
+        stdlib_scope=_stdlib_scope,
         warnings=_warnings,
     )
 
@@ -445,6 +451,11 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         cfg.probe = str(overrides["probe"])
     if overrides.get("backend"):
         cfg.backend = str(overrides["backend"])
+    if overrides.get("stdlib_scope"):
+        _s_scope_ov = str(overrides["stdlib_scope"])
+        if _s_scope_ov not in ("all", "closure"):
+            raise ConfigError('--stdlib-scope 只能是 "all" 或 "closure"（当前：' + _s_scope_ov + '）')
+        cfg.stdlib_scope = _s_scope_ov
     if overrides.get("ext_scope"):
         _scope_ov = str(overrides["ext_scope"])
         if _scope_ov not in ("all", "closure"):

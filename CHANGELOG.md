@@ -69,6 +69,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`[payload] stdlib_scope`**：`all`（默认，全收）/ `closure`（只收静态 import 能走到的标准库模块，并把命中的包整棵保留）；实测标准库互引很密，能剪掉的主要是 turtle 这类无人引用的顶层树（脚本类应用载荷 6.19 MB，全收 14.4 MB）。
 - **`[payload] ext_scope`**：`all`（默认，收全部标准库 C 扩展）/ `closure`（只收项目闭包 + `include_modules` 点名的扩展，hello 实测载荷 14.4 MB -> 7.1 MB、原生条目 37 -> 3）；`--ext-scope` 可临时覆盖。
 - **`cratix payload`**：读已打好的载荷，按条目/类别/顶层目录给体积排行（找 exe 变大的元凶）；`--json` 机器可读。
 - **严格 AOT + onedir 的中文/空格路径用例**：AOT 要调 MSVC、onedir 要让 stub 从中文目录旁置的 payload.zip 读载荷，两条路径都验证构建与启动。
@@ -120,7 +121,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：327 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：328 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。
