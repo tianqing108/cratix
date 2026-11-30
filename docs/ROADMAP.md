@@ -5565,6 +5565,41 @@ PyErr_Format(..., PyList_GET_SIZE(seq));   // ← 已经是 NULL 了
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#391 异常上下文：**用最小 C 扩展把机制钉死** ✅（实现仍未落地 ✅）
+
+**为什么先做这一层** ✅：前两轮在 codegen 里盲试 ✅（#380/#381 ✅）都失败 ✅，
+浪费了两轮 ✅。这轮换打法 ✅：**先写一个不经过 codegen 的最小 C 扩展** ✅，把"机制上到底怎样才对"钉死 ✅。
+
+**实验** ✅（`build/scratch_entry/ctxprobe.c` ✅，55 行 ✅）：两个函数模拟"在 `except` 里抛新异常" ——
+`plain()` ✅ 普通 raise ✅；`fromnone()` ✅ `raise X from None` 且**先 `PyErr_SetObject` 后写 suppress** ✅。
+
+**结果（这就是事实基准 ✅）** ✅：
+
+| 实验 | 结果 |
+| --- | --- |
+| 进 handler 时 `PyErr_SetHandledException(inner)`，随后 `PyErr_SetObject(KeyError)` ✅ | `__context__` **自动是 ValueError** ✅ |
+| 同上 + `raise ... from None`（SetObject 之后写 `__suppress_context__=True`） ✅ | `__suppress_context__` **True** ✅ |
+
+结论 ✅：**①**隐式上下文靠"先同步 handled、再 `PyErr_SetObject`" ✅；**②**suppress 必须在 SetObject **之后**写 ✅。
+这两条已经写成 `tests/test_exception_context_mechanism.py` ✅（每次跑门禁都验证一遍 ✅，顺带盯住工具链漂移 ✅）。
+
+**然后照此实现 —— 仍然失败** ✅：handler 命中后同步 handled ✅ + 分派尾部恢复 ✅ + `from None` 后写 suppress ✅，
+生成代码里三条都在 ✅，但运行期报 **`SystemError: null argument to internal routine`** ✅。
+排查过"引用被偷"（`PyErr_SetHandledException` 会偷引用 ✅ -> 改成传 `Py_NewRef` ✅）✅ 仍未解决 ✅；
+已**整体回滚** ✅（`git checkout -- src/` ✅），主保持绿色 ✅。
+
+**下一步思路（记清楚 ✅）** ✅：不再在 codegen 里"顺手加两句" ✅，而是**先把 AOT 生成的最小复现缩到单函数** ✅，
+再逐条比对 C 扩展与生成代码的差异（尤其：RAII 清理块 `cratix_done` 里 `Py_XDECREF(cratix_ev)` 与
+`PyErr_Fetch` 之后 `cratix_ev` 的**归属** ✅ —— C 扩展里我用完就 `Py_DECREF(v)` ✅，生成代码里却留到出口 ✅，
+"谁拥有"很可能就是 `SystemError` 的来源 ✅）。
+
+**测试数** ✅：366 -> **367** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1390.1 s** ✅ / **367 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

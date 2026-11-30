@@ -75,6 +75,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **异常上下文机制的 C 级事实基准**（`tests/test_exception_context_mechanism.py`）：用最小 C 扩展验证"进 handler 时 `PyErr_SetHandledException` + `PyErr_SetObject` 会自动补 `__context__`"、"`__suppress_context__` 必须在 `SetObject` 之后写"，为后续在 codegen 里实现提供可执行依据。
+- 本轮**再次尝试**在 codegen 里照此实现（handler 进入时同步 handled、`from None` 后写 suppress），运行期仍报 `SystemError: null argument to internal routine`，**整体回滚**（细节记 ROADMAP #391）。
 - **迭代/容器协议差分 fuzz**（`tests/test_differential_fuzz_iteration.py`）：自定义 `__iter__`/`__next__`、`__contains__`/`__len__`/`__getitem__`（含旧式只有 `__getitem__` 的迭代）、dict 视图与迭代中修改、dict 方法、set 运算与原地修改、`reversed`/`enumerate(start=)`、`any/all/sum/min/max` 的生成器形式、`zip(strict=True)`、成员判断矩阵、`Counter`/`defaultdict`/`deque`/`itertools`/`heapq`/`bisect`/`functools.reduce`、嵌套推导式 —— 19 组全部与源码一致。
 - **解包错误消息与 CPython 对齐**：`not enough values to unpack (expected 2, got 1)` / `too many values to unpack (expected 2)`（以前是 `cratix: unpack count mismatch`）；顺带修掉一个真崩溃：星号解包的错误分支在 `Py_DECREF(seq)` **之后**才取 `PyList_GET_SIZE(seq)` -> 访问违例。
 - **钉住 `@dataclass` + `__post_init__` 的视图不一致**（`tests/test_dataclass_write_consistency_gap.py`，`expectedFailure`）：AOT 编译的 `__post_init__` 把值写进**实例槽位**，Python 层读走属性协议拿到旧值 —— Round 162 只修了「读」这一半。
