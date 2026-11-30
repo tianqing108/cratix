@@ -73,6 +73,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **标准库类配方的差分 fuzz**（`tests/test_differential_fuzz_stdlib_classes.py`）：`@dataclass`（默认值 / `replace` / 排序 / frozen / 继承）、`enum` / `IntFlag` / `StrEnum`+`auto()`、`functools.total_ordering`、`property` 读写、`NamedTuple`、`asdict`/`fields`、`cached_property`、`lru_cache` 方法 —— 16 组里 15 组 AOT 且与源码完全一致。
+- **fuzz 逮到真 bug（未修，已记 ROADMAP #386）**：`@dataclass` 的 `__post_init__` 里读写同名字段报 `AttributeError: cratix: unset slot` —— 例如 `@dataclass Range(start, stop, length=-1)` 在 `__post_init__` 里 `self.length = ...`。
 - **`tests/bench/bench_aot.py --json`**：CI 直接拿结构化基准（`cases` / `total_speedup` / `geo_mean`），人类可读表格不再混进 JSON（以前分隔线会漏出来）。
 - **`docs/bench-aot.md` 重新实测**（2026-12-01）：几何平均 **1.48–1.51×**、加权总体 **1.40–1.41×**（上一版 1.49–1.54× / 1.37×），并补上 `matrix_ops` / `build_records` / `tokenize` 三个用例。
 - **两套新差分 fuzz**：`tests/test_differential_fuzz_strings_format.py`（str.format/%/谓词矩阵/translate/unicode/bytes，全部一致）、`tests/test_differential_fuzz_calls.py`（位置+默认+*args+仅关键字+**kwargs 组合、* ** 解包、sorted/min/max/zip 形态、链式比较、:=、for-else、嵌套解包、方法绑定、functools.partial）。
