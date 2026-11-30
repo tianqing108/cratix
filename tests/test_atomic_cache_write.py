@@ -64,6 +64,40 @@ class AtomicCacheWriteTest(unittest.TestCase):
             self.assertFalse(payload._replace_tolerant(missing, target, attempts=2))
             self.assertEqual(target.read_bytes(), b"keep")
 
+    def test_publish_cache_dir_concurrent_writers(self):
+        """两个"进程"同时把各自的临时树发布成同一个缓存键 —— 不能抛、不能半棵树。"""
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="cratix_publish_") as tmp:
+            root = Path(tmp)
+            target = root / "cache" / "key1"
+            errors: list[BaseException] = []
+            barrier = threading.Barrier(2)
+
+            def worker(tag: str) -> None:
+                built = root / ("built-" + tag)
+                try:
+                    (built / "encodings").mkdir(parents=True)
+                    (built / ".done").write_text("marker-" + tag, encoding="utf-8")
+                    (built / "encodings" / "utf_8.pyc").write_bytes(b"PYC" + tag.encode())
+                    barrier.wait()
+                    payload._publish_cache_dir(built, target)
+                except BaseException as exc:  # noqa: BLE001
+                    errors.append(exc)
+
+            threads = [threading.Thread(target=worker, args=(tag,)) for tag in ("a", "b")]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=120)
+
+            self.assertEqual(errors, [], "并发发布不该抛：" + repr(errors[:3]))
+            self.assertTrue((target / ".done").is_file(), "缓存应有一份完整标记")
+            self.assertTrue((target / "encodings" / "utf_8.pyc").is_file(), "缓存应有一份完整内容")
+            # 标记和内容必须来自**同一份**（不能一半 A 一半 B）
+            tag = (target / ".done").read_text(encoding="utf-8").rsplit("-", 1)[1]
+            self.assertEqual((target / "encodings" / "utf_8.pyc").read_bytes(), b"PYC" + tag.encode(), "缓存被拼成了半棵树")
+
     def test_replace_tolerant_raises_when_target_absent(self):
         """源和目标都不在 -> 真有错误，必须抛出来（不能装没事）。"""
         import tempfile

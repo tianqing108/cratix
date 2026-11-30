@@ -227,7 +227,9 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=Non
         marker = _cache_dir / ".done"
     else:
         # 先编到**临时目录** ✅，成功了再原子改名进缓存 ✅（别的进程看到的一定是完整树 ✅）。
-        _build_dir = _cache_root / (_cache_key + ".tmp")
+        # **临时目录名必须每进程唯一** ✅：以前固定 `<key>.tmp` ✅ -> 两个构建同时冷启动时
+        # 会**往同一个目录里编译** ✅ + 互相 `rmtree` ✅（#368 同类：共享缓存上的并发 ✅）。
+        _build_dir = _cache_root / (_cache_key + ".tmp." + str(os.getpid()) + "." + str(time.time_ns()))
         shutil.rmtree(_build_dir, ignore_errors=True)
         src_dir = _build_dir
         marker = _build_dir / ".done"
@@ -259,19 +261,8 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=Non
             raise SystemExit("[payload] 标准库编译失败（compileall 返回 False）—— 检查 Python 安装/磁盘")
         _write_atomic(marker, want_marker.encode("utf-8"))
         # **原子改名进共享缓存** ✅：别的进程要么看到"没有"要么看到"完整" ✅，
-        # 不会看到半棵树 ✅（半棵树会让载荷静默缺模块 ✅）。
-        try:
-            _cache_root.mkdir(parents=True, exist_ok=True)
-            if _cache_dir.exists():
-                # 并发构建时别人先完成了 ✅ -> 用别人的 ✅（内容一致 ✅）。
-                shutil.rmtree(src_dir, ignore_errors=True)
-                src_dir = _cache_dir
-            else:
-                os.replace(src_dir, _cache_dir)
-                src_dir = _cache_dir
-        except OSError:
-            # 缓存落不下去也不影响本次构建 ✅（本次用临时树 ✅）。
-            pass
+        # 不会看到半棵树 ✅（半棵树会让载荷静默缺模块 ✅）。并发时谁先到谁赢 ✅，输的那份丢掉 ✅。
+        src_dir = _publish_cache_dir(src_dir, _cache_dir)
     entries: dict[str, bytes] = {}
     # **排序** ✅：rglob 的返回顺序是「文件系统目录枚举顺序」✅ 不是字典序 ✅
     # （实测 528 个标准库条目：20 处逆序 ✅）→ entries 的插入顺序会影响 zip 条目顺序 ✅
@@ -656,6 +647,37 @@ def _write_atomic(path: Path, data: bytes) -> None:
             tmp.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def _publish_cache_dir(built: Path, target: Path, attempts: int = 6) -> Path:
+    """把**编好的临时目录**发布成共享缓存 ✅；返回本次该用哪个目录 ✅。
+
+    并发语义 ✅：两边都编译时 ✅ -> 先 `os.replace` 成功的赢 ✅，另一个看到 target 已存在 ✅
+    就**丢掉自己那份、用 target** ✅（键相同 => 内容等价 ✅）。真错误（磁盘满/权限）也不让构建挂 ✅：
+    本次退回用临时树 ✅（载荷内容一样 ✅，只是下次还得再编一次 ✅）。
+    """
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return built
+    if target.exists():
+        shutil.rmtree(built, ignore_errors=True)
+        return target
+    last: OSError | None = None
+    for attempt in range(max(1, attempts)):
+        try:
+            os.replace(built, target)
+            return target
+        except OSError as exc:  # WinError 5/32：另一个进程也在改名 / 杀软在扫
+            last = exc
+            if target.exists():
+                shutil.rmtree(built, ignore_errors=True)
+                return target
+            time.sleep(0.02 * (attempt + 1))
+    if last is not None and not built.exists():
+        # 源都没了 + 目标也没有 => 真的出问题了
+        raise last
+    return built
 
 
 def _replace_tolerant(src: Path, dst: Path, attempts: int = 6) -> bool:
