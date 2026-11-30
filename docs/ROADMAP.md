@@ -4741,6 +4741,45 @@ PermissionError: [WinError 5] 拒绝访问。:
 
 **这三轮连起来看** ✅：`#368` 缓存**文件** ✅ -> `#369` 缓存**目录** ✅ -> `#370` **共享目录里的编译器** ✅ ——
 共享缓存这一层的并发面基本收口了 ✅（剩余：项目级 `aot` 缓存是每工程独享 ✅，天然不冲突 ✅）。
+## 追加：#371 差分 fuzz 逮到真 bug ✅：`raise X from Y` 没设 `__cause__` ✅
+
+**怎么来的** ✅：给"异常 / `with` / 异常链"补一套差分 fuzz ✅（`tests/test_differential_fuzz_exceptions.py` ✅）：
+8 类模板 × 随机 80 个函数 × 6 组输入 ✅ = **480 次**与 CPython 逐条比对 ✅。
+第二次跑就炸出 5 条不一致 ✅ —— 全是同一个 bug ✅：
+
+```
+f10: raise ValueError("cause") from KeyError("root")
+  CPython: ['ValueError', 'cause', 'KeyError']      # e.__cause__ 是 KeyError
+  AOT    : ['ValueError', 'cause', 'none']          # e.__cause__ 是 None
+```
+
+**性质** ✅：`raise X from Y` 里 **cause 被完全丢掉** ✅ —— `e.__cause__` 恒为 None ✅、`__suppress_context__` 也没设 ✅。
+后果 ✅：`traceback` / Sentry / 任何依赖 `__cause__` 链的错误上报 ✅ 在 AOT 模块里都只剩最后一层 ✅ ✅。
+
+**改法** ✅：
+
+1. 运行时新增 `cratix_raise_from(value, cause)` ✅：cause 是类就实例化 ✅、是实例就复用 ✅；
+   调 `PyException_SetCause` ✅ + 设 `__suppress_context__ = True` ✅（CPython 没有公开 setter ✅ -> 直接设属性 ✅）；
+2. **`raise X from None`** ✅ 也是合法写法 ✅ —— `__cause__` 保持 None ✅、只压掉上下文 ✅（第一版漏了它 ✅，
+   被 fuzz 里新加的一条模板当场抓住 ✅）；
+3. 顺带修 API 用法 ✅：`PyException_SetCause` 返回 **void** ✅（写成 `< 0` 判断会编译失败 ✅）。
+
+**fuzz 覆盖到的语义面（全部与 CPython 一致 ✅）** ✅：
+
+- `try/except/else/finally` 的执行顺序与返回值 ✅；
+- 裸 `raise` 重抛（内层 `raise` 外层再捕 ✅）；
+- 自定义上下文管理器 ✅：`__enter__` 返回句柄 ✅、`__enter__` 抛错 ✅、`__exit__` 返回 False ✅；
+  `with` 体内抛错被外层 `except` 接住 ✅；
+- `raise … from …` 的 `__cause__` 与 `from None` 的 `__suppress_context__` ✅；
+- `for` 里的 `continue` 与 `else`/`finally` 的交互 ✅。
+
+**回归** ✅：另外三套 fuzz（语句/数值/类 ✅）+ `test_aot_exception_notes` 全绿 ✅（42 s ✅）。
+
+**测试数** ✅：350 -> **351** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1143.9 s** ✅ / **351 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

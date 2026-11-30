@@ -3886,7 +3886,12 @@ class FunctionGen:
                 self.emit("goto cratix_error;")
                 return
             t = self.emit_expr(node.kids[0])
-            self.emit("cratix_raise(" + t + ");")
+            # **`raise X from Y`** ✅：第二个 kid 是 cause ✅ —— 必须设 `__cause__` ✅（#146 ✅）。
+            if len(node.kids) > 1 and node.kids[1] is not None:
+                cause = self.emit_expr(node.kids[1])
+                self.emit("cratix_raise_from(" + t + ", " + cause + ");")
+            else:
+                self.emit("cratix_raise(" + t + ");")
             self.emit("goto cratix_error;")
             return
         if kind == "assert":

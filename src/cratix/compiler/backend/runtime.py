@@ -237,5 +237,79 @@ static int cratix_raise(PyObject *value) {
     return -1;
 }
 
+/* **`raise X from Y`** ✅（#146 ✅）：`__cause__` 必须被设置 ✅、且 `__suppress_context__ = True` ✅。
+ * 旧实现只把 X 抛出去 ✅ —— `e.__cause__` 永远是 None ✅（CPython 是 Y ✅），
+ * 依赖异常链的日志/追踪（`traceback`、错误上报 ✅）就断了 ✅。 */
+static int cratix_raise_from(PyObject *value, PyObject *cause) {
+    PyObject *inst;
+    PyObject *cause_inst = NULL;
+    if (value == NULL || cause == NULL) {
+        Py_XDECREF(cause);
+        return cratix_raise(value);
+    }
+    /* **`raise X from None`** ✅：合法写法 ✅ —— `__cause__` 保持 None ✅、只压掉上下文 ✅。 */
+    if (cause == Py_None) {
+        if (PyExceptionInstance_Check(value)) {
+            inst = Py_NewRef(value);
+        } else if (PyType_Check(value)
+                   && PyType_IsSubtype((PyTypeObject *)value, (PyTypeObject *)PyExc_BaseException)) {
+            inst = PyObject_CallNoArgs(value);
+            if (inst == NULL) { Py_DECREF(cause); return -1; }
+        } else {
+            Py_DECREF(cause);
+            PyErr_SetString(PyExc_TypeError, "exceptions must derive from BaseException");
+            return -1;
+        }
+        if (PyObject_SetAttrString(inst, "__suppress_context__", Py_True) < 0) {
+            Py_DECREF(inst);
+            Py_DECREF(cause);
+            PyErr_Clear();
+            PyErr_SetString(PyExc_RuntimeError, "failed to suppress exception context");
+            return -1;
+        }
+        PyErr_SetObject((PyObject *)Py_TYPE(inst), inst);
+        Py_DECREF(inst);
+        Py_DECREF(cause);
+        return -1;
+    }
+    /* cause：类 -> 实例化；实例 -> 直接用 ✅（与 CPython 的 normalize 一致 ✅）。 */
+    if (PyExceptionInstance_Check(cause)) {
+        cause_inst = Py_NewRef(cause);
+    } else if (PyExceptionClass_Check(cause)) {
+        cause_inst = PyObject_CallNoArgs(cause);
+        if (cause_inst == NULL) { Py_DECREF(cause); return -1; }
+    } else {
+        Py_DECREF(cause);
+        PyErr_SetString(PyExc_TypeError, "exception causes must derive from BaseException");
+        return -1;
+    }
+    /* value：与 cratix_raise 同样的规则 ✅ —— 类就实例化 ✅，实例就复用 ✅。 */
+    if (PyExceptionInstance_Check(value)) {
+        inst = Py_NewRef(value);
+    } else if (PyType_Check(value)
+               && PyType_IsSubtype((PyTypeObject *)value, (PyTypeObject *)PyExc_BaseException)) {
+        inst = PyObject_CallNoArgs(value);
+        if (inst == NULL) { Py_DECREF(cause_inst); Py_DECREF(cause); return -1; }
+    } else {
+        Py_DECREF(cause_inst);
+        Py_DECREF(cause);
+        PyErr_SetString(PyExc_TypeError, "exceptions must derive from BaseException");
+        return -1;
+    }
+    PyException_SetCause(inst, cause_inst);  /* 返回 void ✅；偷走 cause_inst 的引用 ✅ */
+    /* **`__suppress_context__`** ✅：没有公开 setter ✅ -> 直接设属性 ✅（BaseException 上可写 ✅）。 */
+    if (PyObject_SetAttrString(inst, "__suppress_context__", Py_True) < 0) {
+        Py_DECREF(inst);
+        Py_DECREF(cause);
+        PyErr_Clear();
+        PyErr_SetString(PyExc_RuntimeError, "failed to suppress exception context");
+        return -1;
+    }
+    PyErr_SetObject((PyObject *)Py_TYPE(inst), inst);
+    Py_DECREF(inst);
+    Py_DECREF(cause);
+    return -1;
+}
+
 #endif /* CRATIX_RUNTIME_H */
 """
