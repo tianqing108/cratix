@@ -4164,6 +4164,16 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 构建 ✅ -> 运行输出正确 ✅（跑起来本身就是启动基座完整的证据 ✅）-> payload 里没有 `turtle` ✅、条目 < 560 ✅。
 
 **测试数** ✅：327 -> **328** ✅（README 命令表 ✅ / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2377.3 s** ✅ / **328 项测试** ✅）。
+
+**门禁插曲（诚实记录）** ✅：
+- 第一次跑门在**仓库自检**失败 ✅ —— 新文件 `src/cratix/packaging/stdlib_closure.py` 还没 `git add` ✅
+  （这正是 #209 那条"克隆下来构建不了"的护栏在干活 ✅）；`git add` + 提交后重跑 ✅；
+- 中间有一次重跑被**宿主的作业清理**打断（`Windows Job runner exited with exit code 1073807364` ✅，
+  不是门禁失败 ✅），换一轮重新跑才拿到上面的结果 ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
