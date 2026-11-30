@@ -5002,7 +5002,34 @@ class FunctionGen:
         self.emit("if (" + t + " == NULL) goto cratix_error;")
 
     def emit_sequence(self, node, t, kind) -> None:
-        items = [self.emit_expr(k) for k in node.kids]
+        kids = list(node.kids)
+        if any(kid.kind == "starred" for kid in kids):
+            # **字面量里的星号解包**（#383）：以前把被解包对象**整个当元素**塞进去。
+            # 做法：用 list 建（Append / Extend），元组最后再转。
+            self.emit(t + " = PyList_New(0);")
+            self.emit("if (" + t + " == NULL) goto cratix_error;")
+            for kid in kids:
+                if kid.kind == "starred":
+                    value = self.emit_expr(kid.kids[0])
+                    self.emit("if (" + value + " == NULL) goto cratix_error;")
+                    self.emit("if (PyList_Extend(" + t + ", " + value + ") < 0) goto cratix_error;")
+                    self.emit("Py_DECREF(" + value + ");")
+                    self.emit(value + " = NULL;")
+                else:
+                    item = self.emit_expr(kid)
+                    self.emit("if (" + item + " == NULL) goto cratix_error;")
+                    self.emit("if (PyList_Append(" + t + ", " + item + ") < 0) goto cratix_error;")
+                    self.emit("Py_DECREF(" + item + ");")
+                    self.emit(item + " = NULL;")
+            if kind == "tuple":
+                _tup = self.new_tmp()
+                self.emit(_tup + " = PyList_AsTuple(" + t + ");")
+                self.emit("if (" + _tup + " == NULL) goto cratix_error;")
+                self.emit("Py_DECREF(" + t + ");")
+                self.emit(t + " = " + _tup + ";")
+                self.emit(_tup + " = NULL;")
+            return
+        items = [self.emit_expr(k) for k in kids]
         ctor = "PyTuple_New" if kind == "tuple" else "PyList_New"
         setter = "PyTuple_SET_ITEM" if kind == "tuple" else "PyList_SET_ITEM"
         self.emit(t + " = " + ctor + "(" + str(len(items)) + ");")
@@ -5015,6 +5042,19 @@ class FunctionGen:
         self.emit(t + " = PySet_New(NULL);")
         self.emit("if (" + t + " == NULL) goto cratix_error;")
         for kid in node.kids:
+            if kid.kind == "starred":
+                # **`{*a}`**：整体并进去（`PySet_Update` 不是 C API，实测 C4013）-> 用方法调用。
+                value = self.emit_expr(kid.kids[0])
+                self.emit("if (" + value + " == NULL) goto cratix_error;")
+                _res = self.new_tmp()
+                # `PyObject_CallMethod(obj, name, format, ...)`：三个参数都是 C 字符串字面量。
+                self.emit(_res + " = PyObject_CallMethod(" + t + ", " + c_string("update") + ", " + c_string("O") + ", " + value + ");")
+                self.emit("if (" + _res + " == NULL) goto cratix_error;")
+                self.emit("Py_DECREF(" + _res + ");")
+                self.emit(_res + " = NULL;")
+                self.emit("Py_DECREF(" + value + ");")
+                self.emit(value + " = NULL;")
+                continue
             item = self.emit_expr(kid)
             self.emit("if (PySet_Add(" + t + ", " + item + ") < 0) goto cratix_error;")
 
