@@ -15,6 +15,7 @@
 | `CRATIX_VERIFY_TMP` | 路径 | `cratix verify` 用的临时目录 |
 | `CRATIX_QT_CACHE` | 路径 | Qt 原生库的磁盘缓存根（B 形态产物用） |
 | `CRATIX_STDLIB_CACHE` | 路径 | 标准库编译产物的**跨工程共享缓存**根（默认 `%LOCALAPPDATA%\cratix\stdlibcache`；键 = 解释器 + 优化级别 + 剪裁口径） |
+| `CRATIX_NO_SITE` | `1` | 跳过 CPython 的 `site` 导入（实验开关：省几毫秒启动，默认关闭；`CRATIX_ALLOW_USER_SITE=1` 的场景不要开） |
 | `CRATIX_COMPRESS_CACHE` | 路径 | 载荷压缩结果（ZSTD/DEFLATE）的跨工程缓存根（默认 `%LOCALAPPDATA%\cratix\compresscache`；键含内容哈希） |
 | `CRATIX_STUB_CACHE` | 路径 | stub 引导器编译产物的跨工程缓存根（默认 `%LOCALAPPDATA%\cratix\stubcache`；按控制台/图标变体分目录） |
 | `CRATIX_QT_DISK` | `0` | 关掉 Qt 走磁盘缓存（改为纯内存映射） |

@@ -4619,6 +4619,71 @@ Python 层（读清单 + 装 finder + 导入入口）只占 **~10 ms** ✅。（
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1195.9 s** ✅ / **342 项测试** ✅）。
 
 
+## 追加：#367 `CRATIX_NO_SITE=1` 实验开关 ✅（`site` 导入省几毫秒 ✅）
+
+**动机** ✅：#366 把启动时间线补全后 ✅，`Py_InitializeEx` 那一段占了 **~49 ms** ✅（映射解释器之后 ✅），
+其中一部分是 CPython 启动期**导入 `site`** ✅（扫 site-packages ✅、跑 `sitecustomize` ✅）——
+而对零落盘产物来说 ✅，`sys.path` 是我们自己在引导模块里装的 ✅，`site` 的贡献可疑 ✅。
+
+**做法** ✅：stub 解析 CPython 的数据导出 `Py_NoSiteFlag` ✅（`GetProcAddress` / `mem_get_export` 都能拿数据符号 ✅），
+`CRATIX_NO_SITE=1` 时置 1 ✅。**默认关闭** ✅（行为不变 ✅）。
+
+**实测（hello ✅ 各 3-5 次 ✅）** ✅：
+
+| 口径 | `Py_InitializeEx` 段（累计 ✅） |
+| --- | --- |
+| 默认 ✅ | 115.2 / 121.5 / 119.4 ms ✅ |
+| `CRATIX_NO_SITE=1` ✅ | 96.7 / 112.8 / 107.8 ms ✅（后面几轮 91–108 ✅） |
+
+墙钟（含进程创建 ✅）163–168 ms vs 155–174 ms —— **噪声大于信号** ✅，所以口径只认**阶段计时** ✅。
+
+**结论 ✅**：省 **~5–20 ms（≈3–8%）** ✅，但代价是 `site` 语义整体缺省 ✅（`site.getsitepackages()` ✅、
+`CRATIX_ALLOW_USER_SITE=1` 的逃生舱 ✅ 都会受影响 ✅）—— **不值得做默认** ✅，
+所以只保留成**实验开关** ✅ 并写清适用/禁用场景 ✅。
+
+**测试** ✅：`tests/e2e/test_no_site_flag.py` 两条 ✅ ——
+① 默认产物 `sys.flags.no_site == 0` ✅（行为不变 ✅）；② `CRATIX_NO_SITE=1` 时变 1 ✅ 且产物照常跑 ✅。
+
+**文档** ✅：`docs/env-vars.md` 增加一行 ✅（含"`CRATIX_ALLOW_USER_SITE=1` 的场景不要开" ✅）。
+
+**测试数** ✅：342 -> **344** ✅（README / CHANGELOG 同步 ✅）。
+## 追加：#368 门禁偶发失败的**真凶**找到了 ✅（共享缓存并发写 ✅）
+
+**背景** ✅：#139 那次门禁在第 1 步偶发失败 ✅，只留下 `FAILED (failures=1)` ✅，
+failfast 重跑又全绿 ✅ —— 当时只加了"失败时整份输出落盘 + 摘出 FAIL 行" ✅（#363 ✅）。
+
+**这次它抓到了** ✅（`build/check-fail-单元测试.log` ✅）✅：
+
+```
+FAIL: test_verify_json_reports_checks (tests.e2e.test_verify_json.VerifyJsonTest.…)
+PermissionError: [WinError 5] 拒绝访问。:
+  …\cratix\deflatecache\deflate.d9.p3.14.zip.tmp.46632.1796… -> …\deflate.d9.p3.14.zip
+```
+
+**真因** ✅：`deflatecache` / `zstdcache` 现在是**跨工程共享**的 ✅（#357 ✅）。
+两个构建（或同一构建的两个线程 ✅）对**相同内容**算出的缓存文件名**完全一样** ✅ ->
+一个正在 `read_bytes()` 校验（或杀软在扫 ✅）✅ -> 另一个 `os.replace` 撞上共享冲突 ✅ -> `WinError 5` ✅。
+
+**这解释了一切** ✅：为什么只在**跑整套门禁**时偶发 ✅（多个构建接连跑 ✅、缓存目录里文件多 ✅）、
+为什么单独重跑就绿 ✅。**不是测试不稳 ✅，是我们的缓存写不稳 ✅。**
+
+**改法** ✅：`_write_atomic` 里改用 `_replace_tolerant` ✅ ——
+
+1. `os.replace` 最多重试 6 次（10/20/…/60 ms 递增 ✅）；
+2. 仍失败且**目标已有非空内容** ✅ -> 当成功返回 `False` ✅（缓存语义：有一份就行 ✅）；
+3. 否则把原异常抛出去 ✅（磁盘满/真权限问题不能装没事 ✅）。
+
+**测试** ✅：`tests/test_atomic_cache_write.py` 三条 ✅：
+① 4 线程 × 20 次并发写**同一个目标** ✅ -> 不抛 ✅、最终内容完整（不是拼接 ✅）；
+② 目标已有内容 + 源不存在 ✅ -> 不抛、返回 False ✅、原内容没被破坏 ✅；
+③ 源和目标都不在 ✅ -> **必须抛** ✅。
+
+**测试数** ✅：342 -> **347** ✅（含 #367 的两条 `CRATIX_NO_SITE` 用例 ✅）。
+
+**本轮验收** ✅：第一次跑门**又**在第 1 步失败（同一个 `PermissionError` ✅）—— 但这次日志完整 ✅，当场定位 ✅；
+修好后重跑：**质量门 PASS ✅**（**1126.3 s** ✅ / **347 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

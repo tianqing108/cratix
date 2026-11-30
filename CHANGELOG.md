@@ -69,6 +69,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **修共享缓存并发写**：`_write_atomic` 的 `os.replace` 在"两边写同一个缓存键"时会 `WinError 5`（门禁偶发失败的**真凶**，由 #363 的失败日志定位）；改为 `_replace_tolerant`（重试 + 目标已有内容即当成功 + 真错误仍抛）。
+- **`CRATIX_NO_SITE=1`**（实验开关）：跳过 CPython 的 `site` 导入；实测 `Py_InitializeEx` 段 115 ms -> 约 93-108 ms，默认仍关闭（行为不变）。
 - **修启动阶段计时**：`CRATIX_STARTUP_TIMING=1` 以前只打印 Python 引导那几行，stub 阶段因三个坑（先 return 后初始化 / 走要 CRATIX_DEBUG 的 cy_log / 写 stdout）从来没出现过；现在 stub 各阶段写 stderr，且基准点是进程刚起来。
 - **`cratix cache`**（`list` / `clear [--name stdlib|compress|stub]`，支持 `--json`）：共享缓存看得见也删得掉，不保留"`--clean` 清不到的神秘占用"。
 - **`cratix doctor` 报共享缓存体积**：三处跨工程缓存（标准库 / 压缩 / stub）的路径与大小，`--json` 里的 `caches` 字段机器可读；路径与大小逻辑集中到新模块 `packaging/caches.py`（`pipeline.py` / `payload.py` 不再各抄一份 LOCALAPPDATA 默认值）。
@@ -135,7 +137,7 @@
 - **自检体系**：`tests/e2e/test_include_overrides.py`（`--include-module` / `--include-file`：非字面量动态导入与数据文件从载荷字节 + 运行期两头验证）、`tests/e2e/test_payload_trim.py`（`exclude_stdlib` 单文件模块 / `exclude_packages` / `exclude_stdlib_extensions` 都从**载荷字节 + 运行期**两头验证）、`tests/e2e/test_gui_product.py`（GUI 形态 `console=false`：退出码 3 / 失败 4 + `stub_error.log` / `verify --no-console`）、`scripts/check.py`（**快速**约 900 s / **`--full`** 另加探针、基准与克隆自检两档质量门；端到端含 onedir 元数据/资源/入口点 + 目录搬移 ✅）、
   `scripts/probe_package.py`（真实包命名空间差分，默认自动分批）、
   `scripts/check_clone.py`（干净克隆可构建）、`scripts/check_docs.py`（文档路径与链接）。
-- **测试**：342 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
+- **测试**：347 项（单元/集成 + 端到端真打包运行 + 新特性语义 + **README 设计约束的不变量**）。
 - **`match` 映射模式**：`case {"kind": k}:` / `case {"kind": "add", "value": v}:` ——
   要求主语是 `collections.abc.Mapping`；键不存在按「不匹配」处理（KeyError 被吞），不可哈希等其它异常照常抛出；
   `**rest` 仍按源码回退。

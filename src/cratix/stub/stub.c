@@ -105,6 +105,10 @@ typedef void(__cdecl *fn_PyErr_Restore)(PyObject *, PyObject *, PyObject *);
 static fn_Py_InitializeEx p_Py_InitializeEx = NULL;
 static fn_Py_IsInitialized p_Py_IsInitialized = NULL;
 static fn_Py_FinalizeEx p_Py_FinalizeEx = NULL;
+/* **`Py_NoSiteFlag`（数据导出）** ✅：`CRATIX_NO_SITE=1` 时跳过 CPython 的 `site` 导入 ✅ ——
+ * `site` 在启动期会扫 site-packages ✅、跑 `sitecustomize` ✅（我们可以自己装 sys.path ✅）。
+ * 先只做实验开关 ✅：量出省多少再决定要不要默认 ✅。 */
+static int *p_Py_NoSiteFlag = NULL;
 static fn_PyRun_SimpleString p_PyRun_SimpleString = NULL;
 static fn_PyErr_Print p_PyErr_Print = NULL;
 static fn_PyImport_ImportModule p_PyImport_ImportModule = NULL;
@@ -2585,6 +2589,7 @@ int main(void) {
     {
         if (hpy_disk) {
             p_Py_InitializeEx = (fn_Py_InitializeEx)GetProcAddress(hpy_disk, "Py_InitializeEx");
+    p_Py_NoSiteFlag = (int *)GetProcAddress(hpy_disk, "Py_NoSiteFlag");
             p_Py_IsInitialized = (fn_Py_IsInitialized)GetProcAddress(hpy_disk, "Py_IsInitialized");
             p_Py_FinalizeEx = (fn_Py_FinalizeEx)GetProcAddress(hpy_disk, "Py_FinalizeEx");
             p_PyRun_SimpleString = (fn_PyRun_SimpleString)GetProcAddress(hpy_disk, "PyRun_SimpleString");
@@ -2629,6 +2634,7 @@ int main(void) {
             p_PyCoro_Type = (void *)GetProcAddress(hpy_disk, "PyCoro_Type");
         } else {
             p_Py_InitializeEx = (fn_Py_InitializeEx)mem_get_export(py, "Py_InitializeEx");
+    p_Py_NoSiteFlag = (int *)mem_get_export(py, "Py_NoSiteFlag");
             p_Py_IsInitialized = (fn_Py_IsInitialized)mem_get_export(py, "Py_IsInitialized");
             p_Py_FinalizeEx = (fn_Py_FinalizeEx)mem_get_export(py, "Py_FinalizeEx");
             p_PyRun_SimpleString = (fn_PyRun_SimpleString)mem_get_export(py, "PyRun_SimpleString");
@@ -2749,6 +2755,14 @@ int main(void) {
     }
 
     cy_tick();
+    /* **实验开关** ✅：`CRATIX_NO_SITE=1` 跳过 `site` 导入 ✅（省启动时间 ✅）。 */
+    {
+        const char *no_site = getenv("CRATIX_NO_SITE");
+        if (no_site && no_site[0] == '1' && p_Py_NoSiteFlag) {
+            *p_Py_NoSiteFlag = 1;
+            cy_log("[stub] Py_NoSiteFlag = 1 (CRATIX_NO_SITE)\n");
+        }
+    }
     cy_stamp("映射解释器/准备完毕");
     cy_log("[stub] calling Py_InitializeEx...\r\n");
     __try {

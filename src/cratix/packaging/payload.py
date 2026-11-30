@@ -650,12 +650,40 @@ def _write_atomic(path: Path, data: bytes) -> None:
     try:
         with open(tmp, "xb") as handle:
             handle.write(data)
-        os.replace(tmp, path)
+        _replace_tolerant(tmp, path)
     finally:
         try:
             tmp.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def _replace_tolerant(src: Path, dst: Path, attempts: int = 6) -> bool:
+    """**扛得住并发**的 `os.replace` ✅ —— 共享缓存里两边写同一个键是正常现象 ✅。
+
+    真实踩到过 ✅（#143 ✅）：`deflatecache` 是**跨工程共享** ✅，两个构建/两个线程对
+    **相同内容**算出同一个文件名 ✅ -> 一个在 `read_bytes()` 校验/杀软在扫 ✅ ->
+    另一个 `os.replace` 直接 `PermissionError: [WinError 5] 拒绝访问` ✅（门禁偶发失败 ✅）。
+
+    口径 ✅：重试几次 ✅；还是不行且**目标已经有内容** ✅ -> 当成功 ✅（缓存语义：有一份就行 ✅）；
+    否则把原异常抛出去 ✅（磁盘满/权限真的有问题时不能装没事 ✅）。
+    """
+    last: OSError | None = None
+    for attempt in range(max(1, attempts)):
+        try:
+            os.replace(src, dst)
+            return True
+        except OSError as exc:  # WinError 5/32：目标被占用 / 共享冲突
+            last = exc
+            time.sleep(0.01 * (attempt + 1))
+    try:
+        if dst.is_file() and dst.stat().st_size > 0:
+            return False
+    except OSError:
+        pass
+    if last is not None:
+        raise last
+    return False
 
 
 def _pyc_valid(blob: bytes) -> bool:
