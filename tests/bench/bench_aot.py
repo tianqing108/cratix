@@ -150,6 +150,7 @@ def main() -> int:
                         help="GEO 低于 R 就 FAIL（CI 性能回归护栏；0=不检查 ✅）")
     parser.add_argument("--record", action="store_true", help="把本次结果追加到基准历史 ✅")
     parser.add_argument("--history", type=int, default=0, metavar="N", help="打印最近 N 次历史 ✅")
+    parser.add_argument("--json", action="store_true", help="把结果打成 JSON（CI 用）")
     args = parser.parse_args()
     out_dir = ROOT / "build" / "bench"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -162,8 +163,9 @@ def main() -> int:
         mc = driver.compile_module(CORPUS / (corpus + ".py"), "bench_" + corpus)
         pyd = driver.build_pyd(mc, out_dir)
         aots[corpus] = loader.load_compiled_module(pyd, mc.init_symbol)
-    print("%-28s %12s %12s %9s" % ("case", "source(us)", "aot(us)", "speedup"))
-    print("-" * 66)
+    rows = []
+    if not args.json:
+        print("%-28s %12s %12s %9s" % ("case", "source(us)", "aot(us)", "speedup"))
     total_src = 0.0
     total_aot = 0.0
     for corpus, func, call, iters in CASES:
@@ -175,11 +177,20 @@ def main() -> int:
         t_aot = t_aot / iters * 1e6
         total_src += t_src
         total_aot += t_aot
-        print("%-28s %12.3f %12.3f %8.2fx  [%.2f~%.2f]" % (
-            corpus + "." + func, t_src, t_aot, speed, low, high))
-    print("-" * 66)
+        rows.append({
+            "case": corpus + "." + func,
+            "source_us": round(t_src, 3),
+            "aot_us": round(t_aot, 3),
+            "speedup": round(speed, 3),
+            "low": round(low, 3),
+            "high": round(high, 3),
+        })
+        if not args.json:
+            print("%-28s %12.3f %12.3f %8.2fx  [%.2f~%.2f]" % (
+                corpus + "." + func, t_src, t_aot, speed, low, high))
     overall = (total_src / total_aot) if total_aot > 0 else 0.0
-    print("%-28s %12.3f %12.3f %8.2fx" % ("TOTAL(按耗时加权)", total_src, total_aot, overall))
+    if not args.json:
+        print("%-28s %12.3f %12.3f %8.2fx" % ("TOTAL(按耗时加权)", total_src, total_aot, overall))
     # **几何平均** ✅ —— 每个用例等权 ✅（TOTAL 会被长用例主导 ✅）
     speeds = []
     for corpus, func, call, iters in CASES:
@@ -198,8 +209,20 @@ def main() -> int:
     for s in core:
         geo_core *= max(s, 1e-9)
     geo_core = geo_core ** (1.0 / len(core)) if core else 0.0
-    print("%-28s %12s %12s %8.2fx" % ("GEO-MEAN(全部)", "-", "-", geo))
-    print("%-28s %12s %12s %8.2fx" % ("GEO-MEAN(corpus_basic)", "-", "-", geo_core))
+    if not args.json:
+        print("%-28s %12s %12s %8.2fx" % ("GEO-MEAN(全部)", "-", "-", geo))
+    if not args.json:
+        print("%-28s %12s %12s %8.2fx" % ("GEO-MEAN(corpus_basic)", "-", "-", geo_core))
+    else:
+        import json as _json
+        print(_json.dumps({
+            "repeat": args.repeat,
+            "python": sys.version.split()[0],
+            "cases": rows,
+            "total_speedup": round(overall, 3),
+            "geo_mean": round(geo, 3),
+            "geo_mean_corpus_basic": round(geo_core, 3),
+        }, ensure_ascii=False, indent=2))
     # **历史记录** ✅ —— 一次一个 JSON 行 ✅（方便 grep / 画趋势 ✅，且不会互相覆盖 ✅）
     history_path = ROOT / "build" / "bench-history.jsonl"
     if args.record:

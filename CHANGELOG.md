@@ -73,6 +73,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`tests/bench/bench_aot.py --json`**：CI 直接拿结构化基准（`cases` / `total_speedup` / `geo_mean`），人类可读表格不再混进 JSON（以前分隔线会漏出来）。
+- **`docs/bench-aot.md` 重新实测**（2026-12-01）：几何平均 **1.48–1.51×**、加权总体 **1.40–1.41×**（上一版 1.49–1.54× / 1.37×），并补上 `matrix_ops` / `build_records` / `tokenize` 三个用例。
 - **两套新差分 fuzz**：`tests/test_differential_fuzz_strings_format.py`（str.format/%/谓词矩阵/translate/unicode/bytes，全部一致）、`tests/test_differential_fuzz_calls.py`（位置+默认+*args+仅关键字+**kwargs 组合、* ** 解包、sorted/min/max/zip 形态、链式比较、:=、for-else、嵌套解包、方法绑定、functools.partial）。
 - **fuzz 逮到真 bug（已记、未修）**：字面量里的**星号解包**没生效 —— `[0, *first, 9]` 得到 `[0, [1, 2], 9]`、`(*first, 9)` 把列表整个塞进去、`[*'ab']` 得到 `['ab']`；`{**d}` 是对的。`emit_sequence` 完全不认 `starred`。
 - 修复尝试（`PyList_New(0)` + `PyList_Extend` + `PyList_AsTuple` / `set.update`）能编译但运行期 **0xC0000005**，已整体回滚；fuzz 里该项暂时移出，缺口写在 ROADMAP #383。
