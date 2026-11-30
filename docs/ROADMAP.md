@@ -4367,6 +4367,31 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 **结论（下一轮的方向）** ✅：最慢的这批全是 **e2e 构建类** ✅ ——
 单次 3–13 s ✅，主要由"AOT 编译 + 载荷写出 + 起产物"构成 ✅；
 要再压就得在这些共享/合并上做文章 ✅（把同一工程的多条断言合并到一次构建 ✅）。
+## 追加：#359 `cratix build --compile-only` ✅（CI 只验 AOT 覆盖率 ✅）
+
+**动机** ✅：CI 里最常见的一条加固是"**每个函数都必须 AOT**" ✅（`--strict-aot` ✅）——
+但为了这条断言要付**整个打包**的钱 ✅：写 15 MB 载荷 ✅、编 stub ✅、拼装产物 ✅。
+覆盖率判定根本用不到后面这些 ✅。
+
+**改法** ✅：
+
+1. `cratix build --compile-only` ✅：闭包之后**直接进编译** ✅（`backend=aot` ✅，
+   `--jobs` / 差分探针 / `--strict-aot` / `--strict-aot-allow` 语义**完全一致** ✅），不收集载荷、不写 stub、不拼装 ✅；
+2. 严格判定抽成 `_strict_aot_problem()` ✅ —— 主流程与 compile-only **共用一份逻辑** ✅（两份必漂 ✅）；
+3. `report.json` 带 `compile_only: true` ✅，且**失败也落盘** ✅（CI 解析报告就能看到哪个函数、为什么回退 ✅）。
+
+**实测（hello ✅ AOT 后端 ✅）** ✅：完整构建 **9.5 s** ✅ -> `--compile-only --strict-aot` **6.0 s** ✅；
+产物目录里**没有 exe** ✅（确实没打包 ✅）。
+
+**测试** ✅：`tests/e2e/test_compile_only.py` 两条 ✅：
+① 正常工程 ✅ -> 退出码 0 ✅、`report.json` 有 `compile_only: true` ✅、无产物 ✅；
+② 含生成器的工程 ✅ -> 退出码 1 ✅（严格 AOT 失败 ✅）、`functions_fallback > 0` ✅。
+
+**测试数** ✅：329 -> **331** ✅（README 命令表 / CHANGELOG 同步 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1205.5 s** ✅ / **331 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

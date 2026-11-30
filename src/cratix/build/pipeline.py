@@ -484,6 +484,162 @@ def build(cfg: Config, log=print, quiet: bool = False) -> BuildOutcome:
             pass
 
 
+def _strict_aot_problem(cfg, aot_function_counts, aot_failures, module_coverage, log):
+    """严格 AOT 判定 ✅（主流程与 `--compile-only` 共用 ✅ —— 两份逻辑会漂 ✅）。"""
+    if not cfg.strict_aot:
+        return None
+    _allow = list(getattr(cfg, "strict_aot_allow", None) or [])
+    _allowed_hits = []
+    if _allow:
+        for _mname, _minfo in sorted(module_coverage.items()):
+            for _item in (_minfo.get("fallback_details") or []):
+                _reason = str(_item.get("reason") or "")
+                if any(word and word in _reason for word in _allow):
+                    _allowed_hits.append((_mname, _item.get("name"), _reason))
+        if _allowed_hits:
+            log("[cratix] 严格 AOT 白名单：放行 " + str(len(_allowed_hits)) + " 处回退")
+            for _mname, _fname, _reason in _allowed_hits[:8]:
+                log("  · " + _mname + "." + str(_fname) + "： " + _reason[:80])
+    _blocked_fallback = max(0, aot_function_counts["fallback"] - len(_allowed_hits))
+    real_failures = {
+        name: reason
+        for name, reason in aot_failures.items()
+        if "没有可 AOT 化的函数" not in str(reason)
+    }
+    problems = []
+    if _blocked_fallback:
+        problems.append(str(_blocked_fallback) + " 个函数回退")
+    if real_failures:
+        problems.append(str(len(real_failures)) + " 个模块回退")
+    if not problems:
+        return None
+    return "; ".join(problems)
+
+
+def _compile_only_outcome(cfg, closure, build_dir, prefix, timer, log, summary_log=None) -> BuildOutcome:
+    """`cratix build --compile-only` ✅ —— 只做 AOT 编译 + 覆盖率判定 ✅，**不打包** ✅。
+
+    用途 ✅：CI 里验证"每个函数都 AOT 了" ✅（`--strict-aot` 语义完全一致 ✅），
+    但不用付载荷写出/拼装/十几 MB 产物的钱 ✅。
+    """
+    from ..compiler import aot as aot_mod
+
+    compiled_modules: list[str] = []
+    aot_failures: dict[str, str] = {}
+    aot_function_counts = {"aot": 0, "fallback": 0}
+    module_coverage: dict = {}
+    if cfg.backend == "aot":
+        targets = []
+        for name in sorted(closure.modules):
+            rel = name.replace(".", "/")
+            for candidate in (cfg.project_root / (rel + ".py"), cfg.project_root / rel / "__init__.py"):
+                if candidate.is_file():
+                    targets.append((name, candidate))
+                    break
+        _entries, aot_records, aot_failures, compiled_modules = aot_mod.compile_modules(
+            targets,
+            build_dir / "aot",
+            prefix,
+            options=cfg.entry + "|" + str(cfg.probe),
+            jobs=(cfg.jobs if cfg.jobs > 0 else _auto_compile_jobs()),
+        )
+        for rec in aot_records:
+            info = rec.get("aot") or {}
+            aot_function_counts["aot"] += len(info.get("functions") or [])
+            aot_function_counts["fallback"] += len(info.get("fallback_functions") or [])
+            module_coverage[rec.get("module", "")] = {
+                "functions_aot": len(info.get("functions") or []),
+                "functions_fallback": len(info.get("fallback_functions") or []),
+                "fallback_reasons": list(info.get("fallback_functions") or []),
+                "fallback_details": list(info.get("fallback_details") or []),
+            }
+        # **差分探针也要跑** ✅：`--compile-only` 的判定必须与真构建一致 ✅。
+        if cfg.probe != "off" and aot_records:
+            from ..compiler import probe as probe_mod
+
+            source_by_name = dict(targets)
+            rejected: set = set()
+            probe_diffs: dict = {}
+            for rec in list(aot_records):
+                name = rec["module"]
+                source_path = source_by_name.get(name)
+                if source_path is None:
+                    continue
+                stem = rec["init"][len("PyInit_"):]
+                verdict = probe_mod.probe_module(source_path, name, build_dir / "aot" / (stem + ".pyd"), rec["init"])
+                if verdict["ok"]:
+                    continue
+                rejected.add(name)
+                probe_diffs[name] = verdict["diffs"] or [verdict.get("error", "")]
+            if rejected:
+                if cfg.probe == "strict":
+                    raise SystemExit("[cratix] 差分探针失败（strict ✅）：" + "; ".join(sorted(rejected)))
+                for name in rejected:
+                    aot_failures[name] = "差分探针：" + "; ".join(probe_diffs.get(name, ["未知"]))[:300]
+                compiled_modules = [m for m in compiled_modules if m not in rejected]
+                log("[cratix] 差分探针：" + str(len(rejected)) + " 个模块回退 .pyc")
+        log("[cratix] AOT 编译：" + str(len(compiled_modules)) + " 个模块成功 / " + str(len(aot_failures)) + " 个回退 .pyc")
+    fallback_modules = [m for m in sorted(closure.modules) if m not in set(compiled_modules)]
+    timer.mark("编译（backend=" + cfg.backend + "）")
+    _total = aot_function_counts["aot"] + aot_function_counts["fallback"]
+    report = {
+        "version": cfg.version,
+        "product": cfg.name,
+        "compile_only": True,
+        "exe": "",
+        "exe_bytes": 0,
+        "exe_sha256": "",
+        "targets": [],
+        "artifacts": [],
+        "planned_modules": len(closure.modules),
+        "compiled_modules": len(compiled_modules),
+        "fallback_modules": len(fallback_modules),
+        "compiler_class": {"aot": len(compiled_modules), "pyc": len(fallback_modules)},
+        "aot_modules": sorted(compiled_modules),
+        "pyc_modules": fallback_modules,
+        "compile_failures": {},
+        "probe_failures": {},
+        "aot": {
+            "compiled": len(compiled_modules),
+            "functions_aot": aot_function_counts["aot"],
+            "functions_fallback": aot_function_counts["fallback"],
+            "coverage": {
+                "functions_aot": aot_function_counts["aot"],
+                "functions_fallback": aot_function_counts["fallback"],
+                "functions_total": _total,
+                "ratio": (aot_function_counts["aot"] / _total) if _total else 1.0,
+                "modules": module_coverage,
+            },
+            "failures_by_reason": aot_failures,
+            "timings": {},
+        },
+        "strict_aot": bool(cfg.strict_aot),
+        "timings": timer.as_dict(),
+        "total_seconds": timer.total,
+        "entry_count": 0,
+        "third_party_tops": [],
+        "missing_tops": [],
+        "project_data_files": [],
+        "empty_include_patterns": [],
+        "native_deps_missing": [],
+        "bootstrap_backend": "pyc",
+    }
+    # **先落 report.json 再判严格模式** ✅：CI 里失败也要能拿到覆盖率明细 ✅（解析报告即可 ✅）。
+    write_report(build_dir / "report.json", report)
+    _strict_problem = _strict_aot_problem(cfg, aot_function_counts, aot_failures, module_coverage, log)
+    if _strict_problem:
+        log("[cratix] 严格 AOT 失败：" + _strict_problem)
+        for name in sorted(aot_failures):
+            log("  " + name + " -> " + str(aot_failures[name])[:120])
+        return BuildOutcome(ok=False, targets=[], report=report, error="strict-aot: " + _strict_problem)
+    if not bool(getattr(cfg, "compile_only_quiet", False)):
+        pass
+    log("[cratix] 仅编译（--compile-only）：AOT " + str(aot_function_counts["aot"])
+        + " / 回退 " + str(aot_function_counts["fallback"])
+        + "（模块 AOT " + str(len(compiled_modules)) + " / 回退 " + str(len(fallback_modules)) + "）")
+    return BuildOutcome(ok=True, targets=[], report=report)
+
+
 def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_log=None, compact_summary=False) -> BuildOutcome:
     from .. import __version__ as cratix_version
 
@@ -499,6 +655,9 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
     closure = deps.collect(cfg.project_root, entry_file)
     log(f"[cratix] 依赖闭包：{len(closure.modules)} 个模块 / {len(closure.files)} 个文件")
     timer.mark("依赖闭包")
+    # **`--compile-only`** ✅：闭包之后直接进编译 ✅，不收集载荷、不写 stub、不拼装 ✅。
+    if getattr(cfg, "compile_only", False):
+        return _compile_only_outcome(cfg, closure, cfg.build_dir, prefix, timer, log, summary_log)
 
     # **项目顶层包自动登记** ✅：`project_tops` 的语义是“这个名字归项目，别去 site-packages 收” ✅。
     # 以前只认配置 ✅ -> 第三方包 `import mytop` 且站点里也有同名包时 ✅，站点版本会被收进来 ✅
@@ -974,51 +1133,30 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
         "bootstrap_backend": bootstrap_backend,
     }
     # **严格模式** ✅：AOT 覆盖率不是 100% 就**构建失败** ✅（CI 里守住"没有静默回退" ✅）
-    if cfg.strict_aot:
-        # **白名单**：回退原因含这些关键字时不算失败（允许"已知可接受"的回退）
-        _allow = list(getattr(cfg, "strict_aot_allow", None) or [])
-        _allowed_hits = []
-        if _allow:
-            for _mname, _minfo in sorted(module_coverage.items()):
-                for _item in (_minfo.get("fallback_details") or []):
-                    _reason = str(_item.get("reason") or "")
-                    if any(word and word in _reason for word in _allow):
-                        _allowed_hits.append((_mname, _item.get("name"), _reason))
-            if _allowed_hits:
-                log("[cratix] 严格 AOT 白名单：放行 " + str(len(_allowed_hits)) + " 处回退")
-                for _mname, _fname, _reason in _allowed_hits[:8]:
-                    log("  · " + _mname + "." + str(_fname) + "： " + _reason[:80])
-        _blocked_fallback = max(0, aot_function_counts["fallback"] - len(_allowed_hits))
-        problems = []
-        # **"没有可 AOT 化的函数"不算失败** ✅（空模块 ✅ / 只有类的模块 ✅ 本来就没函数 ✅）
+    _strict_problem = _strict_aot_problem(cfg, aot_function_counts, aot_failures, module_coverage, log)
+    if _strict_problem:
+        log("[cratix] 严格 AOT 失败：" + _strict_problem)
         real_failures = {
             name: reason
             for name, reason in aot_failures.items()
             if "没有可 AOT 化的函数" not in str(reason)
         }
-        if _blocked_fallback:
-            problems.append(str(_blocked_fallback) + " 个函数回退")
-        if real_failures:
-            problems.append(str(len(real_failures)) + " 个模块回退")
-        if problems:
-            detail = "；".join(problems)
-            log("[cratix] 严格 AOT 失败：" + detail)
-            for name in sorted(real_failures):
-                log("  " + name + " -> " + str(real_failures[name])[:120])
-            shown = 0
-            for name, info in sorted(module_coverage.items()):
-                if not info.get("functions_fallback"):
-                    continue
-                log("  " + name + " 有 " + str(info["functions_fallback"]) + " 个函数回退")
-                for item in list(info.get("fallback_reasons") or [])[:12]:
-                    if shown >= 12:
-                        break
-                    log("      · " + str(item)[:140])
-                    shown += 1
-            if shown >= 12:
-                log("      ……（还有更多，用 cratix explain --only fallback 看全部）")
-            log("  下一步：cratix explain --only fallback 查看原因，或去掉 --strict-aot 先构建")
-            return BuildOutcome(ok=False, targets=produced, report=report, error="strict-aot: " + detail)
+        for name in sorted(real_failures):
+            log("  " + name + " -> " + str(real_failures[name])[:120])
+        shown = 0
+        for name, info in sorted(module_coverage.items()):
+            if not info.get("functions_fallback"):
+                continue
+            log("  " + name + " 有 " + str(info["functions_fallback"]) + " 个函数回退")
+            for item in list(info.get("fallback_reasons") or [])[:12]:
+                if shown >= 12:
+                    break
+                log("      · " + str(item)[:140])
+                shown += 1
+        if shown >= 12:
+            log("      ……（还有更多，用 cratix explain --only fallback 看全部）")
+        log("  下一步：cratix explain --only fallback 查看原因，或去掉 --strict-aot 先构建")
+        return BuildOutcome(ok=False, targets=produced, report=report, error="strict-aot: " + _strict_problem)
     write_report(build_dir / "report.json", report)
     _print_summary(report, summary_log or log, compact=compact_summary)
     return BuildOutcome(ok=True, targets=produced, report=report)

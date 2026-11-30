@@ -71,6 +71,7 @@ def _cmd_build(args) -> int:
         "jobs": _jobs_override,
         "ext_scope": getattr(args, "ext_scope", None) or None,
         "stdlib_scope": getattr(args, "stdlib_scope", None) or None,
+        "compile_only": bool(getattr(args, "compile_only", False)),
     }
     cfg = load_config(config_path, overrides)
     _print_config_warnings(cfg)
@@ -1043,6 +1044,8 @@ def main(argv: list[str] | None = None) -> int:
     p_build.add_argument("--backend", choices=["pyc", "aot"], help="编译后端")
     p_build.add_argument("--probe", choices=["on", "off", "strict"], help="差分探针模式")
     p_build.add_argument("--quiet", action="store_true", help="只打印警告/错误与最终摘要")
+    p_build.add_argument("--compile-only", action="store_true",
+                        help="只做 AOT 编译与覆盖率判定（含严格模式），不打包")
     p_build.add_argument("--stdlib-scope", choices=["all", "closure"], default=None,
                         help="标准库收录口径：all（默认）收全部；closure 只收静态 import 能走到的（更小，动态 import 需 include_modules）")
     p_build.add_argument("--ext-scope", choices=["all", "closure"], default=None,

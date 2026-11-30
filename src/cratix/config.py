@@ -52,6 +52,7 @@ class Config:
     include_files: list = field(default_factory=list)
     ext_scope: str = "all"
     stdlib_scope: str = "all"
+    compile_only: bool = False
     # 配置里的“非致命但容易踩”的信息（未知项 / 预留项），由 CLI 打印
     warnings: list = field(default_factory=list)
 
@@ -456,6 +457,8 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         if _s_scope_ov not in ("all", "closure"):
             raise ConfigError('--stdlib-scope 只能是 "all" 或 "closure"（当前：' + _s_scope_ov + '）')
         cfg.stdlib_scope = _s_scope_ov
+    if overrides.get("compile_only"):
+        cfg.compile_only = True
     if overrides.get("ext_scope"):
         _scope_ov = str(overrides["ext_scope"])
         if _scope_ov not in ("all", "closure"):
