@@ -223,11 +223,10 @@ class MatchFuzzTest(unittest.TestCase):
             self.assertTrue(data.get("ok"), blob[-1500:] + repr(data))
             self.assertGreaterEqual(data["checked"], 300, "比较次数太少：" + str(data["checked"]))
             self.assertEqual(data["bad"], [], "AOT 与源码不一致：" + repr(data["bad"]))
-            # **已知缺口** ✅：`case Point(x=0, y=0)` 这种"**类模式带子模式**"还没 AOT ✅
-            # （`_match_condition` 里明确 `raise Unsupported` ✅，见 ROADMAP #374 的下一步 ✅）——
-            # 本轮先守住"语义必须对 + 不许崩 + 回退不会失控" ✅：60 个里 13 个回退 ✅。
-            self.assertLessEqual(len(data.get("fallback") or []), 15,
-                                 "match 回退太多：" + repr(data.get("fallback")[:15]))
+            # **#151 起：嵌套结构模式（序列/映射作子模式）也 AOT 了** ✅ ->
+            # 60 个函数**必须全部 AOT** ✅（含 `case {"items": [a, *rest]}` 与 `[*_] as whole` ✅）。
+            self.assertEqual(data.get("fallback") or [], [],
+                             "还有 match 回退：" + repr(data.get("fallback")[:15]))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # AOT 覆盖率报告 ✅（自动生成 ✅）
 
 > 由 `scripts/coverage_report.py` 生成 ✅ —— 扫的是**本机标准库** ✅，不是抽样 ✅。
-> 时间 ✅：2026-11-30 20:05
+> 时间 ✅：2026-11-30 21:25
 > Python ✅：3.14.7（cpython-314）
 
 ## 总览
@@ -12,8 +12,8 @@
 | **编译成功模块** | **640** |
 | 模块级回退 | 2 |
 | **崩溃** | **0** |
-| **函数 AOT** | **14932** |
-| 函数回退 | 480 |
+| **函数 AOT** | **14935** |
+| 函数回退 | 477 |
 | AOT 比例 | **0.969** |
 
 ## 函数级回退原因（top 12）
@@ -30,8 +30,8 @@
 | 9 | 表达式类型：YieldFrom |
 | 5 | 函数体过大 |
 | 4 | 方法体过大 |
-| 3 | match 条件 |
 | 1 | 类属性引用了类作用域里稍后定义的名字：__slots__ |
+| 1 | 类属性引用了类作用域里稍后定义的名字：last_refresh_cache |
 
 ## 回退原因示例（top 6 ✅ 每个最多 3 个 ✅）
 
@@ -63,13 +63,13 @@
 | 14 | contextlib.py |
 | 14 | asyncio/streams.py |
 | 10 | traceback.py |
-| 10 | pdb.py |
 | 10 | glob.py |
 | 10 | asyncio/tasks.py |
 | 10 | asyncio/selector_events.py |
 | 10 | asyncio/proactor_events.py |
 | 9 | weakref.py |
 | 8 | xml/etree/ElementTree.py |
+| 8 | pdb.py |
 
 ## 真实第三方包：pip ✅
 

@@ -281,6 +281,36 @@ class _ScopeStub:
     free: set = set()
 
 
+def _pattern_has_capture(pattern) -> bool:
+    """模式里是否含**捕获名**。
+
+    按 IR 的 kind 精确判定 ✅ —— 不能"看到 str 就当捕获" ✅：`case "text"` 的值模式
+    载荷本身就是字符串 ✅（第一版这么写，14 个 match 函数被误判回退 ✅）。
+    """
+    if not isinstance(pattern, tuple) or not pattern:
+        return False
+    kind = pattern[0]
+    payload = pattern[1] if len(pattern) > 1 else None
+    if kind == "capture":
+        return bool(payload)
+    if kind == "as":
+        sub, name = payload
+        return bool(name) or _pattern_has_capture(sub)
+    if kind == "or":
+        return any(_pattern_has_capture(sub) for sub in payload)
+    if kind == "sequence":
+        return any(_pattern_has_capture(sub) for sub in payload)
+    if kind == "star":
+        return bool(payload)
+    if kind == "mapping":
+        keys, pats, rest = payload
+        return bool(rest) or any(_pattern_has_capture(pat) for pat in pats)
+    if kind == "class" and isinstance(payload, dict):
+        subs = list(payload.get("pos") or []) + [pat for _name, pat in (payload.get("kw") or [])]
+        return any(_pattern_has_capture(sub) for sub in subs)
+    return False
+
+
 def _class_source_name(source: str) -> str:
     """从类源码里取类名 ✅（回退类按位置插入时要用 ✅）。"""
     for line in source.splitlines():
@@ -2402,44 +2432,24 @@ class FunctionGen:
             self.emit("if (PyDict_SetItemString(" + self.cells_var + ", " + c_string(name) + ", " + var + ") < 0) goto cratix_error;")
 
     def emit_match(self, node) -> None:
-        """**match 语句** ✅ —— 支持字面量 / 单例 / 捕获 / 通配 / 或 ✅ + guard ✅。
+        """**match 语句** —— 每个 case 统一走"语句级检查 + 命中后绑定"。
 
-        结构模式（序列/映射/类）在 builder 里就回退了 ✅（语义正确 ✅ 只是不加速 ✅）。
+        以前这里是三套专门 emitter（序列/映射/类）+ 表达式版 `_match_condition`；
+        嵌套结构模式（`case {"items": [a, *rest]}:`）在**子模式**位置上走不通，只能回退。
+        #151 起：`_match_check()` 在语句层逐层检查（失败 `goto` 下一个 case），全过才绑定 ——
+        与 CPython 的"整 case 匹配成功才绑定"一致。
         """
         subject = self.emit_expr(node.kids[0])
         index = self.match_index
         self.match_index += 1
         done = "cratix_match_done_" + str(index)
         end = "cratix_match_end_" + str(index)
-        for case in node.get("cases", []):
-            if case["pattern"][0] == "sequence":
-                self._emit_sequence_case(case, subject, done, end)
-                continue
-            if case["pattern"][0] == "class" and self._class_seq_subject_pattern(case["pattern"]) is None:
-                self._emit_class_case(case, subject, done, end)
-                continue
-            if case["pattern"][0] == "mapping":
-                self._emit_mapping_case(case, subject, done, end)
-                continue
-            cond = self._match_condition(case["pattern"], subject)
-            if cond is None:
-                # **通配 / 纯捕获** ✅ -> 命中 ✅（guard 不成立就整体结束 ✅ —— 与 Python 一致 ✅）
-                self._match_bind(case["pattern"], subject)
-                if case["guard"] is not None:
-                    # **guard 不成立时要继续试下一个 case** ✅（Python 语义 ✅）
-                    guard = self.emit_expr(case["guard"])
-                    self.emit("if (cratix_truth(" + guard + ")) {")
-                    for stmt in case["body"]:
-                        self.emit_stmt(stmt)
-                    self.emit("    goto " + done + ";")
-                    self.emit("}")
-                    continue
-                for stmt in case["body"]:
-                    self.emit_stmt(stmt)
-                self.emit("goto " + done + ";")
-                break
-            self.emit("if (" + cond + ") {")
-            self._match_bind(case["pattern"], subject)
+        for case_index, case in enumerate(node.get("cases", [])):
+            fail = "cratix_mcase_fail_" + str(index) + "_" + str(case_index)
+            self._mb_reset()
+            self.emit("{")
+            self._match_check(case["pattern"], subject, fail)
+            self._mb_flush()
             if case["guard"] is not None:
                 guard = self.emit_expr(case["guard"])
                 self.emit("    if (cratix_truth(" + guard + ")) {")
@@ -2452,228 +2462,12 @@ class FunctionGen:
                     self.emit_stmt(stmt)
                 self.emit("    goto " + done + ";")
             self.emit("}")
+            self.emit(fail + ": ;")
         self.emit(end + ": ;")
         self.emit(done + ": ;")
 
-    def _emit_sequence_case(self, case, subject, done, end) -> None:
-        """**序列模式** ✅ —— 长度对 ✅ + 逐元素匹配 ✅ + `*rest` ✅ + 捕获 ✅ + guard ✅。
-
-        语义要点 ✅：**全部子模式匹配之后才绑定** ✅（Python 在同一 case 内失败不会留下绑定 ✅）；
-        `*rest` 绑定的是**列表** ✅（即使主语是元组 ✅）。
-        """
-        subs = case["pattern"][1]
-        star = next((index for index, sub in enumerate(subs) if sub[0] == "star"), None)
-        fixed = len(subs) - (1 if star is not None else 0)
-        size = self.new_int_helper()
-        self.emit("{")
-        self.emit("    " + size + " = PySequence_Size(" + subject + ");")
-        self.emit("    if (" + size + " < 0) { PyErr_Clear(); }")
-        if star is None:
-            length_test = size + " == " + str(len(subs))
-        else:
-            length_test = size + " >= " + str(fixed)
-        self.emit("    else if (" + length_test
-                  + " && !PyUnicode_Check(" + subject + ") && !PyBytes_Check(" + subject + ")) {")
-        items = []
-        rest = None
-        for pos, sub in enumerate(subs):
-            if sub[0] == "star":
-                # **中间段** ✅：`PySequence_GetSlice` -> 转 list（Python 语义 ✅）
-                tail = len(subs) - pos - 1
-                slice_tmp = self.new_tmp()
-                self.emit("        " + slice_tmp + " = PySequence_GetSlice(" + subject + ", "
-                          + str(pos) + ", " + size + " - " + str(tail) + ");")
-                self.emit("        if (" + slice_tmp + " == NULL) goto cratix_error;")
-                rest = self.new_tmp()
-                self.emit("        " + rest + " = PySequence_List(" + slice_tmp + ");")
-                self.emit("        Py_DECREF(" + slice_tmp + ");")
-                self.emit("        " + slice_tmp + " = NULL;")
-                self.emit("        if (" + rest + " == NULL) goto cratix_error;")
-                items.append(None)
-                continue
-            index = str(pos) if star is None or pos < star else "(" + size + " - " + str(len(subs) - pos) + ")"
-            item = self.new_tmp()
-            self.emit("        " + item + " = PySequence_GetItem(" + subject + ", " + index + ");")
-            self.emit("        if (" + item + " == NULL) goto cratix_error;")
-            items.append(item)
-        conds = []
-        for sub, item in zip(subs, items):
-            if item is None:
-                continue
-            cond = self._match_condition(sub, item)
-            if cond is not None:
-                conds.append("(" + cond + ")")
-        self.emit("        if (" + (" && ".join(conds) if conds else "1") + ") {")
-        for sub, item in zip(subs, items):
-            if item is None:
-                if rest is not None and sub[1]:
-                    value = self.new_tmp()
-                    self.emit("            " + value + " = " + rest + ";")
-                    self.emit("            " + rest + " = NULL;")
-                    self.emit_assign(_name_node(sub[1]), value)
-                continue
-            self._match_bind(sub, item)
-        if case["guard"] is not None:
-            guard = self.emit_expr(case["guard"])
-            self.emit("            if (cratix_truth(" + guard + ")) {")
-            for stmt in case["body"]:
-                self.emit_stmt(stmt)
-            self.emit("                goto " + done + ";")
-            self.emit("            }")
-        else:
-            for stmt in case["body"]:
-                self.emit_stmt(stmt)
-            self.emit("            goto " + done + ";")
-        self.emit("        }")
-        self.emit("    }")
-        self.emit("}")
-
-    def _emit_class_case(self, case, subject, done, end) -> None:
-        """**类模式** ✅ —— `isinstance` + `__match_args__` 取位置属性 + 关键字属性 ✅。
-
-        语义要点 ✅（与 CPython 一致 ✅）：
-        - `isinstance` 不成立 -> 本 case 失败 ✅（继续下一个 ✅）；
-        - 位置子模式多于 `__match_args__` -> **TypeError** ✅（不是静默失败 ✅）；
-        - 属性不存在 -> AttributeError 向外抛 ✅；
-        - 子模式（值/单例/捕获/as/或/序列 ✅）全部匹配后才绑定 ✅。
-        嵌套的类/映射子模式仍由 `_match_condition` 抛 Unsupported ✅（整个函数回退 ✅，语义安全 ✅）。
-        """
-        info = case["pattern"][1]
-        cls_expr = info["cls"]
-        pos = info["pos"]
-        kw = info["kw"]
-        # **直接用表达式结果** ✅：另建临时变量再赋值 = 两个所有者 ✅
-        # -> 出口 DECREF 两次 ✅ -> 类对象被提前释放 ✅（实测：段错误 ✅）。
-        cls_tmp = self.emit_expr(cls_expr)
-        ok_flags = self.new_int_helper()
-        self.emit("{")
-        self.emit("    if (" + cls_tmp + " == NULL) goto cratix_error;")
-        self.emit("    " + ok_flags + " = PyObject_IsInstance(" + subject + ", " + cls_tmp + ");")
-        self.emit("    if (" + ok_flags + " < 0) goto cratix_error;")
-        self.emit("    if (" + ok_flags + ") {")
-        items = []
-        if pos:
-            ma = self.new_tmp()
-            self.emit("        " + ma + " = PyObject_GetAttrString(" + cls_tmp + ", \"__match_args__\");")
-            self.emit("        if (" + ma + " == NULL) {")
-            self.emit("            PyErr_Clear();")
-            self.emit("            PyErr_SetString(PyExc_TypeError, \"cratix: class pattern without __match_args__\");")
-            self.emit("            goto cratix_error;")
-            self.emit("        }")
-            self.emit("        if (!PyTuple_Check(" + ma + ") || PyTuple_GET_SIZE(" + ma + ") < " + str(len(pos)) + ") {")
-            self.emit("            PyErr_SetString(PyExc_TypeError, \"cratix: too many positional sub-patterns\");")
-            self.emit("            goto cratix_error;")
-            self.emit("        }")
-            for index in range(len(pos)):
-                name = self.new_tmp()
-                self.emit("        " + name + " = PyTuple_GET_ITEM(" + ma + ", " + str(index) + ");")
-                self.emit("        if (" + name + " == NULL) goto cratix_error;")
-                # **`PyTuple_GET_ITEM` 是借用引用** ✅ —— 临时变量出口会 DECREF ✅
-                # （不 INCREF 就把元组里的字符串引用计数减成 0 ✅ -> 元组变悬垂指针 ✅ -> 崩溃 ✅）。
-                self.emit("        Py_INCREF(" + name + ");")
-                item = self.new_tmp()
-                self.emit("        " + item + " = PyObject_GetAttr(" + subject + ", " + name + ");")
-                self.emit("        if (" + item + " == NULL) goto cratix_error;")
-                items.append(item)
-        for attr, _pat in kw:
-            item = self.new_tmp()
-            self.emit("        " + item + " = PyObject_GetAttrString(" + subject + ", " + c_string(attr) + ");")
-            self.emit("        if (" + item + " == NULL) goto cratix_error;")
-            items.append(item)
-        conds = []
-        pats = list(pos) + [pat for _attr, pat in kw]
-        for pat, item in zip(pats, items):
-            cond = self._match_condition(pat, item)
-            if cond is not None:
-                conds.append("(" + cond + ")")
-        self.emit("        if (" + (" && ".join(conds) if conds else "1") + ") {")
-        for pat, item in zip(pats, items):
-            self._match_bind(pat, item)
-        if case["guard"] is not None:
-            guard = self.emit_expr(case["guard"])
-            self.emit("            if (cratix_truth(" + guard + ")) {")
-            for stmt in case["body"]:
-                self.emit_stmt(stmt)
-            self.emit("                goto " + done + ";")
-            self.emit("            }")
-        else:
-            for stmt in case["body"]:
-                self.emit_stmt(stmt)
-            self.emit("            goto " + done + ";")
-        self.emit("        }")
-        self.emit("    }")
-        self.emit("}")
-    def _emit_mapping_case(self, case, subject, done, end) -> None:
-        """**映射模式** ✅ —— `isinstance(subject, collections.abc.Mapping)` + 逐键取值 ✅。
-
-        语义 ✅（与 CPython 一致 ✅）：
-        - 不是 Mapping -> 本 case 失败 ✅；
-        - 键不存在（KeyError）-> 本 case 失败 ✅；其他异常（如不可哈希 -> TypeError）向外抛 ✅；
-        - 子模式全部成功后才绑定 ✅。
-        `**rest` 在 builder 里就回退了 ✅（语义安全 ✅）。
-        """
-        keys, pats, rest_name = case["pattern"][1]
-        self.emit("{")
-        self.emit("    int cratix_mok = 1;")
-        self.emit("    int cratix_mis = 0;")
-        self.emit("    PyObject *cratix_mmod = PyImport_ImportModule(\"collections.abc\");")
-        self.emit("    if (cratix_mmod == NULL) goto cratix_error;")
-        self.emit("    PyObject *cratix_mcls = PyObject_GetAttrString(cratix_mmod, \"Mapping\");")
-        self.emit("    Py_DECREF(cratix_mmod);")
-        self.emit("    cratix_mmod = NULL;")
-        self.emit("    if (cratix_mcls == NULL) goto cratix_error;")
-        self.emit("    cratix_mis = PyObject_IsInstance(" + subject + ", cratix_mcls);")
-        self.emit("    Py_DECREF(cratix_mcls);")
-        self.emit("    cratix_mcls = NULL;")
-        self.emit("    if (cratix_mis < 0) goto cratix_error;")
-        self.emit("    if (cratix_mis) {")
-        items = []
-        key_vars = []
-        for key_ir, pat in zip(keys, pats):
-            self.emit("        if (cratix_mok) {")
-            key_var = self.emit_expr(key_ir)
-            self.emit("            if (" + key_var + " == NULL) goto cratix_error;")
-            item = self.new_tmp()
-            self.emit("            " + item + " = PyObject_GetItem(" + subject + ", " + key_var + ");")
-            self.emit("            if (" + item + " == NULL) {")
-            self.emit("                if (PyErr_ExceptionMatches(PyExc_KeyError)) { PyErr_Clear(); cratix_mok = 0; }")
-            self.emit("                else goto cratix_error;")
-            self.emit("            } else {")
-            cond = self._match_condition(pat, item)
-            if cond is not None:
-                self.emit("                if (!(" + cond + ")) cratix_mok = 0;")
-            self.emit("            }")
-            self.emit("        }")
-            items.append(item)
-            key_vars.append(key_var)
-        self.emit("        if (cratix_mok) {")
-        if rest_name:
-            # **`**rest`** ✅：`dict(subject)` 再删掉显式键 ✅（与 CPython 一致 ✅）。
-            _rest = self.new_tmp()
-            self.emit("            " + _rest + " = PyObject_CallOneArg((PyObject *)&PyDict_Type, " + subject + ");")
-            self.emit("            if (" + _rest + " == NULL) goto cratix_error;")
-            for _kv in key_vars:
-                self.emit("            if (PyDict_DelItem(" + _rest + ", " + _kv + ") < 0) PyErr_Clear();")
-            # `bind_name` 是**所有权转移** ✅（内部会把变量置 NULL ✅）—— 不要再 DECREF ✅。
-            self.bind_name(rest_name, _rest)
-        for pat, item in zip(pats, items):
-            self._match_bind(pat, item)
-        if case["guard"] is not None:
-            guard = self.emit_expr(case["guard"])
-            self.emit("            if (cratix_truth(" + guard + ")) {")
-            for stmt in case["body"]:
-                self.emit_stmt(stmt)
-            self.emit("                goto " + done + ";")
-            self.emit("            }")
-        else:
-            for stmt in case["body"]:
-                self.emit_stmt(stmt)
-            self.emit("            goto " + done + ";")
-        self.emit("        }")
-        self.emit("    }")
-        self.emit("}")
-    # **内置序列类** ✅（PEP 634 ✅）：这些类的**单个**位置子模式匹配的是**主语本身** ✅
-    # （`case list(x):` 里 `x` 就是整个 list ✅，不是第一个元素 ✅；实测 CPython ✅）。
+    # **内置序列类**（PEP 634）：这些类的**单个**位置子模式匹配的是**主语本身**
+    # （`case list(x):` 里 `x` 就是整个 list，不是第一个元素；实测 CPython 如此）。
     _SEQ_MATCH_CLASSES = frozenset((
         "bool", "bytearray", "bytes", "dict", "float", "frozenset",
         "int", "list", "set", "str", "tuple",
@@ -2741,6 +2535,202 @@ class FunctionGen:
         # **原因要能一眼看出是哪种模式** ✅（`cratix explain --only fallback` 直接读它 ✅）：
         # 以前一律 `match 条件` ✅ -> 看不出到底是"嵌套序列"还是"嵌套映射" ✅（实测排查时吃过亏 ✅）。
         raise Unsupported("match 条件（嵌套的 " + str(kind) + " 模式）")
+
+    # ---------- 语句级模式检查 ✅（支持**嵌套**的结构模式 ✅ #151 ✅）----------
+
+    def _mb_reset(self) -> None:
+        """每进入一个 case 就清空"命中后要绑的 (模式, 变量) 列表" ✅。
+
+        为什么先只**检查**、最后才绑 ✅：Python 的语义是"整个 case 全部匹配成功才绑定" ✅ ——
+        边检查边绑会在"后面的子模式失败"时留下脏绑定 ✅。
+        """
+        self._mbind_pairs = []
+
+    def _mb_note(self, pattern, subject) -> None:
+        if not hasattr(self, "_mbind_pairs"):
+            self._mbind_pairs = []
+        self._mbind_pairs.append((pattern, subject))
+
+    def _mb_flush(self) -> None:
+        pairs = getattr(self, "_mbind_pairs", [])
+        self._mbind_pairs = []
+        for pattern, subject in pairs:
+            self._match_bind(pattern, subject)
+
+    def _match_check(self, pattern, subject, fail: str) -> None:
+        """**语句级**检查一个模式 ✅：不匹配就 `goto fail` ✅（真错误仍然 goto cratix_error ✅）。
+
+        与 `_match_condition` 的分工 ✅：那个只返回**一个表达式** ✅（值/单例/或/无子模式的类 ✅）；
+        序列/映射/带子模式的类 ✅ 要读长度、取元素、读属性 ✅ -> 必须用语句 ✅，这里就是它 ✅。
+        """
+        kind, payload = pattern
+        if kind == "capture":
+            self._mb_note(pattern, subject)
+            return
+        if kind == "as":
+            # **`pattern as name`** ✅：先检查子模式 ✅，命中后再记下"要绑 name" ✅。
+            sub, name = payload
+            self._match_check(sub, subject, fail)
+            if name:
+                self._mb_note(("capture", name), subject)
+            return
+        if kind == "or":
+            # **`or` 分支里带捕获** ✅ -> 回退 ✅：分支失败时"哪些捕获算数"要按运行期回滚 ✅，
+            # 平铺的待绑列表表达不了 ✅（宁可回退也不能绑错 ✅）。
+            if any(_pattern_has_capture(_sub) for _sub in payload):
+                raise Unsupported("match 条件（or 分支里带捕获）")
+            ok = self.new_int_helper()
+            self.emit(ok + " = 0;")
+            for index, sub in enumerate(payload):
+                branch_ok = self.new_int_helper()
+                branch_fail = "cratix_mfail_" + str(index) + "_" + str(self.tmp_counter if hasattr(self, 'tmp_counter') else 0)
+                self.emit("if (!" + ok + ") {")
+                self.emit("    " + branch_ok + " = 1;")
+                self._match_check(sub, subject, branch_fail)
+                self.emit("    " + ok + " = 1;")
+                self.emit("}")
+                self.emit(branch_fail + ": ;")
+            self.emit("if (!" + ok + ") goto " + fail + ";")
+            return
+        if kind == "sequence":
+            self._match_check_sequence(payload, subject, fail)
+            return
+        if kind == "mapping":
+            self._match_check_mapping(payload, subject, fail)
+            return
+        if kind == "class" and isinstance(payload, dict):
+            # **内置序列类的单个位置子模式**（`case {"items": list(x)}`）匹配的是**主语本身**，
+            # 而不是"读 `__match_args__` 再取属性" —— 漏了这一步会去读 `list.__match_args__`，
+            # 直接抛 `TypeError: class pattern without __match_args__`（门禁实测抓到）。
+            _seq_sub = self._class_seq_subject_pattern((kind, payload))
+            if _seq_sub is not None:
+                self._match_check(_seq_sub, subject, fail)
+                return
+            if payload.get("pos") or payload.get("kw"):
+                self._match_check_class(payload, subject, fail)
+                return
+        cond = self._match_condition(pattern, subject)
+        if cond is None:
+            self._mb_note(pattern, subject)
+            return
+        self.emit("if (!(" + cond + ")) goto " + fail + ";")
+
+    def _match_check_sequence(self, subs, subject, fail: str) -> None:
+        star_index = None
+        for index, sub in enumerate(subs):
+            if sub[0] == "star":
+                star_index = index
+                break
+        total = self.new_int_helper()
+        self.emit("if (!PyList_Check(" + subject + ") && !PyTuple_Check(" + subject + ")) goto " + fail + ";")
+        self.emit(total + " = (int)PySequence_Size(" + subject + ");")
+        self.emit("if (" + total + " < 0) { PyErr_Clear(); goto " + fail + "; }")
+        if star_index is None:
+            self.emit("if (" + total + " != " + str(len(subs)) + ") goto " + fail + ";")
+            for index, sub in enumerate(subs):
+                item = self.new_tmp()
+                self.emit(item + " = PySequence_GetItem(" + subject + ", " + str(index) + ");")
+                self.emit("if (" + item + " == NULL) { PyErr_Clear(); goto " + fail + "; }")
+                self._match_check(sub, item, fail)
+            return
+        tail = len(subs) - star_index - 1
+        self.emit("if (" + total + " < " + str(star_index + tail) + ") goto " + fail + ";")
+        for index in range(star_index):
+            item = self.new_tmp()
+            self.emit(item + " = PySequence_GetItem(" + subject + ", " + str(index) + ");")
+            self.emit("if (" + item + " == NULL) { PyErr_Clear(); goto " + fail + "; }")
+            self._match_check(subs[index], item, fail)
+        star_sub = subs[star_index]
+        if star_sub[1]:
+            rest = self.new_tmp()
+            self.emit("{")
+            self.emit("    PyObject *cratix_mseq = PySequence_List(" + subject + ");")
+            self.emit("    if (cratix_mseq == NULL) goto cratix_error;")
+            self.emit("    " + rest + " = PyList_GetSlice(cratix_mseq, " + str(star_index) + ", " + total + " - " + str(tail) + ");")
+            self.emit("    Py_DECREF(cratix_mseq);")
+            self.emit("    if (" + rest + " == NULL) goto cratix_error;")
+            self.emit("}")
+            self._mb_note(("capture", star_sub[1]), rest)
+        for offset in range(tail):
+            item = self.new_tmp()
+            self.emit(item + " = PySequence_GetItem(" + subject + ", " + total + " - " + str(tail - offset) + ");")
+            self.emit("if (" + item + " == NULL) { PyErr_Clear(); goto " + fail + "; }")
+            self._match_check(subs[star_index + 1 + offset], item, fail)
+
+    def _match_check_mapping(self, payload, subject, fail: str) -> None:
+        keys, pats, rest_name = payload
+        mis = self.new_int_helper()
+        self.emit("{")
+        self.emit("    PyObject *cratix_mmmod = PyImport_ImportModule(\"collections.abc\");")
+        self.emit("    if (cratix_mmmod == NULL) goto cratix_error;")
+        self.emit("    PyObject *cratix_mmcls = PyObject_GetAttrString(cratix_mmmod, \"Mapping\");")
+        self.emit("    Py_DECREF(cratix_mmmod);")
+        self.emit("    if (cratix_mmcls == NULL) goto cratix_error;")
+        self.emit("    " + mis + " = PyObject_IsInstance(" + subject + ", cratix_mmcls);")
+        self.emit("    Py_DECREF(cratix_mmcls);")
+        self.emit("    if (" + mis + " < 0) goto cratix_error;")
+        self.emit("}")
+        self.emit("if (!" + mis + ") goto " + fail + ";")
+        items = []
+        key_vars = []
+        for key_ir, pat in zip(keys, pats):
+            key_var = self.emit_expr(key_ir)
+            self.emit("if (" + key_var + " == NULL) goto cratix_error;")
+            item = self.new_tmp()
+            self.emit(item + " = PyObject_GetItem(" + subject + ", " + key_var + ");")
+            self.emit("if (" + item + " == NULL) {")
+            self.emit("    if (PyErr_ExceptionMatches(PyExc_KeyError)) { PyErr_Clear(); goto " + fail + "; }")
+            self.emit("    goto cratix_error;")
+            self.emit("}")
+            items.append(item)
+            key_vars.append(key_var)
+        for pat, item in zip(pats, items):
+            self._match_check(pat, item, fail)
+        if rest_name:
+            rest = self.new_tmp()
+            self.emit(rest + " = PyObject_CallOneArg((PyObject *)&PyDict_Type, " + subject + ");")
+            self.emit("if (" + rest + " == NULL) goto cratix_error;")
+            for key_var in key_vars:
+                self.emit("if (PyDict_DelItem(" + rest + ", " + key_var + ") < 0) PyErr_Clear();")
+            self._mb_note(("capture", rest_name), rest)
+
+    def _match_check_class(self, payload, subject, fail: str) -> None:
+        cls_tmp = self.emit_expr(payload["cls"])
+        is_ok = self.new_int_helper()
+        self.emit("if (" + cls_tmp + " == NULL) goto cratix_error;")
+        self.emit(is_ok + " = PyObject_IsInstance(" + subject + ", " + cls_tmp + ");")
+        self.emit("if (" + is_ok + " < 0) goto cratix_error;")
+        self.emit("if (!" + is_ok + ") goto " + fail + ";")
+        items = []
+        pos = payload.get("pos") or []
+        if pos:
+            ma = self.new_tmp()
+            self.emit(ma + " = PyObject_GetAttrString(" + cls_tmp + ", \"__match_args__\");")
+            self.emit("if (" + ma + " == NULL) {")
+            self.emit("    PyErr_Clear();")
+            self.emit("    PyErr_SetString(PyExc_TypeError, \"cratix: class pattern without __match_args__\");")
+            self.emit("    goto cratix_error;")
+            self.emit("}")
+            self.emit("if (!PyTuple_Check(" + ma + ") || PyTuple_GET_SIZE(" + ma + ") < " + str(len(pos)) + ") {")
+            self.emit("    PyErr_SetString(PyExc_TypeError, \"cratix: too many positional sub-patterns\");")
+            self.emit("    goto cratix_error;")
+            self.emit("}")
+            for index in range(len(pos)):
+                name = self.new_tmp()
+                self.emit(name + " = PyTuple_GET_ITEM(" + ma + ", " + str(index) + ");")
+                self.emit("Py_INCREF(" + name + ");")
+                item = self.new_tmp()
+                self.emit(item + " = PyObject_GetAttr(" + subject + ", " + name + ");")
+                self.emit("if (" + item + " == NULL) goto cratix_error;")
+                items.append(item)
+        for attr, _pat in payload.get("kw") or []:
+            item = self.new_tmp()
+            self.emit(item + " = PyObject_GetAttrString(" + subject + ", " + c_string(attr) + ");")
+            self.emit("if (" + item + " == NULL) goto cratix_error;")
+            items.append(item)
+        pats = list(pos) + [pat for _attr, pat in (payload.get("kw") or [])]
+        for pat, item in zip(pats, items):
+            self._match_check(pat, item, fail)
 
     def _match_bind(self, pattern, subject) -> None:
         kind, payload = pattern
