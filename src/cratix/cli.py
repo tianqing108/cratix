@@ -79,20 +79,21 @@ def _cmd_build(args) -> int:
         print("[cratix] --strict-aot / [compiler] strict_aot 需要 --backend aot（pyc 后端不会 AOT 编译任何函数，"
               "这个门禁等于没做检查）", file=sys.stderr)
         return EXIT_USAGE
+    json_mode = bool(getattr(args, "json", False))
     # **`--clean`** ✅：清掉构建缓存（`build/cratix` ✅）—— 增量/指纹/压缩缓存全在这里 ✅，
     # 产物目录 `build/public` 不动 ✅（下一次构建会覆盖 ✅，也方便对比新旧产物 ✅）。
     if getattr(args, "clean", False):
         import shutil as _shutil
 
         cache_dir = cfg.build_dir
+        _clean_sink = sys.stderr if json_mode else sys.stdout
         if cache_dir.is_dir():
             _shutil.rmtree(cache_dir, ignore_errors=True)
-            print("[cratix] --clean：已清空构建缓存 " + str(cache_dir))
+            print("[cratix] --clean：已清空构建缓存 " + str(cache_dir), file=_clean_sink)
         else:
-            print("[cratix] --clean：构建缓存本来就不存在 " + str(cache_dir))
+            print("[cratix] --clean：构建缓存本来就不存在 " + str(cache_dir), file=_clean_sink)
     quiet = bool(getattr(args, "quiet", False))
     # **`--json`** ✅：stdout 只留一份 JSON ✅（进度/摘要全部静默 ✅，警告仍走 stderr ✅）。
-    json_mode = bool(getattr(args, "json", False))
     if not quiet and not json_mode:
         print(f"[cratix] 项目：{cfg.name} {cfg.version}  入口：{cfg.entry}")
         print("[cratix] 目标：" + ", ".join(cfg.targets) + "  后端：" + cfg.backend)

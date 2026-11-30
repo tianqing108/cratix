@@ -25,6 +25,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import sysconfig
 import time
 from dataclasses import dataclass, field
@@ -857,14 +858,43 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
     payload_path = build_dir / "payload.zip"
     # **平台接口** ✅（M6 ✅ —— stub 由平台编译 ✅）
     plat = platforms.current()
+    # **压缩缓存也跨工程共享** ✅：ZSTD 34 个原生条目一压 3.5 s ✅ ——
+    # 而压缩结果只跟"内容 + 级别"有关 ✅（键里已经有内容哈希 ✅）-> 换个工程就能复用 ✅。
+    _compress_cache = Path(
+        os.environ.get("CRATIX_COMPRESS_CACHE")
+        or (Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "cratix" / "compresscache")
+    )
+    # **stub 编译缓存也共享** ✅：以前每个工程都编一遍（~0.7 s ✅）；
+    # stub 只跟"控制台/图标 + 源码指纹 + 工具链"有关 ✅ -> 按变体分目录共享 ✅。
+    _stub_cache_root = Path(
+        os.environ.get("CRATIX_STUB_CACHE")
+        or (Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "cratix" / "stubcache")
+    )
+    _variant = "console" if cfg.console else "gui"
+    if cfg.icon is not None:
+        try:
+            import hashlib as _h
+
+            _variant += "_icon" + _h.sha256(Path(cfg.icon).read_bytes()).hexdigest()[:8]
+        except OSError:
+            _variant += "_icon"
+    _stub_dir = _stub_cache_root / _variant
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         f_payload = pool.submit(
-            payload.write_payload, payload_path, entries, meta, build_dir.parent / "zstdcache",
+            payload.write_payload, payload_path, entries, meta, _compress_cache,
         max(0, int(getattr(cfg, "jobs", 0) or 0)),
         )
-        f_stub = pool.submit(plat.build_stub, build_dir, cfg.console, cfg.icon)
+        f_stub = pool.submit(plat.build_stub, _stub_dir, cfg.console, cfg.icon)
         payload_path = f_payload.result()
         stub_exe = f_stub.result()
+    # stub 从共享缓存**复制**进工程 ✅：拼装/报告仍读得到 ✅，工程目录也保持自描述 ✅。
+    try:
+        _local_stub = build_dir / "stub.exe"
+        if Path(stub_exe).resolve() != _local_stub.resolve():
+            shutil.copy2(stub_exe, _local_stub)
+        stub_exe = _local_stub
+    except OSError:
+        pass
     timer.mark("载荷写出 + stub 编译")
 
     # --- 7. 拼装 ---
