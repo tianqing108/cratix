@@ -72,6 +72,7 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **match 回退原因可读**：`_match_condition` 兜底报错带模式种类（如 `match 条件（嵌套的 sequence 模式）`），原来是笼统的 `match 条件`；并纠正 #374 里"13 个回退是类模式带子模式"的误判（顶层类模式早就支持，真正原因是嵌套序列模式）。
 - **`match` 语句的差分模糊测试**（`tests/test_differential_fuzz_match.py`）：60 函数 × 19 种主语（字面量/序列（含 `*rest`）/元组/映射（含 `**rest`）/类模式/守卫/`as`/嵌套/`str()|bytes()`/`[*_]`/`None`）= 约 1140 次与 CPython 比对；语义全一致，13/60 因"类模式带子模式"仍回退（已知缺口，见 ROADMAP #374）。
 - **f-strings 与容器就地修改的差分模糊测试**：`tests/test_differential_fuzz_fstrings.py`（90 函数 × 6 输入 = 540 次：对齐/填充/宽度变量/精度/整数格式/插槽内表达式）与 `tests/test_differential_fuzz_state.py`（70 函数 × 6 输入 = 420 次：dict 计数/setdefault、列表就地 += 与切片赋值、set 运算、update/pop 返回值、str += 与 join/split、实例属性就地累加、sort(key=lambda)）；两者都要求全部 AOT。
 - **共享 stub 缓存加锁**：`variant/.build.lock` 抢占式；没抢到就等别人的 `stub.exe`（≤15 s），等不到编到进程私有目录 —— 两个构建不会在同一个共享目录里各跑一遍 cl.exe。

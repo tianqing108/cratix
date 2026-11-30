@@ -2730,7 +2730,7 @@ class FunctionGen:
             # **嵌套的类模式** ✅（`case {"kind": str()}:` ✅）—— 只支持**无子模式**的 ✅：
             # 条件就是 isinstance ✅（带子模式的类模式会去读属性 ✅，这里不展开 ✅ -> 回退 ✅）。
             if payload.get("pos") or payload.get("kw"):
-                raise Unsupported("match 条件（类模式带子模式）")
+                raise Unsupported("match 条件（嵌套的类模式带子模式）")
             cls_value = self.emit_expr(payload["cls"])
             # **整数要用 int helper** ✅：用 PyObject* 临时变量接 int ✅
             # 会被收尾的 `Py_XDECREF` 当成指针释放 ✅ -> 0xC0000005 ✅（实测 ✅）。
@@ -2738,7 +2738,9 @@ class FunctionGen:
             self.emit(isinstance_tmp + " = PyObject_IsInstance(" + subject + ", " + cls_value + ");")
             self.emit("if (" + isinstance_tmp + " < 0) goto cratix_error;")
             return "(" + isinstance_tmp + " == 1)"
-        raise Unsupported("match 条件")
+        # **原因要能一眼看出是哪种模式** ✅（`cratix explain --only fallback` 直接读它 ✅）：
+        # 以前一律 `match 条件` ✅ -> 看不出到底是"嵌套序列"还是"嵌套映射" ✅（实测排查时吃过亏 ✅）。
+        raise Unsupported("match 条件（嵌套的 " + str(kind) + " 模式）")
 
     def _match_bind(self, pattern, subject) -> None:
         kind, payload = pattern
