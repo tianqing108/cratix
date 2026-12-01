@@ -22,7 +22,7 @@ python tests/bench/bench_aot.py --repeat 3 --json   # CI 用：JSON（cases / to
 | corpus_basic.strings | 0.927 | 0.852 | **1.09×** | 1.07–1.09 |
 | corpus_basic.containers | 2.320 | 1.805 | 1.29× | 1.27–1.30 |
 | corpus_basic.mixed | 0.370 | 0.241 | 1.53× | 1.52–1.55 |
-| corpus_consts.loop_str | 123.000 | 82.223 | 1.50× | 1.48–1.50 |
+| corpus_consts.loop_str | 123.000 | 82.223 | 1.51× | 1.48–1.50 |
 | corpus_consts.loop_num | 116.542 | 31.332 | **3.71×** | 3.69–3.72 |
 | corpus_methods.self_calls | 191.174 | 149.290 | 1.27× | 1.20–1.30 |
 | corpus_methods.attribute_reads | 220.700 | 198.684 | **1.11×** | 1.10–1.15 |
