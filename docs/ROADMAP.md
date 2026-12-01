@@ -6902,6 +6902,49 @@ raise RuntimeError('plain') ✅ / next(iter([])) ✅ / 1 < 'a' ✅ / chr(-1) ✅
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1582.5 s** ✅ / **389 项测试** ✅）。
 
 
+## 追加：#432 #431 的**根因**找到了 ✅（不是循环的问题，是 `+=` 读对象槽 ✅）
+
+**上一轮止血时以为**触发器是"while 体内的整数优化" ✅。这轮继续二分 ✅，先证伪这个假设 ✅：
+
+| 形态 ✅ | 结果 ✅ |
+| --- | --- |
+| `count = 0; limit = 2; while count < limit: break` ✅（两个都整数优化 ✅） | **正常** ✅ |
+| `while len(log) < 2: log.append(1)` ✅ | **正常** ✅ |
+| `while count < 2: count += 1` ✅ | **崩** ✅ |
+| `while count < 2: count = count + 1` ✅（普通赋值 ✅） | **正常** ✅ |
+
+**所以不是 while ✅、也不是"读整数优化变量" ✅，而是「`+=`」（AugAssign ✅）✅。**
+
+**看生成代码就明白了** ✅：
+
+```c
+cratix_t5 = PyNumber_InPlaceAdd(v_count, cratix_t4);   /* ← v_count 可能是 NULL */
+```
+
+整数优化把"只住 C 值"的变量的**对象槽置空** ✅（`ib=1` 时 `v_count == NULL` ✅）；
+读路径本来会先物化 ✅（`if (ib) t = PyLong_FromLongLong(iv); else t = v_count;` ✅），
+**但 AugAssign 那条路没走读路径** ✅ —— 直接拿对象槽去算 ✅ -> `NULL` 进 `PyNumber_InPlaceAdd` ✅ -> 访问违例 ✅。
+
+**修法** ✅（`codegen` 的 augassign 局部目标分支 ✅）：
+
+1. 目标是整数优化变量时，先按读路径**物化** ✅（`ib ? PyLong_FromLongLong(iv) : v_count` ✅）；
+2. `PyNumber_InPlaceAdd(物化值, rhs)` ✅，检查 NULL ✅，释放中间引用 ✅；
+3. 结果写回**对象槽** ✅ 并把 `ib` 清 0 ✅（之后按装箱读 ✅ —— 状态始终自洽 ✅）。
+
+**验证** ✅：
+
+- 上一轮的 4 个崩溃形态现在都正确 ✅（`2` ✅ / `12` ✅ / `[1, 2, 'else']` ✅ / `[2, []]` ✅）；
+- **临时规避撤销** ✅（`intflow` 里那条"while 体内不启用整数优化"已删 ✅）—— 优化回来了 ✅、崩溃不回来 ✅；
+- while / 参数错误 / 错误路径 / 作用域 / 类 / 内建方法 六套 suites ✅ **全绿** ✅。
+
+**教训** ✅：上一轮"止血"虽然挡住了崩溃 ✅，但**归因错了** ✅（以为是循环 ✅，其实是运算符 ✅）——
+这次先**证伪**（构造"读优化变量但不赋值"的用例 ✅）才找到真因 ✅。
+
+**测试数** ✅：389（不变 ✅ —— while 那套已经把这条覆盖 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1519.5 s** ✅ / **389 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

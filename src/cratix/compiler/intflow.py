@@ -86,15 +86,6 @@ def analyze_int_locals(func_node, locals_: set) -> dict:
         candidates.discard(name)
         blocked.setdefault(name, reason)
 
-    # **while 循环体内先不碰整数优化**（#431 ✅ 崩溃规避 ✅）
-    # 实测：`while count < 2: count += 1` 的 AOT 版**访问违例**（0xC0000005 ✅），
-    # 而 `while items:`（对象判定 ✅）正常 ✅ —— 触发器是**循环体内对整数优化变量的赋值** ✅。
-    # 在查清之前一律挡掉 ✅：语义不受影响（退回装箱表示 ✅），只是少一点优化 ✅。
-    for sub in _walk_own(func_node):
-        if isinstance(sub, ast.While):
-            for inner in ast.walk(sub):
-                if isinstance(inner, ast.Name) and isinstance(inner.ctx, (ast.Store, ast.Del)):
-                    block(inner.id, "while 循环体内的赋值（#431）")
 
     # **第 4 条** ✅：被用在"不能换表示"的位置 ✅
     for sub in _walk_own(func_node):

@@ -3928,7 +3928,30 @@ class FunctionGen:
             if fn is None:
                 raise Unsupported("复合赋值：" + str(node.get("op")))
             if target.kind == "name" and target.get("id") in self.scope.locals_:
-                var = self.local_var(target.get("id"))
+                _aname = target.get("id")
+                var = self.local_var(_aname)
+                # **整数优化变量不能直接读对象槽**（#431 根因 ✅）：
+                # `count += 1` 以前直接 `PyNumber_InPlaceAdd(v_count, ...)` ✅，
+                # 而 `v_count` 在"只住 C 值"时是 **NULL** ✅ -> 访问违例 ✅（实测 ✅）。
+                # 这里先**物化**成对象 ✅（与读路径同一口径 ✅），算完再写回对象槽并清 tag ✅。
+                if _aname in self.int_safe:
+                    _iv = self.int_iv(_aname)
+                    _ib = self.int_ib(_aname)
+                    _cur = self.new_tmp()
+                    self.emit("if (" + _ib + ") { " + _cur + " = PyLong_FromLongLong(" + _iv + "); if (" + _cur + " == NULL) goto cratix_error; }")
+                    self.emit("else { " + _cur + " = " + var + "; Py_INCREF(" + _cur + "); }")
+                    tmp = self.new_tmp()
+                    self.emit(tmp + " = " + fn + "(" + _cur + ", " + rhs + ");")
+                    self.emit("if (" + tmp + " == NULL) goto cratix_error;")
+                    self.emit("Py_XDECREF(" + _cur + ");")
+                    self.emit(_cur + " = NULL;")
+                    self.emit("Py_XDECREF(" + rhs + ");")
+                    self.emit(rhs + " = NULL;")
+                    self.emit("Py_XSETREF(" + var + ", " + tmp + ");")
+                    self.emit(tmp + " = NULL;")
+                    self.emit(_ib + " = 0; /* 之后按装箱读 */")
+                    return
+                # **结果必须是和** ✅（旧口径把 RHS 赋给了目标 ✅ —— 值错了 ✅）
                 # **结果必须是和 ✅**（旧口径把 RHS 赋给了目标 ✅ —— 值错了 ✅）
                 # PyNumber_InPlaceAdd 可能**原地返回同一个对象** ✅（list ✅）
                 # → 用 Py_XSETREF ✅（先 DECREF 旧值 ✅ 再接管新引用 ✅）
