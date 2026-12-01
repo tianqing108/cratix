@@ -644,6 +644,10 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     return
                 factory = "_cratix_cls_factory_" + str(len(result.class_factories))
                 body = chr(10).join("    " + line for line in segment.splitlines())
+                # **类名要带 `<外层函数>.<locals>.`**（#415 ✅）：`@dataclass` 的 `__repr__` 用 `__qualname__` ✅，
+                # 不修正就会显示 `_cratix_cls_factory_0.<locals>.Point` ✅（源码是 `op_x.<locals>.Point` ✅）。
+                _qname = (func_node.name + ".<locals>." + node.name) if func_node is not None else ""
+                _qline = ("    " + node.name + ".__qualname__ = " + repr(_qname) + chr(10)) if _qname else ""
                 result.class_factories[key] = {
                     "name": factory,
                     "captured": captured,
@@ -651,6 +655,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     "source": (
                         "def " + factory + "(" + ", ".join(captured) + "):" + chr(10)
                         + body + chr(10)
+                        + _qline
                         + "    return " + node.name + chr(10)
                     ),
                 }

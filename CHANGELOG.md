@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **带注解的内层 def 也走闭包工厂**（#415）：以前会给裸 C 函数设 `__annotations__` -> `AttributeError`；现在有注解就包装成普通函数对象。
+- **`<外层函数>.<locals>.<类>` 的 `__qualname__`**：内联类工厂以前把类名暴露成 `_cratix_cls_factory_0.<locals>.Point`，`@dataclass` 的 `__repr__` 直接把这个内部名打给用户；现在建类时显式设回源码的 qualname。
+- **缺参数的错误文案与 CPython 对齐**：从 `cratix: missing required argument: a` 变成 `f() missing 1 required positional argument: 'a'`。
 - **闭包函数带 `__signature__`**（#414）：`inspect.signature(add)` 在 AOT 里以前是 `(*args, **kwargs)`，现在按源码形参给出 `(a, b)`
   （默认值还没带上）；`functools.singledispatch` 的 `register(func)` 仍走回退（它要 PEP 649 的 `__annotate__`）。
 - **内层 `def` 的形参注解保真**（#413）：嵌套 def 生成的函数对象现在带 `__annotations__`（在定义处用定义作用域的局部求值，与源码一致）。

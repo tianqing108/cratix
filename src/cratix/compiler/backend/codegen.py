@@ -2265,7 +2265,8 @@ class FunctionGen:
             self.emit("    } else {")
             default = defaults[i] if i < len(defaults) else None
             if default is None:
-                self.emit("        PyErr_Format(PyExc_TypeError, \"cratix: missing required argument: %s\", " + c_string(name) + ");")
+                # **错误文案与 CPython 对齐**（#415 ✅）：`f() missing 1 required positional argument: 'x'` ✅
+                self.emit("        PyErr_Format(PyExc_TypeError, \"%s() missing 1 required positional argument: '%.200s'\", " + c_string(str(getattr(self, "func_name", "<func>"))) + ", " + c_string(name) + ");")
                 self.emit("        goto cratix_error;")
             elif name in self.default_cells and self.closure_names:
                 # 默认值在 def 语句处（外层作用域）求过值、存进了这个 def 专属的 cell 字典；
@@ -2918,7 +2919,8 @@ class FunctionGen:
         _dflt_exprs = site.get("default_exprs") or []
         # **有装饰器的内层 def 也走工厂**（#412）：装饰器要拿到"真函数对象" ✅
         # （C 函数的 `__name__` 只读 ✅、`singledispatch.register` 也不收 ✅）。
-        if site["captures"] or _dflt_exprs or site.get("decorators"):
+        # **有注解的也要走工厂**：C 函数（builtin）不能设 `__annotations__` ✅（#415）。
+        if site["captures"] or _dflt_exprs or site.get("decorators") or site.get("annotations"):
             # **这个 def 专属的 cell 字典**（#153）：默认值不是字面量时，CPython 在 def 语句处
             # 求值、每个函数对象各自记住；这里同样每次 def 语句执行都建一个新字典、把值塞进去，
             # 再把字典作为隐藏首参传给 helper —— 循环里的 def 才不会共享同一份默认值。

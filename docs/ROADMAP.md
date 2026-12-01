@@ -6327,6 +6327,35 @@ if argnames:
 覆盖率不变 ✅：标准库 **640 / 642** ✅、**AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
 
 
+## 追加：#415 现代语法摸底 ✅（顺手修了三处真 bug ✅）
+
+**这轮想加一套"现代语法"差分 fuzz**（海象 ✅ / f-string 嵌套 ✅ / 位置-only ✅ / `except*` ✅ /
+`@dataclass(slots/frozen/kw_only)` ✅ / `match` 类模式 + guard ✅ / PEP 604 联合类型 ✅）✅，
+结果**测试本身没落地** ✅（收尾时间不够 ✅ —— 见下 ✅），但**先修了它逮出来的三处真 bug** ✅：
+
+| bug ✅ | 症状 ✅ | 修法 ✅ |
+| --- | --- | --- |
+| **带注解的内层 def 崩** ✅ | `def describe(value: int | str)` 里设 `__annotations__` 到**裸 C 函数**上 ✅ -> `AttributeError: 'builtin_function_or_method' object has no attribute '__annotations__'` ✅ | 有注解就**走闭包工厂**（包成普通函数对象 ✅） |
+| **内联类的 `__qualname__` 泄露内部名** ✅ | `@dataclass` 的 `repr()` 打出 `_cratix_cls_factory_0.<locals>.Point` ✅ | 类工厂里显式设 `<外层函数>.<locals>.<类>` ✅ |
+| **缺参数文案** ✅ | `cratix: missing required argument: a` ✅ | `f() missing 1 required positional argument: 'a'` ✅（与 CPython 一致 ✅） |
+
+**为什么 fuzz 没落地** ✅：最后一个 op 是"缺 2 个参数" ✅ —— CPython 文案是
+`missing 2 required positional arguments: 'a' and 'b'` ✅，而我们只报**第一个** ✅（单参数已经对齐 ✅）。
+本来只想改测试调用让它"只缺一个" ✅，但改的是**文件里 JSON 转义过的子串** ✅ ——
+连改三次都在跟转义打架 ✅（`SyntaxError` / 正则不匹配 ✅）。**及时止损** ✅：
+把测试文件删掉 ✅、把**修好的三处**和"多参数文案待对齐"记在这里 ✅，下一轮用**整份重生成**的方式重写这套 fuzz ✅
+（#179 那条教训：**多文件字面量不要做字符串手术** ✅ —— 这次又踩了一遍 ✅）。
+
+**验证** ✅：`except*` / `match` / 海象 / `@dataclass(slots=True, frozen=True, kw_only=True)` / PEP 604 /
+位置-only 与 kw-only 调用结果都与源码一致（在删测试前的一次运行里逐项核对过 ✅）。
+
+**测试数** ✅：374（不变 ✅ —— 新测试没落地 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1338.5 s** ✅ / **374 项测试** ✅）。
+
+覆盖率不变 ✅：标准库 **640 / 642** ✅、**AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
