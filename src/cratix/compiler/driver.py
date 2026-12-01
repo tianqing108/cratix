@@ -1154,6 +1154,15 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 }
                 captured = (used - param_names) & analysis.locals_
                 name = "_cratix_lambda_" + str(len(lambda_names))
+                # **默认值不是常量**（#437 ✅）：lambda 的默认值在**定义处**求值 ✅，
+                # 而我们给 lambda 生成的是**模块级函数** ✅ -> 定义处的局部变量它看不见 ✅
+                # -> 默认值被丢掉 ✅ -> 调用时报 missing required argument ✅（实测 ✅）。
+                # 语义优先：这种 lambda 不 AOT ✅（外层函数回退 ✅）。
+                _lam_defaults = list(child.args.defaults) + [d for d in child.args.kw_defaults if d is not None]
+                if any(not isinstance(d, ast.Constant) for d in _lam_defaults):
+                    result.plans.append(FunctionPlan(name, False, "lambda 默认值不是常量（#437）"))
+                    lambda_blocked.add(key)
+                    continue
                 try:
                     built = builder.build_lambda(child)
                 except Unsupported as exc:

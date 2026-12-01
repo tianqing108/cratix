@@ -7,6 +7,11 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **超出 int64 的整数常量让 C 编译失败**（#436）：`2 ** 200` 以前生成 `PyLong_FromLongLong(16069...376)` ✅ -> `error C2177: 常量太大` ✅；
+  现在超出 int64 走 `PyLong_FromString`（任意精度）✅。
+- **lambda 的默认值不是常量时被丢掉**（#437）：默认值在定义处求值 ✅，而我们生成的是模块级函数 ✅ -> 看不见局部变量 ✅
+  -> 调用报 `missing required argument` ✅。语义优先：这类 lambda 不 AOT ✅（外层函数回退 ✅）。
+  新增 `tests/test_shape_matrix.py`：37 种语句形态一起跑 ✅，既比结果也兜崩溃 ✅。
 - **`**=` 生成成两个参数的调用**（#433）：`PyNumber_InPlacePower` 是**三参**（base, exp, mod），以前按两参生成 ✅ -> C2198 编译失败 ✅；
   三处复合赋值调用点都补上了 `Py_None` ✅。
 - **链式赋值 `a = b = v` 直接崩**（#435）：`emit_assign` 会**接管** value 的所有权并置 NULL，循环赋第二个目标时拿到 NULL ✅ -> 访问违例 ✅；

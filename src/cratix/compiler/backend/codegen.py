@@ -210,7 +210,12 @@ def const_expr(value) -> str:
     if value is False:
         return "Py_NewRef(Py_False)"
     if isinstance(value, int):
-        return "PyLong_FromLongLong(%d)" % value
+        # **超出 int64 的整数不能写进 C 字面量**（#436 实测 `error C2177: 常量太大` ✅）：
+        # `2 ** 200` 这类常量以前生成 `PyLong_FromLongLong(16069...376)` ✅ -> MSVC 直接编译失败 ✅。
+        # 改用十进制字符串构造 ✅（任意精度 ✅）。
+        if -(2 ** 63) <= value < 2 ** 63:
+            return "PyLong_FromLongLong(%d)" % value
+        return "PyLong_FromString(\"%d\", NULL, 10)" % value
     if isinstance(value, float):
         return "PyFloat_FromDouble(%s)" % repr(value)
     if isinstance(value, str):
