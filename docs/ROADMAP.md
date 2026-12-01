@@ -6257,6 +6257,35 @@ def _cratix_make_closure(fn, cells):
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1337.6 s** ✅ / **374 项测试** ✅）。
 
 
+## 追加：#413 内层 `def` 的**形参注解**保真 ✅（`singledispatch` 还差一步 ✅）
+
+**gap 组的最后一个语义缺口** ✅：`op_singledispatch` 里 ✅
+
+```python
+@functools.singledispatch
+def describe(value): ...
+
+@describe.register
+def _(value: int): ...   # AOT: TypeError: Invalid first argument to `register()`
+```
+
+**这轮补了第一半** ✅：内层 `def` 生成的函数对象现在带 **`__annotations__`** ✅ ——
+在 def 语句处用**定义作用域的局部 + cell** 求值注解源码 ✅（和装饰器表达式同一套机制 ✅）。
+
+**为什么 `singledispatch` 还不够** ✅：`register(func)` 里不止读注解 ✅，还要 `inspect.signature(func)` ✅
+而且要求"**恰好一个参数**" ✅ —— 我们的包装函数是 `(*args, **kwargs)` ✅ -> 报 `Invalid first argument` ✅。
+下一轮要补的是**`__signature__`**（在工厂里用 `inspect.Parameter` 按形参名造一个 ✅），注解已经有了 ✅。
+
+**验证** ✅：`__annotations__` 与源码一致 ✅（`_build` 出来的函数 ✅）；
+装饰器 / 闭包 / 类 / dunder 四套 suites **全绿** ✅（1 个 expectedFailure 是 gap 组 ✅）。
+
+**测试数** ✅：374（不变 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1346.9 s** ✅ / **374 项测试** ✅）。
+
+覆盖率不变 ✅：标准库 **640 / 642** ✅、**AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

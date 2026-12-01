@@ -2953,6 +2953,36 @@ class FunctionGen:
             self.emit("if (" + value + " == NULL) goto cratix_error;")
         else:
             self.emit(value + " = Py_NewRef(" + fn + ");")
+        # **`__annotations__`**（#413 ✅）：`functools.singledispatch.register` 要读注解 ✅、
+        # 没有它就报 `Invalid first argument to register()` ✅。
+        _ann_specs = site.get("annotations") or []
+        if _ann_specs:
+            _ns2 = self.new_tmp()
+            self.emit(_ns2 + " = PyDict_New();")
+            self.emit("if (" + _ns2 + " == NULL) goto cratix_error;")
+            for _lname in sorted(self.scope.locals_):
+                if _lname.startswith("_cratix") or _lname in self.global_names:
+                    continue
+                if _lname in self.cell_names and self.cells_var:
+                    self.emit("if (PyDict_GetItemString(" + self.cells_var + ", " + c_string(_lname) + ") != NULL) { if (PyDict_SetItemString(" + _ns2 + ", " + c_string(_lname) + ", PyDict_GetItemString(" + self.cells_var + ", " + c_string(_lname) + ")) < 0) goto cratix_error; }")
+                else:
+                    _lv3 = self.local_var(_lname)
+                    self.emit("if (" + _lv3 + " != NULL) { if (PyDict_SetItemString(" + _ns2 + ", " + c_string(_lname) + ", " + _lv3 + ") < 0) goto cratix_error; }")
+            _annd = self.new_tmp()
+            self.emit(_annd + " = PyDict_New();")
+            self.emit("if (" + _annd + " == NULL) goto cratix_error;")
+            for _pname, _ann_src in _ann_specs:
+                _av = self.new_tmp()
+                self.emit(_av + " = PyRun_String(" + c_string(_ann_src) + ", Py_eval_input, cratix_globals, " + _ns2 + ");")
+                self.emit("if (" + _av + " == NULL) goto cratix_error;")
+                self.emit("if (PyDict_SetItemString(" + _annd + ", " + c_string(_pname) + ", " + _av + ") < 0) goto cratix_error;")
+                self.emit("Py_DECREF(" + _av + ");")
+                self.emit(_av + " = NULL;")
+            self.emit("if (PyObject_SetAttrString(" + value + ", \"__annotations__\", " + _annd + ") < 0) goto cratix_error;")
+            self.emit("Py_DECREF(" + _annd + ");")
+            self.emit(_annd + " = NULL;")
+            self.emit("Py_DECREF(" + _ns2 + ");")
+            self.emit(_ns2 + " = NULL;")
         # **内层 def 的装饰器**（#409 ✅ 以前整个被丢掉 ✅）：按**逆序**应用 ✅；
         # 装饰器表达式只支持"**单个标识符**" ✅（局部 / cell / 全局都能取 ✅）——
         # 更复杂的表达式就回退 ✅（宁可回退，不要算错 ✅）。

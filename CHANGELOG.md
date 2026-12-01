@@ -7,6 +7,8 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **内层 `def` 的形参注解保真**（#413）：嵌套 def 生成的函数对象现在带 `__annotations__`（在定义处用定义作用域的局部求值，与源码一致）。
+  这让 `typing.get_type_hints` 这类代码能看到真实注解；`functools.singledispatch.register(func)` 还要求**签名**，仍走回退（已记）。
 - **内层 def 支持"表达式装饰器"**（#412）：以前只支持单个标识符，`@functools.wraps(fn)` / `@describe.register` 这类调用/属性表达式会整函数回退；
   现在把当前作用域的局部 + cell 构成字典当 locals 求值装饰器表达式 —— 装饰器 gap 组的**回退清零**。
 - **闭包函数带 `__name__` / `__doc__`**：工厂给包装函数设公开名与文档；有装饰器但**没有捕获**的内层 def 也走工厂（`_cratix_make_closure0`），

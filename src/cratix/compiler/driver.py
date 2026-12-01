@@ -935,7 +935,17 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         "default_cells": _default_cells,
                         "decorators": [ast.unparse(_dec) for _dec in child.decorator_list],
                     "doc": ast.get_docstring(child, clean=False) or "",
+                    "annotations": [
+                        (arg.arg, ast.unparse(arg.annotation))
+                        for arg in list(child.args.posonlyargs) + list(child.args.args) + list(child.args.kwonlyargs)
+                        if arg.annotation is not None
+                    ],
                         "doc": ast.get_docstring(child, clean=False) or "",
+                        "annotations": [
+                            (arg.arg, ast.unparse(arg.annotation))
+                            for arg in list(child.args.posonlyargs) + list(child.args.args) + list(child.args.kwonlyargs)
+                            if arg.annotation is not None
+                        ],
                     }
                     inner_gens.append((name, child, captured))
                     continue
