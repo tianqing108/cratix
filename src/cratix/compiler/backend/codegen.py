@@ -1700,15 +1700,17 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("        }")
         # **类体 `del name`** ✅：把属性从类上删掉 ✅（以前整类回退 ✅）
         for _dnames, _dline in cls.get("dels") or ():
-            out.append("        {")
             for _dn in _dnames:
+                # **每个 `del` 名字单独一个块**（#442 ✅）：以前块在循环外 ✅ ->
+                # `del a; del b` 会**重复声明** `cratix_dk` ✅ -> `error C2374: 重定义` ✅（实测 ✅）。
+                out.append("        {")
                 out.append("            PyObject *cratix_dk = PyUnicode_FromString(" + c_string(_dn) + ");")
                 out.append("            if (cratix_dk == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
                 if needs_ns:
                     out.append("            if (cratix_cns != NULL) { if (PyDict_DelItem(cratix_cns, cratix_dk) < 0) PyErr_Clear(); }")
                 out.append("            if (PyObject_DelAttr(cls, cratix_dk) < 0) PyErr_Clear();")
                 out.append("            Py_DECREF(cratix_dk);")
-            out.append("        }")
+                out.append("        }")
         # **property 链** ✅：整组成源码 exec 到**类命名空间** ✅（`@x.setter` 要看见前面的 `x` ✅），
         # 再把最终对象挂到类上 ✅（`x` 最终是 property ✅）。必须在 `cns` 释放**之前** ✅。
         for _pname, _psrc in cls.get("prop_groups") or ():

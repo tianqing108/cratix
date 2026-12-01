@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **类体里多个 `del` 生成重复声明**（#442）：`cratix_dk` 声明在循环外 ✅ -> `del a` 与 `del b, c` 同时出现就 `error C2374: 重定义` ✅
+  （连标准库 `dataclasses` 都因此编不过 ✅）。现在每个 `del` 名字各自一个块 ✅。
+  新增 `tests/test_class_body_del.py` ✅、`tests/test_metaclass_semantics.py`（自定义元类四个钩子 ✅，与源码逐字段一致 ✅）。
 - **超出 int64 的整数常量让 C 编译失败**（#436）：`2 ** 200` 以前生成 `PyLong_FromLongLong(16069...376)` ✅ -> `error C2177: 常量太大` ✅；
   现在超出 int64 走 `PyLong_FromString`（任意精度）✅。
 - **lambda 的默认值不是常量时被丢掉**（#437）：默认值在定义处求值 ✅，而我们生成的是模块级函数 ✅ -> 看不见局部变量 ✅
@@ -140,6 +143,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **自定义元类的差分测试**（`tests/test_metaclass_semantics.py`）：`__prepare__` / `__new__` / `__init__` / `__call__` 四个钩子 ✅、
+  子类继承 ✅、`isinstance`/`issubclass` 与 `Meta` 的关系 ✅ —— 与源码完全一致（`LOG` 里的钩子调用顺序也一致 ✅）。
 - **`cratix cache --json` 带机器标识**（#439）：每项多了 `key`（`stdlib` / `compress` / `stub`），与 `cache clear --name` 取值一致 ✅；
   新增 `tests/e2e/test_cache_command.py`：三处缓存指到临时目录 ✅ -> 构建 ✅ -> `cache --json` 看体积 ✅ -> `cache clear --name stdlib` ✅ -> 只剩 stdlib 被清 ✅ -> 再构建并跑产物 ✅。
 - **重名顶层函数不再整模块回退**（#438）：以前一个模块里出现同名 `def`（`importlib.resources._common` 用 `_` 当临时名）就整模块按源码执行 ✅；

@@ -7099,6 +7099,60 @@ TypeError: metaclass conflict: _DeprecateByteStringMeta
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1622.3 s** ✅ / **393 项测试** ✅）。
 
 
+## 追加：#441 自定义元类**是对的** ✅（顺手澄清 `typing` 那个假警报 ✅）
+
+**上一轮踩到的坑** ✅：为了让 `_collections_abc` 编译 ✅，撞到 `metaclass conflict: _DeprecateByteStringMeta` ✅。
+这轮先回答一个基本问题 ✅：**用户自己写的元类，AOT 到底对不对** ✅？
+
+**探针（3 组 ✅）** ✅：
+
+| 组 ✅ | 覆盖 ✅ |
+| --- | --- |
+| `op_metaclass_hooks` ✅ | `__prepare__`（返回自定义命名空间 ✅）、`__new__`（能看到 `prepared` ✅）、`__init__` ✅、`__call__`（实例化也记一笔 ✅）|
+| `op_metaclass_subclass` ✅ | 子类继承元类 ✅、子类的 `extra` 与实例属性 ✅ |
+| `op_metaclass_isinstance` ✅ | `isinstance` / `issubclass` / `isinstance(cls, type)` ✅ |
+
+**结果** ✅：三组**与源码逐字段一致** ✅（连 `LOG` 里钩子的**调用顺序**都一样 ✅：`new` ✅ → `init` ✅ → `call` ✅）。
+
+**顺手澄清一个假警报** ✅：扫标准库时 `typing` 的 AOT 版本**载入就崩** ✅（`_ProtocolMeta.__new__` ✅）——
+但**真实构建里标准库是 `.pyc`** ✅（`payload` 报告里 558 个标准库条目全是 pyc ✅），
+所以那个崩溃**只存在于"把标准库也 AOT"的扫描场景** ✅，不影响用户产物 ✅。
+
+**新增测试** ✅：`tests/test_metaclass_semantics.py`（上面三组 ✅）。
+**测试数** ✅：393 -> **394** ✅。
+## 追加：#442 类体多个 `del` 撞出**重复声明** ✅（标准库 `dataclasses` 都编不过 ✅）
+
+**怎么发现的** ✅：为了回答"用户元类对不对" ✅，顺手把 10 个关键标准库模块**编译+载入**跑了一遍 ✅ ——
+`dataclasses` 的构建直接报错 ✅：
+
+```
+error C2374: “cratix_dk”: 重定义；多次初始化
+```
+
+**根因（看代码就能定位 ✅）** ✅：类体 `del` 的生成代码把 `{ ... }` 块放在**循环外** ✅：
+
+| 场景 ✅ | 结果 ✅ |
+| --- | --- |
+| `del first` ✅ | 一个 `cratix_dk` ✅ 编得过 ✅ |
+| `del first` + `del second, third` ✅ | **三个 `cratix_dk`** ✅ -> 重复声明 ✅ |
+
+**修法** ✅：每个名字一个独立块 ✅（声明在块内 ✅）。
+
+**验证** ✅：
+
+| 检查 ✅ | 结果 ✅ |
+| --- | --- |
+| `del first` + `del second, third` ✅ | `vars(Cleaned)` 只剩 `kept` ✅，`hasattr(Cleaned, 'first')` 为 False ✅ |
+| 单个 `del` + 方法 ✅ | 名字、方法调用都对 ✅ |
+| 新增 `tests/test_class_body_del.py` ✅ | 全绿 ✅ |
+
+**另外** ✅：本轮还给**自定义元类**加了差分测试（`__prepare__` ✅ / `__new__` ✅ / `__init__` ✅ / `__call__` ✅ /
+子类继承 ✅ / `isinstance` 关系 ✅）—— **与源码逐字段一致** ✅，包括钩子调用顺序 ✅。
+
+**一个假警报的澄清** ✅：标准库 `typing` 的 AOT 版本**载入就崩** ✅（`_ProtocolMeta.__new__` ✅），
+但真实构建里标准库走 `.pyc` ✅（载荷里 558 个标准库条目都是 pyc ✅），不影响用户 ✅。
+
+**测试数** ✅：393 -> **395** ✅（元类 ✅ + 类体 `del` ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
