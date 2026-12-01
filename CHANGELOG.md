@@ -7,6 +7,11 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **读「从未赋值」的局部变量**（#451，随机 fuzz 抓到）：以前只有「这个变量**被 `del` 过**」才查 NULL ✅ ->
+  `value = value` / `return value` / `value += 1` 这类**读未绑定局部**的写法会拿 NULL 往下走 ✅：
+  轻则**静默给出错值** ✅（fuzz 里 `f2`/`f4` 直接返回值而不是抛异常 ✅）、重则**访问违例** ✅（`value += 1`）。
+  现在**读局部前一律查 NULL** ✅，抛与 CPython 一致的 `UnboundLocalError` ✅（复合赋值那条路径也补上了 ✅）。
+  代价：每次局部读多一个可预测分支 ✅，几何平均 1.51× → **1.47×** ✅（下一步按数据流只给「可能未绑定」的名字加 ✅）。
 - **类体里多个 `del` 生成重复声明**（#442）：`cratix_dk` 声明在循环外 ✅ -> `del a` 与 `del b, c` 同时出现就 `error C2374: 重定义` ✅
   （连标准库 `dataclasses` 都因此编不过 ✅）。现在每个 `del` 名字各自一个块 ✅。
   新增 `tests/test_class_body_del.py` ✅、`tests/test_metaclass_semantics.py`（自定义元类四个钩子 ✅，与源码逐字段一致 ✅）。
@@ -143,6 +148,10 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **随机小程序 fuzz**（`tests/test_random_program_fuzz.py`）：固定种子生成 20 个小函数 ✅（只在整数域上 ✅），
+  逐个比 AOT 与源码的返回值 ✅ —— 它就是上面 #451 的发现者 ✅。
+- **数字与算术的差分**（`tests/test_numeric_semantics.py`，15 组）：四则/`//`/`%`/`divmod`/`**` ✅、负数六种符号组合 ✅、
+  浮点与 `inf`/`nan` ✅、int/float 混算 ✅、位运算（含负数 ✅）、`bool` 算术 ✅、链式比较 ✅、除零三种 ✅、`pow` 三参 ✅、`Decimal`/`Fraction` ✅、大整数 ✅、银行家舍入 ✅。
 - **字符串与格式化的差分测试**（`tests/test_string_formatting.py`）：f-string（精度/对齐/`!r`/嵌套宽度 ✅）、`%` 格式化 ✅、
   `str.format` ✅、常用方法 ✅、切片（负索引/步长/越界 ✅）、Unicode + emoji ✅、bytes ✅、循环拼接 ✅、比较与哈希 ✅、多行转义 ✅、字符串乘法 ✅。
 - **记录一处已知差异**：`('ab' + 'c') is 'abc'` 在 CPython 里因常量折叠为 `True`，cratix 为 `False`；

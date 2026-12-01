@@ -3959,7 +3959,12 @@ class FunctionGen:
                     _ib = self.int_ib(_aname)
                     _cur = self.new_tmp()
                     self.emit("if (" + _ib + ") { " + _cur + " = PyLong_FromLongLong(" + _iv + "); if (" + _cur + " == NULL) goto cratix_error; }")
-                    self.emit("else { " + _cur + " = " + var + "; Py_INCREF(" + _cur + "); }")
+                    # **`else` 也要查 NULL**（#451 ✅）：`value += 1` 里 `value` 从没赋过值 ✅ ->
+                    # 对象槽是 NULL ✅ -> `Py_INCREF(NULL)` 访问违例 ✅。CPython 这里是 `UnboundLocalError` ✅。
+                    self.emit("else { if (" + var + " == NULL) {")
+                    self.emit("    PyErr_Format(PyExc_UnboundLocalError, \"cannot access local variable '%s' where it is not associated with a value\", " + c_string(_aname) + ");")
+                    self.emit("    goto cratix_error;")
+                    self.emit("} " + _cur + " = " + var + "; Py_INCREF(" + _cur + "); }")
                     tmp = self.new_tmp()
                     if fn == "PyNumber_InPlacePower":
                         # **`**=` 是三参 API**（#433 ✅）：`PyNumber_InPlacePower(base, exp, mod)` ✅
@@ -4466,14 +4471,17 @@ class FunctionGen:
                 return t
             if name in self.scope.locals_:
                 var = self.local_var(name)
-                if name in self.deleted_locals:
-                    # **可能被 `del` 过** ✅ -> 读之前检查 ✅（与 CPython 一致 ✅）
-                    self.emit("if (" + var + " == NULL) {")
-                    self.emit("    PyErr_Format(PyExc_UnboundLocalError, \"cannot access local variable '%s' where it is not associated with a value\", " + c_string(name) + ");")
-                    self.emit("    goto cratix_error;")
-                    self.emit("}")
+                # **读局部变量前必须查 NULL**（#451 随机 fuzz 抓到 ✅）：
+                # 以前只在"这个变量**被 `del` 过**"时才查 ✅ -> `value = value` / `return value`
+                # （读**从未赋值**的局部 ✅）会拿 NULL 往下走 ✅ -> 轻则静默出错值 ✅、重则访问违例 ✅。
+                # CPython 语义 ✅：读未绑定的局部 -> `UnboundLocalError` ✅。
+                # 代价 1 个可预测分支 ✅（分支不成立时几乎免费 ✅）。
+                self.emit("if (" + var + " == NULL) {")
+                self.emit("    PyErr_Format(PyExc_UnboundLocalError, \"cannot access local variable '%s' where it is not associated with a value\", " + c_string(name) + ");")
+                self.emit("    goto cratix_error;")
+                self.emit("}")
                 self.emit(t + " = " + var + ";")
-                self.emit("Py_XINCREF(" + t + ");")
+                self.emit("Py_INCREF(" + t + ");")
             else:
                 # **走静态键** ✅（模块 init 里 intern 一次 ✅）
                 self.global_names.add(name)
