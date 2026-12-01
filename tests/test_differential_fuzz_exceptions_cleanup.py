@@ -43,10 +43,9 @@ class ExceptionFuzzTest(unittest.TestCase):
             self.assertTrue(data.get("ok"), blob[-1500:] + repr(data))
             self.assertEqual(data["bad"], [], "AOT 与源码不一致：" + repr(data["bad"]))
             self.assertGreaterEqual(data["checked"], 12, "用例太少")
-            # **已知回退**（#406）：`op_raise_from_none` 的形状是"except 里再套 try" ✅ ——
-            # 那条语句顺序 bug（#405）还没修 ✅，所以这个函数**整体回退源码** ✅（语义 100% 正确 ✅）。
-            self.assertLessEqual(set(data.get("fallback") or []), {"op_raise_from_none"},
-                                 "异常/清理用例出现非预期回退：" + repr(data.get("fallback")[:10]))
+            # #407 修好后不再需要"已知回退"白名单 ✅ —— 一例都不许回退 ✅。
+            self.assertEqual(data.get("fallback") or [], [],
+                             "异常/清理用例出现回退：" + repr(data.get("fallback")[:10]))
 
 
 if __name__ == "__main__":

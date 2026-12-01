@@ -6035,6 +6035,54 @@ handler 体必须按**源码位置**就地发射 ✅（或者记录嵌套 try �
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1202.6 s** ✅ / **372 项测试** ✅）。
 
 
+## 追加：#407 #405 **真修好了** ✅（`try_id` 发号次序 ✅）
+
+**上一轮先回退挡住了错值** ✅（#406 ✅）。这轮把它修好并**撤销回退** ✅。
+
+**根因（比想象的小 ✅）** ✅：`emit_try` 里 `try_id = len(self.try_blocks)` ✅，但代码顺序是 ——
+
+```python
+try_id = len(self.try_blocks)      # ① 发号
+for handler in handlers:           # ② 先生成 handler 体（在临时缓冲里）
+    ...emit_stmt(handler body)...
+self.try_blocks.append({...})      # ③ 才把自己登记进去
+```
+
+handler 体里若**再有** `try` ✅，②里那个嵌套 try 会**先**执行 ③（登记自己）✅，
+于是嵌套 try 拿到 **`try_id` 号** ✅、外层拿到 **`try_id+1` 号** ✅ ——
+而 `switch` 的 `case` 是按**列表顺序**发射的 ✅ -> **两个 case 的内容错位** ✅：
+外层 handler 的语句落进了嵌套 try 的 case ✅，读局部变量时读到 NULL ✅（这就是 `[<NULL>, 7]` 的来源 ✅）。
+
+**修法（3 行 ✅）** ✅：**先占位发号，再回填 handler 体** ✅ ——
+
+```python
+_block = {"handlers": handlers, "bodies": None, "label_id": label_id}
+self.try_blocks.append(_block)     # ① 先占位（编号按源码顺序）
+handler_bodies = [...生成...]      # ② 再生成（嵌套 try 拿下一个号）
+_block["bodies"] = handler_bodies  # ③ 回填
+```
+
+**验证** ✅：
+
+| 检查 | 修前 | 修后 |
+| --- | --- | --- |
+| `except: before = 42; try: ... except: return [before, 7]` ✅ | `[<NULL>, 7]` ✅ | **`[42, 7]`（真 AOT）** ✅ |
+| `except` 里嵌套 try 是否回退 ✅ | 是（#406 的挡板 ✅） | **否** ✅（挡板已撤 ✅） |
+
+**连带** ✅：`tests/test_differential_fuzz_exceptions_cleanup.py` 的 `fallback` 白名单**撤掉** ✅，
+重新收紧为"一例都不许回退" ✅；`tests/test_exception_context_gap.py` 两条**正向断言**继续通过 ✅（而且现在是**真 AOT** ✅）。
+
+**预期覆盖率** ✅：撤销 #406 的回退后应该**回到 15030 附近** ✅（下一跑门禁核对 ✅）。
+
+**测试数** ✅：372（不变 ✅）。
+
+**覆盖率：完全拿回来了 ✅**（门禁实测 ✅）：标准库 **640 / 642** ✅、函数 **AOT 15030 / 回退 436** ✅；
+pip **396 / 404** ✅、函数 **AOT 4220 / 回退 299** ✅；**崩溃 0** ✅ —— 与 #406 回退前**完全一致** ✅，
+而且这次是**真 AOT**（不是回退换来的 ✅）。`README.md` / `docs/aot-coverage.md` 数字已同步回去 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1233.3 s** ✅ / **372 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

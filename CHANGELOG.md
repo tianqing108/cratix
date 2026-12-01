@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **嵌套 `try` 的 case 错位修好了**（#407，填 #405 的坑）：`try_id` 是 `len(try_blocks)`，以前**先生成 handler 体、后**把自己登记，
+  handler 里的嵌套 try 会先登记 -> 外层拿到 id+1 -> `switch` 的 case 内容错位（外层 handler 的语句跑进嵌套 case，局部变量读到 NULL）。
+  现在**先占位发号、再回填 handler 体**，case 顺序与源码一致；#406 的回退撤销，那 157 个函数重新 AOT。
 - **`except` 里嵌套 `try`/`with` 暂时回退源码**（#405）：现在的实现把 handler 体先攒成行列表、再在分派块里发射，
   嵌套 try 会让"嵌套 handler 体"排到"嵌套 try 之前的语句"前面 -> 那些语句赋的局部变量读到 NULL（语义错误）。
   先整体回退（语义 100% 正确），等发射顺序修好再放开；`tests/test_exception_context_gap.py` 两个用例因此转正。

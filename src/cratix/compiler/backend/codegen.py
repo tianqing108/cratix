@@ -2963,18 +2963,17 @@ class FunctionGen:
             raise Unsupported("没有 handler 的 try")
         if len(handlers) > MAX_TRY_HANDLERS:
             raise Unsupported("try 的 handler 过多")
-        # **handler 里再嵌套 `try`：暂时回退**（#405 ✅）。
-        # 现在的实现把 handler 体**先攒成行列表**、再在分派块里发射 ✅；handler 里的嵌套 try 会让
-        # "嵌套 handler 体"排到"嵌套 try 之前的语句"**前面** ✅ -> 那些语句赋的局部变量读到 NULL ✅
-        # （实测：`except: before = 42; try: ... except: return [before]` -> `[<NULL>]` ✅）。
-        # 语义正确的做法是先回退到源码 ✅（语句顺序 bug 修好后再放开 ✅）。
-        for _handler in handlers:
-            for _stmt in _handler.kids:
-                if _stmt.kind in ("try", "with"):
-                    raise Unsupported("except 里嵌套 try/with（语句顺序待修 #405）")
         try_id = len(self.try_blocks)
         label_id = self.try_label_index
         self.try_label_index += 1
+        # **先占位、再生成 handler 体**（#407 ✅ —— #405 的真正根因 ✅）：
+        # `try_id` 是 `len(self.try_blocks)` ✅。以前**先**生成 handler 体、**后**才把自己 append 进去 ✅；
+        # handler 体里若有嵌套 `try` ✅，那个嵌套 try 会先 append ✅ -> 它拿到**自己的** id ✅、
+        # 而外层拿到 id+1 ✅ -> `switch` 的 `case` 顺序按列表顺序 ✅ -> **两个 case 的内容错位** ✅
+        # （实测：外层 handler 的语句跑到了嵌套 try 的 case 里 ✅ -> 局部变量读到 NULL ✅）。
+        # 修法 ✅：**先 append 占位** ✅（id 按源码顺序发号 ✅），handler 体生成完再回填 ✅。
+        _block = {"handlers": handlers, "bodies": None, "label_id": label_id}
+        self.try_blocks.append(_block)
         # **handler 体单独生成** ✅ —— 放在错误处的分派里 ✅（handler 需要看见外层局部变量 ✅ ✅）；
         # 临时变量 ✅ 此时登记 ✅ → 函数级声明 ✅ ✅ 才会包含它们 ✅ ✅。
         handler_bodies = []
@@ -2987,7 +2986,7 @@ class FunctionGen:
             self.lines = saved
         # **必须记住 `label_id`** ✅ —— 分派里"跑完 handler 跳到结束标签"用的是**标签编号** ✅，
         # 不是分派编号 `try_id` ✅（两者在嵌套/多次生成时会不同 ✅ -> 跳到不存在的标签 ✅ 实测 ✅）。
-        self.try_blocks.append({"handlers": handlers, "bodies": handler_bodies, "label_id": label_id})
+        _block["bodies"] = handler_bodies
         self.emit("{")
         self.emit("    if (cratix_try_n >= " + str(MAX_TRY_DEPTH) + ") {")
         self.emit("        PyErr_SetString(PyExc_RuntimeError, \"cratix: try/with nesting too deep\");")
