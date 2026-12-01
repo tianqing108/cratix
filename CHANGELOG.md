@@ -143,6 +143,10 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **协议方法的差分测试**（`tests/test_protocol_methods.py`）：`__iter__`/`__next__` ✅、`__contains__`/`__len__`/`__getitem__`（含负索引 ✅）✅、
+  `__lt__` 排序 ✅、`__eq__`/`__hash__`（字典键与集合去重 ✅）✅、`__bool__` ✅、`__call__`（含作 `key=` ✅）✅、`reversed` 旧式协议 ✅。
+- **类与 `with` 的差分测试**（`tests/test_class_with_semantics.py`）：多继承 MRO 与 `super()` 链 ✅、`__slots__` ✅、
+  描述符 `__set_name__`/`__get__` ✅、`with` 多管理器与 `as` ✅、`with` 内异常 ✅、`raise ... from` 的 `__cause__` ✅、property + setter ✅、类体里的 `for` ✅。
 - **自定义元类的差分测试**（`tests/test_metaclass_semantics.py`）：`__prepare__` / `__new__` / `__init__` / `__call__` 四个钩子 ✅、
   子类继承 ✅、`isinstance`/`issubclass` 与 `Meta` 的关系 ✅ —— 与源码完全一致（`LOG` 里的钩子调用顺序也一致 ✅）。
 - **`cratix cache --json` 带机器标识**（#439）：每项多了 `key`（`stdlib` / `compress` / `stub`），与 `cache clear --name` 取值一致 ✅；
