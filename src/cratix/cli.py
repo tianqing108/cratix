@@ -328,6 +328,9 @@ def _cmd_explain(args) -> int:
     total = totals["ok"] + totals["fallback"]
     ratio = (totals["ok"] / total) if total else 0.0
     say(f"合计：AOT {totals['ok']} / 回退 {totals['fallback']} = {ratio:.3f}")
+    _design = _design_fallback_count(reasons)
+    if _design:
+        say("     其中生成器/async " + str(_design) + "（设计如此：语义正确、无加速），其它 " + str(max(0, totals["fallback"] - _design)))
     if reasons and args.only != "fallback":
         say()
         _top = max(1, int(getattr(args, "top", 10) or 10))
@@ -356,6 +359,9 @@ def _cmd_explain(args) -> int:
             "functions_aot": totals["ok"],
             "functions_fallback": totals["fallback"],
             "reasons": [{"reason": r, "count": c} for r, c in sorted(reasons.items(), key=lambda kv: -kv[1])],
+            # **构成拆分**（#421）：设计性回退（生成器/async）与其它的数量。
+            "generator_fallbacks": _design_fallback_count(reasons),
+            "other_fallbacks": max(0, totals["fallback"] - _design_fallback_count(reasons)),
             # **前 N 条**：CI 想直接拿"主要回退原因"时不用自己截断（全量仍在 reasons 里）。
             "top_reasons": [
                 {"reason": r, "count": c}
@@ -379,6 +385,21 @@ _FALLBACK_HINTS = (
     ("嵌套定义", "嵌套 def 没有登记到编译表：把它提到模块级，或改用 lambda"),
     ("模块级", "一个模块级不支持语句会拖垮整个模块：看具体语句，能提进函数就提"),
 )
+
+
+# **设计性回退 vs 真缺口**（#421）：生成器 / async 是有意的（语义正确、只是没加速），
+ # 把它们和其它回退混在一起看，会让"97% 覆盖率"读起来像"3% 是 bug"。
+_DESIGN_REASON_KEYWORDS = ("生成器", "yield", "async")
+
+
+def _design_fallback_count(reasons) -> int:
+    """按**原因名字**统计"设计如此"的回退数（生成器 / async / yield from）。"""
+    total = 0
+    for reason, count in (reasons or {}).items():
+        low = str(reason).lower()  # `YieldFrom` 也要算进来（大小写不敏感）
+        if any(keyword in low for keyword in _DESIGN_REASON_KEYWORDS):
+            total += int(count)
+    return total
 
 
 def _fallback_hints(reasons) -> list:

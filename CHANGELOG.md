@@ -115,6 +115,9 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`explain` 拆出"设计性回退"**（#421）：生成器 / async / `yield from` 与真缺口分开计数 ✅，
+  文本输出多一行「其中生成器/async N（设计如此），其它 M」，JSON 多出 `generator_fallbacks` / `other_fallbacks` 两个字段 ✅；
+  `docs/aot-coverage.md` 补了构成表 ✅（标准库 **397 / 436 是设计性回退** ✅，非生成器函数覆盖率 **99.7%** ✅）。
 - **中文 / 带空格路径的构建**（`tests/e2e/test_unicode_paths.py`）：在 `中文 目录/我的 项目` 下从零写最小项目 ✅、`cratix build` ✅、跑产物（stdout 含中文 ✅）、
   再跑 `verify --entry --json` 与 `explain --json` —— 全部 PASS ✅（MSVC 命令行引号 / 缓存目录 / 引导器路径都经受了非 ASCII 考验 ✅）。
 - **内建类型方法面 fuzz**（`tests/test_differential_fuzz_builtin_methods.py`）：list 的 `sort(key=/reverse=)` 与增删查、dict 合并运算符与 `fromkeys`、
