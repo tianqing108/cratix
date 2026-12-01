@@ -909,6 +909,14 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         out.append("          if (PyObject_SetAttrString(cratix_fn, \"__name__\", cratix_nm) < 0) { Py_DECREF(cratix_nm); Py_DECREF(cratix_fn); return -1; }")
         out.append("          if (PyObject_SetAttrString(cratix_fn, \"__qualname__\", cratix_nm) < 0) { Py_DECREF(cratix_nm); Py_DECREF(cratix_fn); return -1; }")
         out.append("          Py_DECREF(cratix_nm); }")
+        # **docstring 也带过去**（#411 ✅）：跳板函数是 PyRun_String 建的 ✅ -> `__doc__` 是 None ✅；
+        # `functools.wraps` 会把 None 抄进包装函数 ✅ -> 用户在 `help()` / `__doc__` 里看不到文档 ✅。
+        _doc_of_func = ((func_meta or {}).get(func_name) or {}).get("doc") or ""
+        if _doc_of_func:
+            out.append("        { PyObject *cratix_doc = PyUnicode_FromStringAndSize(" + c_string(_doc_of_func) + ", " + str(len(_doc_of_func.encode("utf-8"))) + ");")
+            out.append("          if (cratix_doc == NULL) { Py_DECREF(cratix_fn); return -1; }")
+            out.append("          if (PyObject_SetAttrString(cratix_fn, \"__doc__\", cratix_doc) < 0) { Py_DECREF(cratix_doc); Py_DECREF(cratix_fn); return -1; }")
+            out.append("          Py_DECREF(cratix_doc); }")
         pass  # cratix_raw 的引用留到工厂调用之后再放
         for segment in reversed([s for s in decorator_sources if s]):
             out.append("        {")

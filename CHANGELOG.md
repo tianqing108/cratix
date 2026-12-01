@@ -7,6 +7,8 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **装饰后的函数带上 docstring**（#411）：装饰器跳板是 `PyRun_String` 建的、`__doc__` 为 None，`functools.wraps` 会把 None 抄给包装函数；
+  现在按 `func_meta` 显式写 `__doc__` —— `add.__doc__` 从 None 变回源码里的「两数相加。」。
 - **闭包函数有了"真函数对象"的外形**（#410）：带捕获的内层 `def` 以前用 `functools.partial`（不接受属性，`functools.wraps` 会 `AttributeError`），
   现在用运行期闭包工厂包成普通函数对象 —— `functools.wraps` 能正常写 `__name__`/`__doc__`。
 - **装饰后的函数用公开名字**：模块级装饰器走的是 `_cratix_dtb_<name>` 跳板，以前 `functools.wraps` 会把这个内部名抄进 `__name__`；现在显式设回 `__name__`/`__qualname__`。

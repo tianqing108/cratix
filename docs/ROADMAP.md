@@ -6187,6 +6187,35 @@ def _cratix_make_closure(fn, cells):
 覆盖率不变 ✅：标准库 **640 / 642** ✅、函数 **AOT 15017 / 回退 449** ✅、pip **396 / 404** ✅、**AOT 4214 / 305** ✅、**崩溃 0** ✅。
 
 
+## 追加：#411 装饰后的函数**带 docstring** 了 ✅（`op_simple_decorator` 全绿 ✅）
+
+**#410 遗留的第 1 条** ✅：`add.__doc__` 是 None ✅。原因不是"AOT 不存 docstring" ✅ ——
+模块级函数本来就按 `ml_doc` 带了文档 ✅（`method_doc` 还做了 `__text_signature__` 约定 ✅）；
+**丢在装饰器那一步** ✅：装饰器跳板是 `PyRun_String` 建的 Python 函数 ✅ -> `__doc__` 是 None ✅ ->
+`functools.wraps` 把 None 抄给包装函数 ✅。
+
+**修法** ✅：建完跳板、设完 `__name__`/`__qualname__` 之后 ✅，再按 `func_meta[名字]["doc"]` 写 `__doc__` ✅
+（`PyUnicode_FromStringAndSize` + 字节长度 ✅，中文安全 ✅）。
+
+**效果** ✅：装饰器 fuzz 的 `op_simple_decorator` **从 gap 组转进正向组** ✅ ——
+`[5, 'add', '两数相加。', [2]]` **完全一致** ✅（修前是 `[5, '_cratix_dtb_add', None, [2]]` ✅）。
+
+**正向组现在 5 个 op ✅、gap 组剩 4 个 ✅**：
+
+| gap | 现状 ✅ |
+| --- | --- |
+| `op_method_decorators` ✅ | 用 `@trace`（装饰器里 `@functools.wraps(fn)` 是**调用表达式**）✅ -> 整体回退（语义正确 ✅）|
+| `op_wraps_metadata` ✅ | **两层嵌套**（内层 def 里再 def）报 `cratix: closure helper missing` ✅ —— helper 只为"顶层函数的直接内层 def"生成 ✅ |
+| `op_partial_as_decorator` ✅ | 两边都 `TypeError` ✅，只是文案不同 ✅ |
+| `op_singledispatch` ✅ | `@describe.register` 是属性表达式 ✅ -> 回退（语义正确 ✅）|
+
+**测试数** ✅：374（不变 ✅ —— 同一个用例换组 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1270.8 s** ✅ / **374 项测试** ✅）。
+
+覆盖率不变 ✅：标准库 **640 / 642** ✅、函数 **AOT 15017 / 回退 449** ✅、pip **396 / 404** ✅、**AOT 4214 / 305** ✅、**崩溃 0** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
