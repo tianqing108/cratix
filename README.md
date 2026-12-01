@@ -9,6 +9,8 @@
 - **运行期零落盘**：onefile 形态把解释器 / 标准库 / 项目代码全部放进 exe 内存，运行期不写磁盘；
 - **可复现**：连续两次构建产物 sha256 一致。
 
+第一次用？直接看 [上手教程](docs/tutorial.md)（从 `cratix init` 到发布，每步附真实输出）。
+
 完整设计与里程碑见 [docs/PLAN.md](docs/PLAN.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 真实包实测清单（哪些包跑通过 ✅）见 [docs/compat.md](docs/compat.md)。
