@@ -73,16 +73,28 @@ def _compile_one(module_name, source, out_dir, python_prefix, options):
         return "fail", mc.module_reason
     if not mc.supported_names:
         return "fail", "没有可 AOT 化的函数"
-    try:
-        pyd = driver.build_pyd(
-            mc,
-            out_dir,
-            python_prefix=python_prefix,
-            fingerprint=fingerprint,
-            stamp_path=out_dir / (mc.init_symbol[len("PyInit_"):] + ".fp"),
-        )
-    except Exception as exc:  # noqa: BLE001 - 编译失败要回退 ✅
-        return "fail", "C 编译失败：" + str(exc)[:200]
+    # **偶发 OSError 重试一次**（#402）：并行构建（门禁里几十个 e2e 同时跑）时，
+    # Windows 上偶尔在写 `.obj`/`.pyd` 的瞬间拿到 `[Errno 22] Invalid argument`，
+    # 下一毫秒就正常 —— 直接判"C 编译失败"会让 `--strict-aot` 把整次构建判红。
+    last_exc = None
+    for attempt in range(2):
+        try:
+            pyd = driver.build_pyd(
+                mc,
+                out_dir,
+                python_prefix=python_prefix,
+                fingerprint=fingerprint,
+                stamp_path=out_dir / (mc.init_symbol[len("PyInit_"):] + ".fp"),
+            )
+            break
+        except OSError as exc:  # 环境类抖动 ✅：重试一次
+            last_exc = exc
+            if attempt == 1:
+                return "fail", "C 编译失败：" + str(exc)[:200]
+        except Exception as exc:  # noqa: BLE001 - 编译失败要回退 ✅
+            return "fail", "C 编译失败：" + str(exc)[:200]
+    else:  # pragma: no cover - 循环必然 break 或 return
+        return "fail", "C 编译失败：" + str(last_exc)[:200]
     record = _record_for(module_name, source, mc.init_symbol, mc=mc)
     try:
         summary_path.write_text(

@@ -5821,6 +5821,48 @@ hash({Money(5)})   # 源码：TypeError: unhashable type: 'Money'
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#401 函数内 `import` + 嵌套 `class` 的**晚绑定误判**修好了 ✅（#400 填坑 ✅）
+
+**#400 的复现** ✅：
+
+```python
+def f():
+    import abc
+    class Shape(abc.ABC):        # @abc.abstractmethod 也有
+        ...
+    class Square(Shape):         # 引用同一个函数里的前一个类
+        ...
+```
+
+AOT 报 `KeyError: 'abc'` ✅；修完 `abc` 又报 `KeyError: 'Shape'` ✅ —— **同一个根因** ✅。
+
+**根因** ✅：函数内定义的类走"**类工厂**" ✅（#154 那套 ✅）。工厂要不要走"cell 字典 + 晚绑定" ✅，
+取决于 `_bound_before(func, class)` ——"类定义那一刻**已经绑定**的名字" ✅。
+旧实现只认 `ast.Name` 的 **Store** ✅，于是两类**绑定**被漏掉 ✅：
+
+| 漏掉的绑定 | 后果 |
+| --- | --- |
+| `import abc` / `from x import y` ✅ | `abc` 被当成晚绑定 ✅ -> 工厂生成 `_cratix_cells['abc']` ✅ -> `KeyError` ✅ |
+| **嵌套 `def` / `class` 的名字** ✅ | `class Square(Shape)` 里的 `Shape` 被当成晚绑定 ✅ -> `KeyError: 'Shape'` ✅ |
+
+**修法** ✅（8 行 ✅）：`_bound_before` 里 —— ①`Import`/`ImportFrom`（带 asname ✅ / 点号取首段 ✅ / `*` 跳过 ✅）
+按行号算已绑定 ✅；②**嵌套 `def`/`class` 的名字**在它自己那一行之后算已绑定 ✅（仍然**不进**嵌套作用域 ✅）。
+
+**效果** ✅：`tests/test_differential_fuzz_dunder.py` 的 `op_abstract` **加回 FUNCS** ✅ ——
+13 组全绿 ✅，`abc.ABC` + `@abstractmethod`（`Shape()` 报 `TypeError` ✅、`isinstance` 正常 ✅）与源码完全一致 ✅。
+
+**测试数** ✅：371（不变 ✅ —— 只是把移出的用例加回 ✅）。
+
+**门禁首跑红了一次（真发现 ✅）** ✅：单元测试里 `tests/e2e/test_package_cli.py` 的构建步骤报
+"C 编译失败：[Errno 22] Invalid argument" ✅ —— 单独重跑同一条**立刻通过** ✅，
+说明是**并行构建下的偶发环境错误** ✅（几十个 e2e 同时编 C ✅）。
+已加**一次性重试**（#402 ✅）：只捕获 `OSError` ✅，其它异常照旧立刻回退 ✅，不掩盖真错误 ✅。
+
+**本轮验收** ✅：第二跑 `python scripts/check.py` -> **质量门 PASS ✅**（**1620.5 s** ✅ / **371 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

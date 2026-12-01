@@ -386,10 +386,29 @@ def _bound_before(func_node, class_node) -> set:
     def walk(node) -> None:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                # **嵌套 def / class 的名字在它执行后就绑定了**（#400）：
+                # `class Square(Shape)` 里的 `Shape` 是**前一个类**（同一个函数里）✅ ——
+                # 旧口径跳过整个嵌套作用域 ✅ -> `Shape` 被当成都没绑定 ✅ -> cells 查找 KeyError ✅。
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    if getattr(child, "lineno", 0) < limit:
+                        bound.add(child.name)
                 continue  # **不进嵌套作用域** ✅
             if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
                 if getattr(child, "lineno", 0) < limit:
                     bound.add(child.id)
+            elif isinstance(child, (ast.Import, ast.ImportFrom)):
+                # **import 也算绑定**（#400 dunder fuzz 逮到）：
+                # `def f(): import abc; class Shape(abc.ABC): ...` ——
+                # 旧口径只认 `Name` 的 Store ✅，`import abc` 不算 ✅ -> 类工厂以为 `abc` 是晚绑定 ✅
+                # -> 生成 `_cratix_cells['abc']` -> 运行期 `KeyError: 'abc'` ✅。
+                if getattr(child, "lineno", 0) < limit:
+                    for _alias in child.names:
+                        if _alias.asname:
+                            bound.add(_alias.asname)
+                        elif isinstance(child, ast.Import):
+                            bound.add(_alias.name.split(".")[0])
+                        elif _alias.name != "*":
+                            bound.add(_alias.name)
             walk(child)
 
     walk(func_node)

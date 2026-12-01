@@ -7,6 +7,10 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **C 编译偶发 `OSError` 重试一次**（#402）：并行构建时 Windows 偶尔在写 `.obj`/`.pyd` 瞬间拿到
+  `[Errno 22] Invalid argument`，直接判"C 编译失败"会让 `--strict-aot` 把整次构建判红；现在只重试一次，其它异常照旧回退。
+- **函数内 `import` 与嵌套 `class` 名字算"已绑定"**（#400）：类工厂判定"晚绑定"时旧口径只认 `Name` 的 Store，
+  `def f(): import abc; class Shape(abc.ABC): ...; class Square(Shape): ...` 会生成 cells 查找 -> `KeyError`；现在 `import`/`import from` 与**嵌套 def/class 的名字**都算已绑定。
 - **`__eq__` 无 `__hash__` 的类不可哈希**：`PyType_FromSpec` + 建类后挂方法不会走 `type.__new__` 的规则，现在显式补 `__hash__ = None`（`__eq__` 被 `del` 的情况也照顾到）。
 - **`explain --json` 补上报告同名别名**：同时输出 `functions_aot` / `functions_fallback`（与 `report.json` 一致），旧的 `aot` / `fallback` 保留兼容；`docs/architecture.md` 记明推荐用哪套。
 - **类体里绑定过的名字不再做结构体槽位**（`@dataclass` 默认值字段的两种视图）：类创建时类体绑定（`length: int = -1`）会覆盖 `PyMemberDef` 描述符，于是 Python 层读写走实例字典、AOT 快路径读结构体槽位 —— 同一个对象两个值。现在这类字段一律走实例字典（与 CPython 一致）。
