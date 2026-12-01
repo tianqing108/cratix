@@ -2187,6 +2187,9 @@ class FunctionGen:
         # `missing required argument` ✅ 实测 ✅）。
         base = 1 if (self.method_mode and names) else 0
         n_pos = len(names)
+        # **位置-only 参数**（#427）：只能按位置传 ✅
+        _posonly = int(params.get("posonly") or 0)
+        _posonly = min(_posonly, n_pos)
 
         self.emit("/* --- 参数绑定 --- */")
         # **FASTCALL 下这两个声明在函数序言里发** ✅ —— 快路径 `goto` 会**跳过**这里 ✅，
@@ -2200,6 +2203,19 @@ class FunctionGen:
             # **记下"真的声明了"** ✅ —— 清理段必须和这里**完全对应** ✅
             # （以前按 `method_mode` 判 ✅ -> 参数不叫 self 时不声明却清理 ✅ -> `C2065` ✅）
             self.used_shifted = True
+        # **多余的位置参数必须报错**（#427）：以前**静默忽略** ✅
+        # -> `f(1, 2, 3)` 对 `def f(a, b)` 直接算出 3 ✅（源码是 TypeError ✅）✅。
+        # 快路径只在**数目刚好**时 `goto` ✅，所以这里是在**绑定之前**统一挡掉 ✅。
+        if not vararg:
+            _npos_msg = str(n_pos - base)
+            _fn = c_string(str(getattr(self, "func_name", "<func>")))
+            # **方法模式下 unbound 调用会多一个 self 位置参数**（#427 ✅）：
+            # 比如 `__init_subclass__` 由类创建代码按普通函数调用 ✅（cls 在 args[0] ✅）✅。
+            _limit = _npos_msg + (" + ((self != NULL) ? 0 : 1)" if base else "")
+            self.emit("if (PyTuple_GET_SIZE(args) > " + _limit + ") {")
+            self.emit("    PyErr_Format(PyExc_TypeError, \"%s() takes " + _npos_msg + " positional argument" + ("" if _npos_msg == "1" else "s") + " but %d were given\", " + _fn + ", (int)PyTuple_GET_SIZE(args));")
+            self.emit("    goto cratix_error;")
+            self.emit("}")
         # **全位置参数 + 无默认值** ✅ -> **绑定快路径** ✅（#155 ✅）
         # 注意：必须在**所有局部声明之后** ✅ —— 跳过一个带初始化的声明会留下未初始化变量 ✅（实测崩溃 ✅）。
         # **方法描述符（base=1）不走快路径** ✅ —— self 的绑定在下面那段 if/else 里 ✅，
@@ -2256,8 +2272,23 @@ class FunctionGen:
             self.emit("if (" + str(offset) + " < PyTuple_GET_SIZE(args)) {")
             self.emit("    " + var + " = PyTuple_GET_ITEM(args, " + str(offset) + ");")
             self.emit("    Py_INCREF(" + var + ");")
+            # **同一个参数既按位置又按关键字传 = 报错**（#427）：以前关键字那份被
+            # 静默留在 cratix_kw 里 ✅ -> 后面报'缺少其它参数' ✅（文案与行为都不对 ✅）✅。
+            if i - base >= _posonly:
+                self.emit("    if (cratix_kw != NULL && PyDict_GetItemString(cratix_kw, " + c_string(name) + ") != NULL) {")
+                self.emit("        PyErr_Format(PyExc_TypeError, \"%s() got multiple values for argument '%.200s'\", " + c_string(str(getattr(self, "func_name", "<func>"))) + ", " + c_string(name) + ");")
+                self.emit("        goto cratix_error;")
+                self.emit("    }")
             self.emit("} else {")
-            self.emit("    cratix_kwv = cratix_kw ? PyDict_GetItemWithError(cratix_kw, cratix_key_" + c_ident(name) + ") : NULL;")
+            if i - base < _posonly:
+                # **位置-only 参数不许按关键字传**（#427 ✅ 与 CPython 同文案 ✅）
+                self.emit("    if (cratix_kw != NULL && PyDict_GetItemString(cratix_kw, " + c_string(name) + ") != NULL) {")
+                self.emit("        PyErr_Format(PyExc_TypeError, \"%s() got some positional-only arguments passed as keyword arguments: '%.200s'\", " + c_string(str(getattr(self, "func_name", "<func>"))) + ", " + c_string(name) + ");")
+                self.emit("        goto cratix_error;")
+                self.emit("    }")
+                self.emit("    cratix_kwv = NULL;")
+            else:
+                self.emit("    cratix_kwv = cratix_kw ? PyDict_GetItemWithError(cratix_kw, cratix_key_" + c_ident(name) + ") : NULL;")
             self.emit("    if (cratix_kwv != NULL) {")
             self.emit("        " + var + " = cratix_kwv;")
             self.emit("        Py_INCREF(" + var + ");")
@@ -2326,7 +2357,15 @@ class FunctionGen:
             self.emit("}")
         else:
             self.emit("if (cratix_kw != NULL && PyDict_GET_SIZE(cratix_kw) > 0) {")
-            self.emit("    PyErr_SetString(PyExc_TypeError, \"cratix: unexpected keyword argument\");")
+            # **文案与 CPython 对齐**（#427）：`f() got an unexpected keyword argument 'c'` ✅
+            self.emit("    PyObject *cratix_badkey = NULL;")
+            self.emit("    PyObject *cratix_kitem = NULL;")
+            self.emit("    Py_ssize_t cratix_kpos = 0;")
+            self.emit("    if (PyDict_Next(cratix_kw, &cratix_kpos, &cratix_badkey, &cratix_kitem)) {")
+            self.emit("        PyErr_Format(PyExc_TypeError, \"%s() got an unexpected keyword argument '%.200U'\", " + c_string(str(getattr(self, "func_name", "<func>"))) + ", cratix_badkey);")
+            self.emit("    } else {")
+            self.emit("        PyErr_SetString(PyExc_TypeError, \"cratix: unexpected keyword argument\");")
+            self.emit("    }")
             self.emit("    goto cratix_error;")
             self.emit("}")
         # **快路径的落点** ✅ —— 必须在**整个绑定之后** ✅（放前面会跳回绑定 ✅）

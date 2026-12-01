@@ -45,7 +45,7 @@ KIND_FIELDS = {
     "classdef": ("name", "bases", "body", "key"),
     "match": ("cases",),                    # match 语句 ✅ kids: [subject] ✅
     # --- 参数 ---
-    "params": ("names", "defaults", "kwdefaults", "kwonly", "vararg", "kwarg"),
+    "params": ("names", "defaults", "kwdefaults", "kwonly", "vararg", "kwarg", "posonly"),
     # --- 表达式 ---
     "const": ("value",),
     "name": ("id", "ctx"),                   # ctx: load | store | del

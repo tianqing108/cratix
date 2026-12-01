@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **多余的位置参数不再被静默忽略**（#427）：`def f(a, b)` 被 `f(1, 2, 3)` 调用时，AOT 以前直接算出 3 ✅（源码报
+  `TypeError: f() takes 2 positional arguments but 3 were given` ✅）。现在四种参数错误都与 CPython 同类型同文案：多余位置参数 ✅、
+  未知关键字（`got an unexpected keyword argument 'c'` ✅）、位置-only 参数按关键字传 ✅、同一参数既按位置又按关键字传 ✅（`got multiple values for argument 'a'`）✅。
 - **换空缓存（= 换机器）也字节一致了**（#424）：标准库被复制到每进程唯一的临时目录里编译，`co_filename` 带着
   `<key>.tmp.<pid>.<time_ns>`，于是"两份空缓存构建出的整包 sha256 不同"。现在编译完统一把 `.pyc` 里的路径换成
   `<stdlib>/<相对路径>`（含嵌套 code），并把 code 里的字符串驻留规范化；e2e 用**两份空缓存各跑两次**钉住（四次 sha256 全等）。

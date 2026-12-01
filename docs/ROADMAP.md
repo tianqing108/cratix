@@ -6734,6 +6734,47 @@ y  ...\Temp\canon196b_xxx\cb\4d184dc5cc5617eb.tmp.38392.1796129858035615400\_
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1536.7 s** ✅ / **385 项测试** ✅ / **16 份文档** ✅）。
 
 
+## 追加：#427 抓到一个**静默算错**的 bug：多余位置参数被忽略 ✅
+
+**怎么发现的** ✅：本来想验证"错误文案对不对" ✅，随手写了三个探针 ✅ ——
+结果第一条就不是文案问题 ✅：
+
+```python
+def f(a, b):
+    return a + b
+
+f(1, 2, 3)
+```
+
+| 实现 ✅ | 结果 ✅ |
+| --- | --- |
+| CPython ✅ | `TypeError: f() takes 2 positional arguments but 3 were given` ✅ |
+| cratix AOT（修前） ✅ | **`3`** ✅ —— 多出来的参数**被静默丢掉** ✅ |
+
+**这比崩溃危险得多** ✅：调用方把参数个数写错 ✅，AOT 会**悄悄给出一个看起来正常的结果** ✅。
+这也说明为什么"结果一致"的差分测试要覆盖**错误路径** ✅，而不只是 happy path ✅。
+
+**修法**（`codegen.emit_binding` ✅）：绑定之前先挡 ✅
+
+- **多余位置参数** ✅：`PyTuple_GET_SIZE(args) > 位置参数个数` -> `%s() takes N positional arguments but M were given` ✅
+  （方法模式下 unbound 调用会多一个 self ✅ -> 阈值 `+ ((self != NULL) ? 0 : 1)` ✅ —— 不然 `__init_subclass__` 会被误伤 ✅，实测踩到过 ✅）✅；
+- **未知关键字** ✅：`PyDict_Next` 取第一个多余键 ✅ -> `%s() got an unexpected keyword argument 'k'` ✅（以前是 `cratix: unexpected keyword argument` ✅）；
+- **位置-only 参数按关键字传** ✅：builder 现在把 `posonly` 个数带进 IR ✅（`ir.py` 的 `params` 字段表也加了 ✅），
+  这些名字不再参与关键字查找 ✅ -> `%s() got some positional-only arguments passed as keyword arguments: 'a'` ✅；
+- **同一参数传两次** ✅：位置分支里发现同名关键词 ✅ -> `%s() got multiple values for argument 'a'` ✅。
+
+**验证** ✅：新增 `tests/test_call_argument_errors.py` ✅（5 项 ✅：四种错误 + `*args/**kwargs` 仍正常 ✅），
+类型与**文案**都与源码一致 ✅；类 / 闭包 / 内建方法 / 现代语法 / dunder 五套 fuzz **全绿** ✅。
+
+**一个过程中的教训** ✅：第一版把"多余参数"检查写在**方法模式下也生效** ✅ -> `__init_subclass__` 立刻报
+`takes 0 positional arguments but 1 were given` ✅（它由类创建代码按普通函数调用 ✅，cls 在 args[0] ✅）。
+**跑真实 fuzz 才发现** ✅ —— 只测自己写的例子会漏 ✅。
+
+**测试数** ✅：385 -> **386** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1441.3 s** ✅ / **386 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

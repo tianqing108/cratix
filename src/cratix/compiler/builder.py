@@ -53,6 +53,9 @@ def build_params(args: ast.arguments) -> ir.Node:
         kwonly=kwonly,
         vararg=vararg,
         kwarg=kwarg,
+        # **位置-only 的个数**（#427）：这些名字**不能**从关键字传 ✅，
+        # 以前不知道这件事 ✅ -> `def f(a, /)` 也能 `f(a=1)` ✅（源码报 TypeError ✅）✅。
+        posonly=len(getattr(args, "posonlyargs", [])),
     )
 
 
