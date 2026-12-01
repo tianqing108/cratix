@@ -140,6 +140,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`cratix cache --json` 带机器标识**（#439）：每项多了 `key`（`stdlib` / `compress` / `stub`），与 `cache clear --name` 取值一致 ✅；
+  新增 `tests/e2e/test_cache_command.py`：三处缓存指到临时目录 ✅ -> 构建 ✅ -> `cache --json` 看体积 ✅ -> `cache clear --name stdlib` ✅ -> 只剩 stdlib 被清 ✅ -> 再构建并跑产物 ✅。
 - **重名顶层函数不再整模块回退**（#438）：以前一个模块里出现同名 `def`（`importlib.resources._common` 用 `_` 当临时名）就整模块按源码执行 ✅；
   现在每个同名 def 都做成"**在源码位置 exec**"的回退函数 ✅ —— 语句顺序天然正确（`x = f()` 在两次 def 之间时拿到前一个 ✅），整模块照常 AOT ✅。
 - **作用域规则差分**（`tests/test_scope_semantics.py`）：类体推导式能看类名但内部看不到类作用域（`NameError`）✅、

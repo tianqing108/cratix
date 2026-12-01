@@ -921,6 +921,10 @@ def _cmd_doctor(args) -> int:
     return EXIT_OK
 
 
+def _cache_key(name: str) -> str:
+    """缓存的中文显示名 -> 机器标识（与 `cache clear --name` 取值一致）。"""
+    return {"标准库": "stdlib", "压缩": "compress", "stub": "stub"}.get(name, name)
+
 def _cmd_cache(args) -> int:
     """**共享缓存的管理入口** —— 看体积 / 清掉。
 
@@ -939,8 +943,15 @@ def _cmd_cache(args) -> int:
     if action == "list":
         if as_json:
             print(_json.dumps({
+                # **`key` 是给机器用的稳定标识**（#439）：`name` 是中文显示名，
+                # CI 里按 `name` 过滤既别扭也容易随文案变；`key` 与 `--name` 取值一致。
                 "caches": [
-                    {"name": name, "path": str(path), "bytes": size}
+                    {
+                        "key": _cache_key(name),
+                        "name": name,
+                        "path": str(path),
+                        "bytes": size,
+                    }
                     for name, path, size in rows
                 ],
                 "total_bytes": sum(size for _n, _p, size in rows),

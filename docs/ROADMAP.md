@@ -7036,6 +7036,34 @@ cratix_t5 = PyNumber_InPlaceAdd(v_count, cratix_t4);   /* ← v_count 可能是 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1547.7 s** ✅ / **392 项测试** ✅）。
 
 
+## 追加：#439 `cratix cache` 的 e2e + 机器标识 ✅
+
+**为什么挑这个** ✅：`cache clear` 是**删东西**的命令 ✅ —— 删错目录、或清完构建起不来 ✅，
+用户会直接丢工作环境 ✅。而它以前**没有一条测试** ✅。
+
+**新测试** ✅（`tests/e2e/test_cache_command.py` ✅，三处缓存都用 `CRATIX_*_CACHE` 指到临时目录 ✅）：
+
+| 步骤 ✅ | 断言 ✅ |
+| --- | --- |
+| `init` + 改 aot + `build` ✅ | 构建成功 ✅、标准库缓存目录里有 `.pyc` ✅ |
+| `cache --json` ✅ | 三处缓存都在（`stdlib` / `compress` / `stub` ✅）、标准库 `bytes > 0` ✅ |
+| `cache clear --name stdlib --json` ✅ | 标准库缓存被清 ✅、**stub 缓存没被连带清** ✅ |
+| 再 `build` + 跑产物 ✅ | 构建成功 ✅、`hello, world` 正常 ✅ |
+
+**顺带修了 JSON 的可机读性** ✅：以前 `caches[].name` 是**中文显示名**（`标准库` ✅ / `压缩` ✅）✅，
+CI 按它过滤既别扭又怕文案改 ✅。现在每项多一个 **`key`** ✅（`stdlib` / `compress` / `stub` ✅）✅ ——
+与 `cache clear --name` 的取值完全一致 ✅。
+
+**这轮也试了一件没成的事** ✅：想让**模块级 lambda 里带 `yield`**（`_collections_abc` 的 `type((lambda: (yield))())` ✅）
+按源码求值 ✅，从而把标准库推到 **642/642** ✅。链路要穿过 `driver -> codegen -> FunctionGen` ✅，
+而这轮时间只够改一半 ✅ —— **改到一半的代码已经回滚** ✅（`git checkout` ✅，不留半成品 ✅），
+思路记在这里 ✅：模块级 lambda 的闭包环境就是 globals ✅ -> `PyRun_String(源码, Py_eval_input, globals, globals)` 语义一致 ✅。
+
+**测试数** ✅：392 -> **393** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1608.5 s** ✅ / **393 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
