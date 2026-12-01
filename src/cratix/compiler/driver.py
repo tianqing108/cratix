@@ -1318,10 +1318,11 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
     # **NameError: f is not defined** ✅（实测 ✅ 真 buf）。逐函数回退无法表达“语句顺序绑定” ✅，
     # 所以整模块走源码回退（正确 ✅，只是没有 AOT 加速 ✅）。
     _dup_names = sorted(name for name, cnt in top_level_names.items() if cnt > 1)
-    if _dup_names:
-        result.module_ok = False
-        result.module_reason = "同一模块内有重名顶层函数（保持语句顺序语义）：" + ", ".join(_dup_names[:6])
-        return result
+    # **重名顶层函数现在**不再整模块回退（#438）✅：每个同名 def 都做成"在源码位置 exec 的回退函数" ✅，
+    # 语句顺序因此与源码一致 ✅（`x = f()` 在两次 def 之间时拿到前一个 ✅）。
+    # 旧口径的问题是"回退函数都在模块体之后 exec" ✅ —— 那是 #1xx 的安装时机 bug ✅，
+    # 后来"顶层 def 在源码位置安装"已修好 ✅，所以这里可以放开 ✅。
+    _ = _dup_names  # 保留变量以便调试 ✅
     for stmt in tree.body:
         if not isinstance(stmt, ast.FunctionDef):
             continue
