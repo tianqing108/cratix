@@ -6537,6 +6537,40 @@ def _design_fallback_count(reasons) -> int: ...   # 大小写不敏感（YieldFr
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1416.9 s** ✅ / **380 项测试** ✅）。
 
 
+## 追加：#422 导入语义的差分 e2e ✅（源码 vs AOT 逐行比 ✅）
+
+**为什么要它** ✅：导入是 AOT 最容易出"微妙差异"的地方 ✅ —— 包的再导出 ✅、循环导入 ✅、
+函数内延迟导入 ✅、`importlib` ✅、`exec` 里的 import ✅，任何一处顺序不对 ✅，
+用户看到的都是 `AttributeError` 或 `None` ✅ ✅。
+
+**测试形态** ✅：`tests/e2e/test_import_semantics.py` ✅ —— 同一份项目 ✅
+**先用 CPython 源码跑一遍** ✅（`python -c "import app.main as m; m.main()"` ✅），
+**再用 `cratix build` + 产物跑一遍** ✅，**逐行比较 stdout** ✅。
+
+**覆盖的形态** ✅：
+
+| 形态 ✅ | 断言 ✅ |
+| --- | --- |
+| 包 `__all__` + `from .alpha import alpha` 再导出 ✅ | `all=alpha,describe` ✅、`star=<x>` ✅ |
+| 循环导入 ✅（`alpha` <-> `beta` ✅） | `alpha()` 与 `beta_value()` 都能跑 ✅ |
+| 函数内相对导入 ✅（`from . import alpha` ✅） | `lazy=altago...` 一致 ✅ |
+| `importlib.import_module("app.alpha")` ✅ | `module=...` 一致 ✅ |
+| `exec("from app.helpers import describe as d")` ✅ | `exec=<z>` ✅ |
+| 子模块对象 ✅ | `name=app.beta` ✅ |
+
+**结果** ✅：**8 行输出完全一致** ✅，一次通过 ✅。
+
+**顺手纠正一个我自己的误判** ✅：第一版探针里写了 `__import__("app").alpha.alpha()` ✅ ——
+AOT 报 `AttributeError: 'builtin_function_or_method' object has no attribute 'alpha'` ✅，
+我一度以为找到了 bug ✅；**先跑源码**确认 ✅ —— **源码也是同样的 AttributeError** ✅
+（`from .alpha import alpha` 把子模块属性覆盖成了函数 ✅）✅。**这正是差分测试的价值** ✅：
+先确定"正确答案是什么" ✅，再谈 AOT 对不对 ✅。
+
+**测试数** ✅：380 -> **381** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1344.5 s** ✅ / **381 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

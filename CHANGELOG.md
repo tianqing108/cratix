@@ -115,6 +115,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **导入语义差分 e2e**（`tests/e2e/test_import_semantics.py`）：同一份多模块项目先源码跑、再 AOT 产物跑，逐行比 stdout ✅；
+  覆盖包的 `__all__` 再导出 ✅、循环导入（函数内延迟导入打破） ✅、函数内相对导入 ✅、`importlib.import_module` ✅、`exec("from ... import ...")` ✅、子模块 `__name__` ✅。
 - **`explain` 拆出"设计性回退"**（#421）：生成器 / async / `yield from` 与真缺口分开计数 ✅，
   文本输出多一行「其中生成器/async N（设计如此），其它 M」，JSON 多出 `generator_fallbacks` / `other_fallbacks` 两个字段 ✅；
   `docs/aot-coverage.md` 补了构成表 ✅（标准库 **397 / 436 是设计性回退** ✅，非生成器函数覆盖率 **99.7%** ✅）。
