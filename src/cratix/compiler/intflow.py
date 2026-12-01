@@ -128,6 +128,16 @@ def analyze_int_locals(func_node, locals_: set) -> dict:
     # **第 2/3 条** ✅：每次赋值都要是 int 表达式 ✅（反复迭代到不动点 ✅）
     # **已经被"赋值语句"这一层处理过的目标节点** ✅ —— 否则下面那个通用的
     # "Name 且是 Store" 又会把它们当成"其它赋值形状" ✅ -> 一个都判不出来 ✅（实测 ✅）
+    # **链式赋值**（`left = right = 7` ✅）先挡掉整数优化（#434 ✅ 实测访问违例 ✅）：
+    # 这种形态走的写入路径没有维护"只住 C 值"的 tag/槽位不变式 ✅ ->
+    # 后续按装箱读时槽位是 NULL ✅ -> 崩 ✅。等写入路径统一了再放开 ✅。
+    for sub in _walk_own(func_node):
+        if isinstance(sub, ast.Assign) and len(sub.targets) > 1:
+            for target in sub.targets:
+                for node_name in ast.walk(target):
+                    if isinstance(node_name, ast.Name):
+                        block(node_name.id, "链式赋值目标（#434）")
+
     handled: set = set()
     for sub in _walk_own(func_node):
         if isinstance(sub, ast.Assign) and len(sub.targets) == 1 and isinstance(sub.targets[0], ast.Name):

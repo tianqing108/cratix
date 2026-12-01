@@ -3918,8 +3918,21 @@ class FunctionGen:
                 return
             value = self.emit_expr(node.kids[0])
             self.track_local_type(node)
+            if len(targets) == 1:
+                self.emit_assign(targets[0], value)
+                return
+            # **链式赋值**（`a = b = v` ✅ #435 实测访问违例 ✅）：
+            # `emit_assign` 会**接管** value 的所有权并把它置 NULL ✅ ——
+            # 直接循环赋值时第二个目标拿到的是 NULL ✅ -> 后面按装箱读就崩 ✅。
+            # 这里给每个目标各 INCREF 一次 ✅，最后再放掉 value 自己那一份 ✅。
             for target in targets:
-                self.emit_assign(target, value)
+                # **每个目标拿自己的一份引用**：`emit_assign` 会吃掉传入的变量 ✅
+                self.emit("Py_INCREF(" + value + ");")
+                part = self.new_tmp()
+                self.emit(part + " = " + value + ";")
+                self.emit_assign(target, part)
+            self.emit("Py_DECREF(" + value + ");")
+            self.emit(value + " = NULL;")
             return
         if kind == "augassign":
             target = node.get("target")
@@ -3941,7 +3954,12 @@ class FunctionGen:
                     self.emit("if (" + _ib + ") { " + _cur + " = PyLong_FromLongLong(" + _iv + "); if (" + _cur + " == NULL) goto cratix_error; }")
                     self.emit("else { " + _cur + " = " + var + "; Py_INCREF(" + _cur + "); }")
                     tmp = self.new_tmp()
-                    self.emit(tmp + " = " + fn + "(" + _cur + ", " + rhs + ");")
+                    if fn == "PyNumber_InPlacePower":
+                        # **`**=` 是三参 API**（#433 ✅）：`PyNumber_InPlacePower(base, exp, mod)` ✅
+                        # —— 以前按两个参数生成 ✅ -> C2198 编译失败 ✅（实测 ✅）✅。
+                        self.emit(tmp + " = " + fn + "(" + _cur + ", " + rhs + ", Py_None);")
+                    else:
+                        self.emit(tmp + " = " + fn + "(" + _cur + ", " + rhs + ");")
                     self.emit("if (" + tmp + " == NULL) goto cratix_error;")
                     self.emit("Py_XDECREF(" + _cur + ");")
                     self.emit(_cur + " = NULL;")
@@ -3956,7 +3974,11 @@ class FunctionGen:
                 # PyNumber_InPlaceAdd 可能**原地返回同一个对象** ✅（list ✅）
                 # → 用 Py_XSETREF ✅（先 DECREF 旧值 ✅ 再接管新引用 ✅）
                 tmp = self.new_tmp()
-                self.emit(tmp + " = " + fn + "(" + var + ", " + rhs + ");")
+                if fn == "PyNumber_InPlacePower":
+                    # **`**=` 是三参 API**（#433）：PyNumber_InPlacePower(base, exp, mod)
+                    self.emit(tmp + " = " + fn + "(" + var + ", " + rhs + ", Py_None);")
+                else:
+                    self.emit(tmp + " = " + fn + "(" + var + ", " + rhs + ");")
                 self.emit("if (" + tmp + " == NULL) goto cratix_error;")
                 self.emit("Py_XDECREF(" + rhs + ");")
                 self.emit(rhs + " = NULL;")
@@ -3970,7 +3992,11 @@ class FunctionGen:
                     raise Unsupported("复合赋值：未知运算符")
                 current = self.emit_expr(target)
                 other = self.new_tmp()
-                self.emit(other + " = " + fn + "(" + current + ", " + rhs + ");")
+                if fn == "PyNumber_InPlacePower":
+                    # **`**=` 是三参 API**（#433）：PyNumber_InPlacePower(base, exp, mod)
+                    self.emit(other + " = " + fn + "(" + current + ", " + rhs + ", Py_None);")
+                else:
+                    self.emit(other + " = " + fn + "(" + current + ", " + rhs + ");")
                 self.emit("if (" + other + " == NULL) goto cratix_error;")
                 self.emit_assign(target, other)
                 return
