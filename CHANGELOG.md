@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **修好"第一次构建与之后几次字节不同"**（#423）：`marshal` 对重复出现的字符串写引用（`TYPE_STRINGREF`）✅，
+  而"两个等值字符串是不是同一个对象"取决于上一次构建留下的驻留状态 ✅ -> `meta.marshal` 编成 10536 / 10554 两种字节 ✅，整包 sha256 跟着变 ✅。
+  现在 `marshal.dumps(_canonical_manifest(manifest))` 先递归 `sys.intern` 所有字符串 ✅，同输入同字节 ✅（新增 e2e 钉住 ✅）。
 - **带注解的内层 def 也走闭包工厂**（#415）：以前会给裸 C 函数设 `__annotations__` -> `AttributeError`；现在有注解就包装成普通函数对象。
 - **`<外层函数>.<locals>.<类>` 的 `__qualname__`**：内联类工厂以前把类名暴露成 `_cratix_cls_factory_0.<locals>.Point`，`@dataclass` 的 `__repr__` 直接把这个内部名打给用户；现在建类时显式设回源码的 qualname。
 - **缺参数的错误文案与 CPython 对齐**：从 `cratix: missing required argument: a` 变成 `f() missing 1 required positional argument: 'a'`。

@@ -6571,6 +6571,44 @@ AOT 报 `AttributeError: 'builtin_function_or_method' object has no attribute 'a
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1344.5 s** ✅ / **381 项测试** ✅）。
 
 
+## 追加：#423 真的抓到并修好了「**构建不可复现**」✅
+
+**怎么发现的** ✅：本来这轮只想写一篇教程 ✅，验证「两次构建 sha256 一致」时顺手跑了一下 ✅ ——
+**结果不一致** ✅：`98c33aa3…` vs `efcf0a5a…` ✅。而 README / `architecture.md` 都写着「字节可复现」✅。
+
+**定位过程（全部靠实测 ✅）** ✅：
+
+1. 连跑 4 次 ✅：`build1 ≠ build2 == build3 == build4` ✅ —— 只有**第一次**不一样 ✅；
+2. 把两次产物当 zip 逐条目比 CRC ✅：**只有一个条目不同** —— `meta.marshal`（10536 vs 10554 ✅，差 18 字节 ✅）；
+3. 解 `marshal` 比内容 ✅：**解码后完全相等** ✅ ✅ —— 说明差的是**编码**不是数据 ✅；
+4. 于是定位 ✅：`marshal` 对**重复出现的同一个字符串对象**写引用（`TYPE_STRINGREF` ✅），
+   而「两个等值字符串是不是同一个对象」取决于**进程里已有的驻留状态** ✅ —— 第一次构建时某些字符串还没驻留 ✅，
+   写入引用表的方式就不同 ✅ -> 字节不同 ✅。
+
+**修法** ✅（`src/cratix/packaging/payload.py` ✅）：
+
+```python
+def _canonical_manifest(obj):
+    if isinstance(obj, str):
+        return sys.intern(obj)          # 等值串 -> 同一个对象 -> 引用表固定
+    if isinstance(obj, dict):
+        return {_canonical_manifest(k): _canonical_manifest(v) for k, v in obj.items()}
+    ...  # list / tuple 同理；顺序不动（那是语义）
+```
+
+然后 `marshal.dumps(_canonical_manifest(manifest))` ✅。
+
+**验证** ✅：同一项目连跑两次 ✅ -> **sha256 完全相同** ✅（两个不同的临时项目各跑两次 ✅，各自内部都一致 ✅）。
+**新增回归** ✅：`tests/e2e/test_reproducible_build.py`（`init` -> 改 aot -> build 两次 -> 比 sha256 ✅）。
+
+**如实记一条边界** ✅：**跨不同目录**的构建**不保证**同字节 ✅（路径本身会进 manifest ✅）——
+测试与文档都按「同一路径、同一输入」这个口径写 ✅。
+
+**测试数** ✅：381 -> **382** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1318.0 s** ✅ / **382 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

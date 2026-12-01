@@ -2048,6 +2048,28 @@ def precompress_deflate(entries: dict[str, bytes], cache_dir: Path, workers: int
     return out
 
 
+def _canonical_manifest(obj):
+    """**marshal 编码前的规范化**（#423）—— 为了字节级可复现。
+
+    `marshal` 对**重复出现的同一个字符串对象**会写引用（`TYPE_STRINGREF`），
+    而"两个等值字符串是不是同一个对象"取决于上一次构建留下的**驻留状态**：
+    于是同样的 manifest 可能编成 10536 与 10554 两种字节 —— 实测第一次构建与
+    之后几次的 `meta.marshal` 就是这样差的 18 字节（整包 sha256 跟着变）。
+
+    这里把所有字符串 `sys.intern` 一遍：等值字符串必然**同一个对象** ⇒
+    引用表与编码顺序固定 ⇒ 同输入同字节。dict/list 的**顺序不动**（那是语义）。
+    """
+    if isinstance(obj, str):
+        return sys.intern(obj)
+    if isinstance(obj, dict):
+        return {_canonical_manifest(k): _canonical_manifest(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_canonical_manifest(item) for item in obj]
+    if isinstance(obj, tuple):
+        return tuple(_canonical_manifest(item) for item in obj)
+    return obj
+
+
 def write_payload(path: Path, entries: dict[str, bytes], manifest: dict, cache_dir: Path | None = None,
                   workers: int = 0) -> Path:
     """写出 zip 载荷（策略见 entry_compress_type ✅）。
@@ -2135,7 +2157,7 @@ def write_payload(path: Path, entries: dict[str, bytes], manifest: dict, cache_d
             # `meta.json` 仍然写 ✅（诊断/兼容/工具都能读 ✅）；旧产物没有这个条目时引导自动回退 ✅。
             zf.writestr(
                 _zinfo("meta.marshal"),
-                marshal.dumps(manifest),
+                marshal.dumps(_canonical_manifest(manifest)),
                 compress_type=zipfile.ZIP_STORED,
             )
             with _precompressed_writer(_order):
