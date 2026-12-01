@@ -115,6 +115,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **现代语法差分 fuzz**（`tests/test_differential_fuzz_modern_syntax.py`）：海象运算符（含推导式里）、f-string 嵌套/对齐/转换、位置-only 参数、
+  `except*` + `ExceptionGroup`、`@dataclass(slots=True, frozen=True, kw_only=True)`、`match` 类模式 + guard、PEP 604 联合类型与内建泛型注解、缺参数错误文案 —— 8 组全与源码一致。
 - **装饰器差分 fuzz**（`tests/test_differential_fuzz_decorators.py`）：带参装饰器（三层）、类装饰器、`staticmethod`/`classmethod`/`property` 组合、`lru_cache` + 递归 —— 4 组全与源码一致。
 - **fuzz 逮到一类真 bug（未修，钉成 expectedFailure）**：**内层 `def` 上的装饰器被丢掉**（嵌套 def 走 `functools.partial` 路径）—— `@functools.wraps` 出来是 partial（没有 `__name__`）、装饰器叠加直接失效、`singledispatch` 注册不生效、`partial` 当装饰器时语义不一致。
 - **dunder 协议差分 fuzz**（`tests/test_differential_fuzz_dunder.py`）：`__call__` / `__bool__` / `__hash__`+`__eq__`+`__lt__`（集合去重、字典键、排序）/ `__format__` / `__bytes__` / `__index__` / `__reversed__` / `dict.__missing__` / `__enter__`+`__exit__`（含抑制异常）/ `__set_name__` / `__init_subclass__` / 反射运算 `__radd__` / 原地 `__iadd__` / `NotImplemented` / `operator` 模块 —— 12 组与源码一致。

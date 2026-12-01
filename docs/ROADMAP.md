@@ -6356,6 +6356,35 @@ if argnames:
 覆盖率不变 ✅：标准库 **640 / 642** ✅、**AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
 
 
+## 追加：#416 现代语法 fuzz **落地了** ✅（8 组全绿 ✅）
+
+上一轮把测试删了止损 ✅，这轮用**整份重生成**的方式重写 ✅（不再对 JSON 转义做手术 ✅）。
+
+**8 组覆盖** ✅：
+
+| op ✅ | 覆盖什么 ✅ |
+| --- | --- |
+| `op_walrus` ✅ | 海象在 `while` 与**推导式条件**里 ✅ |
+| `op_fstring_nested` ✅ | 对齐 `{name:>{width}}` ✅、嵌套 `f"{f'{name}'}"` ✅、`!r` ✅、表达式 ✅ |
+| `op_call_shapes` / `op_missing_single_argument` ✅ | 位置-only + kw-only 的**正常调用** ✅ 与**缺一个参数**的文案 ✅ |
+| `op_except_star` ✅ | `except*` 分支各拿自己的 `ExceptionGroup` ✅ |
+| `op_dataclass_options` ✅ | `slots=True` + `frozen=True` + `kw_only=True` 一起用 ✅（写字段报 `FrozenInstanceError` ✅、`repr` 正常 ✅）|
+| `op_match_class_and_guard` ✅ | 类模式 + `__match_args__` + `guard` ✅ 三个分支都命中 ✅ |
+| `op_union_and_generics` ✅ | `int | str` 注解与 `list[int]` 局部注解 ✅ |
+
+**上一轮修的三处 bug 都在这套用例里被覆盖到了** ✅：带注解的内层 def ✅（`describe` ✅）、
+内联类 `__qualname__` ✅（`repr(Point(...))` ✅）、缺参数文案 ✅。
+
+**已知差（写进测试文档字符串 ✅）** ✅：缺**多个**参数时 CPython 会列全 ✅（`'a' and 'b'` ✅），
+我们只报第一个 ✅；单参数缺失已对齐 ✅。
+
+**测试数** ✅：374 -> **375** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1328.2 s** ✅ / **375 项测试** ✅）。
+
+覆盖率不变 ✅：标准库 **640 / 642** ✅、**AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
