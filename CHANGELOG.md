@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **`__slots__` 生效后暴露的一个真 bug（未修，记 ROADMAP #405）**：`except` 里、**嵌套 try 之前**赋的局部变量，
+  在内层 handler 里读到 `<NULL>`（源码是正常值）—— 生成的 C 里"读 `v_before`"排在"写 `v_before`"之前，
+  嵌套 handler 体被提前发射。这也是 #404 遗留的"两层嵌套 `__context__` 还不对"的**同一个根因**。
 - **handler 把异常状态交给解释器了**（#404）：命中 `except` 时用 `PyErr_SetExcInfo` 设**完整三元组**、出 handler 时恢复。
   于是 `except` 里 `sys.exc_info()` 的 kind/value 与源码一致，`except` 里抛新异常会**自动**补 `__context__`，
   `raise X from None` 的 `__suppress_context__` 也正确（traceback 仍无帧 —— 已知限制 #205）。
