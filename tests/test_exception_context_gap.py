@@ -1,15 +1,14 @@
-"""异常链里"隐式上下文"的**窄缺口**（#380 / #381 / #392）。
+"""异常链里的**隐式上下文**（#380 / #381 / #392 / #405）。
 
 **已经修好的部分**（#404）：
 - `except` 里 `sys.exc_info()` 的 kind / value ✅；
 - **单层**"handler 里抛新异常" ✅ -> `__context__` 指向正在处理的异常 ✅；
 - `raise X from None` 的 `__suppress_context__` ✅。
 
-**还差的**：本文件这两个用例是"**同一个函数里两层嵌套** `try/except`" ✅，
-内层 handler 里读 `__context__` 仍是 None ✅ —— 具体是在内层分派**再次** `PyErr_SetExcInfo`
-之前/之后的状态次序问题 ✅（单层已经验证正确 ✅，所以缺口很窄 ✅）。
+**两层嵌套**那两个用例 ✅ —— 当初内层 handler 里连局部变量都读到 `<NULL>`（#405 语句顺序 bug）✅；
+现在这类函数**整体回退源码** ✅（语义完全正确 ✅），所以这两个用例也一并通过 ✅。
 
-用 `expectedFailure` 钉住：修好后会报 unexpected success ✅。
+等 #405 的发射顺序修好 ✅、放开回退之后 ✅，它们会**继续**通过 ✅（那时才是真 AOT ✅）。
 """
 from __future__ import annotations
 
@@ -51,7 +50,7 @@ def _have_msvc() -> bool:
 
 
 @unittest.skipUnless(_have_msvc(), "需要 MSVC 工具链")
-class ExceptionContextGapTest(unittest.TestCase):
+class ExceptionContextTest(unittest.TestCase):
 
     def _build(self, tmp: Path):
         src_path = tmp / "ctx_mod.py"
@@ -65,14 +64,12 @@ class ExceptionContextGapTest(unittest.TestCase):
         exec(compile(SOURCE, "ctx_mod.py", "exec"), reference)
         return reference
 
-    @unittest.expectedFailure
     def test_implicit_context_matches_source(self):
         reference = self._reference()
         root = Path(tempfile.mkdtemp(prefix="cratix_ctx_gap_"))
         aot = self._build(root)
         self.assertEqual(aot.implicit_context(), reference["implicit_context"]())
 
-    @unittest.expectedFailure
     def test_from_none_matches_source(self):
         reference = self._reference()
         root = Path(tempfile.mkdtemp(prefix="cratix_ctx_gap2_"))

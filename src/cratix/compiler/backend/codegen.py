@@ -2963,6 +2963,15 @@ class FunctionGen:
             raise Unsupported("没有 handler 的 try")
         if len(handlers) > MAX_TRY_HANDLERS:
             raise Unsupported("try 的 handler 过多")
+        # **handler 里再嵌套 `try`：暂时回退**（#405 ✅）。
+        # 现在的实现把 handler 体**先攒成行列表**、再在分派块里发射 ✅；handler 里的嵌套 try 会让
+        # "嵌套 handler 体"排到"嵌套 try 之前的语句"**前面** ✅ -> 那些语句赋的局部变量读到 NULL ✅
+        # （实测：`except: before = 42; try: ... except: return [before]` -> `[<NULL>]` ✅）。
+        # 语义正确的做法是先回退到源码 ✅（语句顺序 bug 修好后再放开 ✅）。
+        for _handler in handlers:
+            for _stmt in _handler.kids:
+                if _stmt.kind in ("try", "with"):
+                    raise Unsupported("except 里嵌套 try/with（语句顺序待修 #405）")
         try_id = len(self.try_blocks)
         label_id = self.try_label_index
         self.try_label_index += 1
