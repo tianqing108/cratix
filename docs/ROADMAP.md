@@ -6083,6 +6083,38 @@ pip **396 / 404** ✅、函数 **AOT 4220 / 回退 299** ✅；**崩溃 0** ✅ 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1233.3 s** ✅ / **372 项测试** ✅）。
 
 
+## 追加：#408 装饰器 fuzz ✅：**内层 `def` 的装饰器被丢掉** ✅（真 bug ✅ 已钉住 ✅）
+
+**新 fuzz** ✅ 9 组 ✅ —— 其中 **4 组已一致** ✅：带参装饰器（三层 ✅）、类装饰器 ✅、
+`staticmethod`/`classmethod`/`property` 组合 ✅、`lru_cache` + 递归（`cache_info().hits` ✅）。
+
+**5 组暴露了同一类 bug** ✅ —— **内层 `def` 上的装饰器失效** ✅：
+
+| 形状 | 源码 | AOT |
+| --- | --- | --- |
+| 内层 `@functools.wraps(fn)` 的 wrapper ✅ | `add.__name__ == "add"` ✅ | **`functools.partial` 没有 `__name__`** ✅ |
+| `@outer` 包内层 `named` ✅ | `__name__`/`__doc__` 保留 ✅ | `_cratix_inner_4` / `None` ✅ |
+| `@first @second` 叠加 ✅ | `first(second(1))` ✅ | **`1`**（装饰器整个丢了 ✅） |
+| `functools.partial(...)` 当装饰器 ✅ | 源码 `TypeError` ✅ | AOT 跑通 ✅（语义不一致 ✅） |
+| `@singledispatch` + `.register` ✅ | `int`/`str`/`obj` ✅ | 全 `obj` ✅ |
+
+**根因方向（下轮做 ✅）** ✅：内层 `def` 走"**嵌套 def**"机制 ✅ —— 它把函数对象装进 cell/partial ✅，
+**装饰器这一步没有参与** ✅（模块级 `def` 的装饰器路径是单独的 ✅）。所以：
+
+1. 内层 def 生成完之后 ✅，要按逆序应用 `decorators` ✅（和模块级同一套逻辑 ✅）；
+2. `functools.wraps` 之所以 `AttributeError` ✅，是因为 `wrapper` 被包成了 partial ✅ ——
+   应用装饰器后应直接得到**函数对象** ✅（partial 只该出现在"捕获"这一层 ✅，不该暴露给用户 ✅）。
+
+**测试口径** ✅：能过 4 组放 `test_supported_decorators_match_source`（正向 ✅、**0 回退** ✅）；
+5 个已知缺口放 `test_known_gaps_still_differ`（`expectedFailure` ✅）—— 修好后报 **unexpected success** ✅。
+
+**测试数** ✅：372 -> **374** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1258.1 s** ✅ / **374 项测试** ✅）。
+
+覆盖率不变 ✅：标准库 **640 / 642** ✅、函数 **AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
