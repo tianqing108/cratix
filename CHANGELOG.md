@@ -115,6 +115,9 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **内建类型方法面 fuzz**（`tests/test_differential_fuzz_builtin_methods.py`）：list 的 `sort(key=/reverse=)` 与增删查、dict 合并运算符与 `fromkeys`、
+  `str.removeprefix/removesuffix/zfill/ljust/rjust/center`、`splitlines(keepends)`/`translate`/`partition`、bytes/bytearray、set 六个集合方法、
+  tuple 方法、`int.bit_length/to_bytes/from_bytes`、`float.is_integer/as_integer_ratio`、`divmod`/`round`/`pow`、链式比较、slice 对象、frozenset/Counter —— 12 组全与源码一致、0 回退。
 - **现代语法差分 fuzz**（`tests/test_differential_fuzz_modern_syntax.py`）：海象运算符（含推导式里）、f-string 嵌套/对齐/转换、位置-only 参数、
   `except*` + `ExceptionGroup`、`@dataclass(slots=True, frozen=True, kw_only=True)`、`match` 类模式 + guard、PEP 604 联合类型与内建泛型注解、缺参数错误文案 —— 8 组全与源码一致。
 - **装饰器差分 fuzz**（`tests/test_differential_fuzz_decorators.py`）：带参装饰器（三层）、类装饰器、`staticmethod`/`classmethod`/`property` 组合、`lru_cache` + 递归 —— 4 组全与源码一致。

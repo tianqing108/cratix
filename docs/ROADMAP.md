@@ -6430,6 +6430,38 @@ if argnames:
 **README 数字更新** ✅：`--full` **2066.6 s → 1647.3 s**（缓存热 + 这几轮的性能修复）。
 
 **测试数** ✅：375（不变 ✅）。
+## 追加：#419 内建方法面 fuzz ✅（12 组全绿 ✅）
+
+**为什么要这块** ✅：前面几套 fuzz 偏向"语法/协议" ✅，但真实代码里最常见的其实是
+**内建类型的方法** ✅ —— `sort(key=)` ✅、`str.removeprefix` ✅、`dict | dict` ✅、`int.to_bytes` ✅ …
+这些如果 AOT 里有细微差异 ✅，用户第一时间就会踩到 ✅。
+
+**12 组覆盖** ✅：
+
+| 类型 ✅ | 覆盖 ✅ |
+| --- | --- |
+| list ✅ | `sort()` / `sort(key=len)` / `sort(reverse=True)` / `sorted(key=str.upper)` / append / extend / insert / pop / remove / index / count ✅ |
+| dict ✅ | `\|` 与 `\|=` 合并、`fromkeys`、`{**right, 'd': 4}` ✅ |
+| str ✅ | `removeprefix` / `removesuffix` / `zfill` / `ljust` / `rjust` / `center` / `splitlines(keepends)` / `translate(maketrans)` / `partition` / `rpartition` ✅ |
+| bytes ✅ | `upper` / `find` / `replace` / `bytearray.append` / `bytes()` / `decode` ✅ |
+| set / frozenset ✅ | `issubset` / `issuperset` / `union` / `difference` / `intersection` / `symmetric_difference` ✅ |
+| tuple ✅ | `count` / `index` / 切片 / `reversed` ✅ |
+| int / float ✅ | `bit_length` / `to_bytes` / `from_bytes` / `is_integer` / `as_integer_ratio` / `divmod` / `round(2.675, 2)` / `pow` ✅ |
+| 语言特性 ✅ | 链式比较 `a < b < c` ✅、`slice` 对象当索引 ✅、`Counter.total()` ✅ |
+
+**结果** ✅：12 组**全部与源码一致** ✅、`fallback` **为空** ✅（真 AOT ✅）。
+
+**这轮的一个教训（又是同一类 ✅）** ✅：第一次把 `SOURCE` 写成**列表**直接塞进子进程脚本 ✅ ->
+`TypeError: data must be str, not list` ✅；然后连续三次想"在已生成的文件里做字符串手术"把 list 换成 str ✅，全失败 ✅。
+最终**整份重写**一次就过 ✅ —— 这已经是第三次踩同一个坑 ✅（#179 ✅ / #186 ✅ / 本轮 ✅）✅。
+
+**测试数** ✅：375 -> **376** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1320.3 s** ✅ / **376 项测试** ✅）。
+
+覆盖率不变 ✅：标准库 **640 / 642** ✅、**AOT 15030 / 回退 436** ✅、**崩溃 0** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
