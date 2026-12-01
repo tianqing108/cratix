@@ -6148,6 +6148,45 @@ gap 组继续用 `expectedFailure` 钉住 ✅，修好会报 unexpected success 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1283.2 s** ✅ / **374 项测试** ✅）。
 
 
+## 追加：#410 闭包函数**长得像函数了** ✅（`functools.wraps` 能用 ✅）
+
+**上一轮遗留的第 1 条** ✅：`functools.wraps` 作用在"带捕获的内层函数"上会 `AttributeError` ✅ ——
+因为 AOT 那边是 **`functools.partial`** ✅，partial **不接受属性赋值** ✅（`wraps` 要写 `__name__` ✅）。
+
+**这轮换成"真函数对象"** ✅：模块 init 时用 `PyRun_String` 建一个**闭包工厂** ✅，
+
+```python
+def _cratix_make_closure(fn, cells):
+    def wrapper(*args, **kwargs):
+        return fn(cells, *args, **kwargs)
+    return wrapper
+```
+
+带捕获的内层 `def` 改成调这个工厂 ✅ —— 拿到的是**普通函数对象** ✅，
+`functools.wraps` / `update_wrapper` / 往上面挂属性 ✅ 全都正常 ✅。
+
+**顺手修的一个"看得见的错"** ✅：模块级装饰器走的是 `_cratix_dtb_<name>` **跳板** ✅，
+以前 `functools.wraps(fn)` 会把 `fn.__name__` 抄成 **`_cratix_dtb_add`** ✅；
+现在建完跳板就显式设 `__name__` / `__qualname__` 回公开名 ✅ —— 实测从 `_cratix_dtb_add` 变回 **`add`** ✅。
+
+**回归** ✅：`test_differential_fuzz_decorators` ✅ / `..._closures` ✅ / `test_nested_def_defaults` ✅ /
+`..._classes` ✅ / `..._stdlib_classes` ✅ —— **6 项全绿** ✅（1 个 expectedFailure 是 gap 组 ✅）。
+
+**剩下的差（gap 组 ✅）** ✅：
+
+| 差 | 说明 |
+| --- | --- |
+| `__doc__` 是 None ✅ | AOT 函数没带 docstring ✅（源码有 ✅）—— 下一步把 `ml_doc` 填上 ✅ |
+| `op_wraps_metadata` ✅ | 两层嵌套（内层 def 里再 def）报 `cratix: closure helper missing` ✅ —— helper 没登记进 helper ns ✅ |
+| `partial` 当装饰器 ✅ | 两边都 `TypeError` ✅，只是**文案不同** ✅（`cratix: missing required argument` vs CPython 的 ✅）|
+
+**测试数** ✅：374（不变 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1277.5 s** ✅ / **374 项测试** ✅）。
+
+覆盖率不变 ✅：标准库 **640 / 642** ✅、函数 **AOT 15017 / 回退 449** ✅、pip **396 / 404** ✅、**AOT 4214 / 305** ✅、**崩溃 0** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

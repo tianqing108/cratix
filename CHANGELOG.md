@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **闭包函数有了"真函数对象"的外形**（#410）：带捕获的内层 `def` 以前用 `functools.partial`（不接受属性，`functools.wraps` 会 `AttributeError`），
+  现在用运行期闭包工厂包成普通函数对象 —— `functools.wraps` 能正常写 `__name__`/`__doc__`。
+- **装饰后的函数用公开名字**：模块级装饰器走的是 `_cratix_dtb_<name>` 跳板，以前 `functools.wraps` 会把这个内部名抄进 `__name__`；现在显式设回 `__name__`/`__qualname__`。
 - **内层 `def` 上的装饰器不再被丢掉**（#409）：嵌套 def 生成后按逆序应用装饰器（局部 / cell / 全局三种取值路径）；
   "简单标识符"装饰器（含 `@first @second` 叠加）现在真 AOT 且与源码一致；**调用/属性形式的表达式**（`@functools.wraps(fn)`、`@describe.register`）
   显式 `Unsupported` 回退（语义正确、只是没加速），不再"悄悄丢掉装饰器"。

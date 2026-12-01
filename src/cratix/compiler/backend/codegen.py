@@ -750,6 +750,20 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         out.append("            if (PyDict_DelItemString(cratix_globals, cratix_internal_names[i]) < 0) PyErr_Clear();")
         out.append("        }")
         out.append("    }")
+    # **闭包工厂**（#410 ✅）：把"带捕获的内层函数"包成**真正的函数对象** ✅，
+    # 而不是 `functools.partial` ✅ —— 因为 `functools.wraps` 要给 wrapper 写 `__name__` ✅，
+    # partial 不接受属性 ✅（实测 `AttributeError` ✅），函数对象可以 ✅。
+    _closure_src = chr(10).join((
+        "def _cratix_make_closure(fn, cells):",
+        "    def wrapper(*args, **kwargs):",
+        "        return fn(cells, *args, **kwargs)",
+        "    return wrapper",
+    ))
+    out.append("    {")
+    out.append("        PyObject *cratix_cf = PyRun_String(" + c_string(_closure_src) + ", Py_file_input, cratix_globals, cratix_helper_ns);")
+    out.append("        if (cratix_cf == NULL) return -1;")
+    out.append("        Py_DECREF(cratix_cf);")
+    out.append("    }")
     out.append("    if (cratix_builtins == NULL) return -1;")
     # **模块字典要有 __builtins__** ✅ —— exec/eval 源码时（回退函数 ✅/跳板 ✅/lambda ✅）
     # CPython 会去 globals 找它 ✅；没有就往上找帧 ✅ -> 没有帧时 `KeyError: '__builtins__'` ✅（实测 ✅）
@@ -888,6 +902,13 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         out.append("        PyObject *cratix_fn = PyObject_CallOneArg(cratix_fac, cratix_raw);")
         out.append("        Py_DECREF(cratix_raw);")
         out.append("        if (cratix_fn == NULL) return -1;")
+        # **改回公开名字**（#410 ✅）：跳板函数叫 `_cratix_dtb_xxx` ✅，
+        # 不修正的话 `functools.wraps(fn)` 会把 `__name__` 抄成这个内部名 ✅（用户看得见 ✅）。
+        out.append("        { PyObject *cratix_nm = PyUnicode_FromString(" + c_string(func_name) + ");")
+        out.append("          if (cratix_nm == NULL) { Py_DECREF(cratix_fn); return -1; }")
+        out.append("          if (PyObject_SetAttrString(cratix_fn, \"__name__\", cratix_nm) < 0) { Py_DECREF(cratix_nm); Py_DECREF(cratix_fn); return -1; }")
+        out.append("          if (PyObject_SetAttrString(cratix_fn, \"__qualname__\", cratix_nm) < 0) { Py_DECREF(cratix_nm); Py_DECREF(cratix_fn); return -1; }")
+        out.append("          Py_DECREF(cratix_nm); }")
         pass  # cratix_raw 的引用留到工厂调用之后再放
         for segment in reversed([s for s in decorator_sources if s]):
             out.append("        {")
@@ -2884,17 +2905,15 @@ class FunctionGen:
                 _cells_expr = _own
             if not _cells_expr:
                 raise Unsupported("嵌套定义捕获了变量但没有 cell 字典")
-            fmod = self.new_tmp()
-            part = self.new_tmp()
-            self.emit(fmod + " = PyImport_ImportModule(\"functools\");")
-            self.emit("if (" + fmod + " == NULL) goto cratix_error;")
-            self.emit(part + " = PyObject_GetAttrString(" + fmod + ", \"partial\");")
-            self.emit("Py_DECREF(" + fmod + ");")
-            self.emit(fmod + " = NULL;")
-            self.emit("if (" + part + " == NULL) goto cratix_error;")
-            self.emit(value + " = PyObject_CallFunctionObjArgs(" + part + ", " + fn + ", " + _cells_expr + ", NULL);")
-            self.emit("Py_DECREF(" + part + ");")
-            self.emit(part + " = NULL;")
+            # **用闭包工厂包成真函数对象**（#410）：`functools.partial` 不接受属性 ✅，
+            # `functools.wraps` 这类装饰器就没法工作 ✅。
+            fac = self.new_tmp()
+            self.emit(fac + " = PyDict_GetItemString(cratix_helper_ns, \"_cratix_make_closure\");")
+            self.emit("if (" + fac + " == NULL) { PyErr_SetString(PyExc_NameError, \"cratix: closure factory missing\"); goto cratix_error; }")
+            self.emit("Py_INCREF(" + fac + ");")
+            self.emit(value + " = PyObject_CallFunctionObjArgs(" + fac + ", " + fn + ", " + _cells_expr + ", NULL);")
+            self.emit("Py_DECREF(" + fac + ");")
+            self.emit(fac + " = NULL;")
             self.emit("if (" + value + " == NULL) goto cratix_error;")
         else:
             self.emit(value + " = Py_NewRef(" + fn + ");")
