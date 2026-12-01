@@ -754,9 +754,22 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
     # 而不是 `functools.partial` ✅ —— 因为 `functools.wraps` 要给 wrapper 写 `__name__` ✅，
     # partial 不接受属性 ✅（实测 `AttributeError` ✅），函数对象可以 ✅。
     _closure_src = chr(10).join((
-        "def _cratix_make_closure(fn, cells):",
+        "def _cratix_make_closure(fn, cells, name, doc):",
         "    def wrapper(*args, **kwargs):",
         "        return fn(cells, *args, **kwargs)",
+        "    wrapper.__name__ = name",
+        "    wrapper.__qualname__ = name",
+        "    if doc:",
+        "        wrapper.__doc__ = doc",
+        "    return wrapper",
+        "",
+        "def _cratix_make_closure0(fn, name, doc):",
+        "    def wrapper(*args, **kwargs):",
+        "        return fn(*args, **kwargs)",
+        "    wrapper.__name__ = name",
+        "    wrapper.__qualname__ = name",
+        "    if doc:",
+        "        wrapper.__doc__ = doc",
         "    return wrapper",
     ))
     out.append("    {")
@@ -2891,7 +2904,9 @@ class FunctionGen:
 
         value = self.new_tmp()
         _dflt_exprs = site.get("default_exprs") or []
-        if site["captures"] or _dflt_exprs:
+        # **有装饰器的内层 def 也走工厂**（#412）：装饰器要拿到"真函数对象" ✅
+        # （C 函数的 `__name__` 只读 ✅、`singledispatch.register` 也不收 ✅）。
+        if site["captures"] or _dflt_exprs or site.get("decorators"):
             # **这个 def 专属的 cell 字典**（#153）：默认值不是字面量时，CPython 在 def 语句处
             # 求值、每个函数对象各自记住；这里同样每次 def 语句执行都建一个新字典、把值塞进去，
             # 再把字典作为隐藏首参传给 helper —— 循环里的 def 才不会共享同一份默认值。
@@ -2912,14 +2927,27 @@ class FunctionGen:
                     self.emit("if (PyDict_SetItemString(" + _own + ", " + c_string(_ckey) + ", " + _dv + ") < 0) goto cratix_error;")
                 _cells_expr = _own
             if not _cells_expr:
-                raise Unsupported("嵌套定义捕获了变量但没有 cell 字典")
+                # **没有捕获**：给一个空字典 ✅（工厂签名固定 ✅）。
+                _cells_expr = self.new_tmp()
+                self.emit(_cells_expr + " = PyDict_New();")
+                self.emit("if (" + _cells_expr + " == NULL) goto cratix_error;")
             # **用闭包工厂包成真函数对象**（#410）：`functools.partial` 不接受属性 ✅，
             # `functools.wraps` 这类装饰器就没法工作 ✅。
             fac = self.new_tmp()
-            self.emit(fac + " = PyDict_GetItemString(cratix_helper_ns, \"_cratix_make_closure\");")
+            self.emit(fac + " = PyDict_GetItemString(cratix_helper_ns, " + c_string("_cratix_make_closure" if (site["captures"] or _dflt_exprs) else "_cratix_make_closure0") + ");")
             self.emit("if (" + fac + " == NULL) { PyErr_SetString(PyExc_NameError, \"cratix: closure factory missing\"); goto cratix_error; }")
             self.emit("Py_INCREF(" + fac + ");")
-            self.emit(value + " = PyObject_CallFunctionObjArgs(" + fac + ", " + fn + ", " + _cells_expr + ", NULL);")
+            _nm_tmp = self.new_tmp()
+            _doc_tmp = self.new_tmp()
+            self.emit(_nm_tmp + " = PyUnicode_FromString(" + c_string(site["def_name"]) + ");")
+            self.emit("if (" + _nm_tmp + " == NULL) goto cratix_error;")
+            self.emit(_doc_tmp + " = PyUnicode_FromString(" + c_string(site.get("doc") or "") + ");")
+            self.emit("if (" + _doc_tmp + " == NULL) goto cratix_error;")
+            self.emit(value + " = PyObject_CallFunctionObjArgs(" + fac + ", " + fn + ", " + (_cells_expr + ", " if (site["captures"] or _dflt_exprs) else "") + _nm_tmp + ", " + _doc_tmp + ", NULL);")
+            self.emit("Py_DECREF(" + _nm_tmp + ");")
+            self.emit(_nm_tmp + " = NULL;")
+            self.emit("Py_DECREF(" + _doc_tmp + ");")
+            self.emit(_doc_tmp + " = NULL;")
             self.emit("Py_DECREF(" + fac + ");")
             self.emit(fac + " = NULL;")
             self.emit("if (" + value + " == NULL) goto cratix_error;")
@@ -2930,10 +2958,29 @@ class FunctionGen:
         # 更复杂的表达式就回退 ✅（宁可回退，不要算错 ✅）。
         for _dec_repr in reversed(site.get("decorators") or ()):
             _dec_name = _dec_repr.strip()
-            if not _dec_name.isidentifier():
-                raise Unsupported("内层 def 的装饰器表达式太复杂：" + _dec_name)
             _dec = self.new_tmp()
-            if _dec_name in self.scope.locals_ and _dec_name not in self.global_names:
+            if not _dec_name.isidentifier():
+                # **表达式装饰器**（#412）：把当前作用域的局部 + cell 造成一个字典 ✅、
+                # 用它当 locals 求值装饰器表达式 ✅（`functools.wraps(fn)` / `abc.register` 都能用 ✅）。
+                _ns = self.new_tmp()
+                self.emit(_ns + " = PyDict_New();")
+                self.emit("if (" + _ns + " == NULL) goto cratix_error;")
+                for _lname in sorted(self.scope.locals_):
+                    if _lname.startswith("_cratix") or _lname in self.global_names:
+                        continue
+                    if _lname in self.cell_names and self.cells_var:
+                        self.emit("if (PyDict_GetItemString(" + self.cells_var + ", " + c_string(_lname) + ") != NULL) { if (PyDict_SetItemString(" + _ns + ", " + c_string(_lname) + ", PyDict_GetItemString(" + self.cells_var + ", " + c_string(_lname) + ")) < 0) goto cratix_error; }")
+                    else:
+                        _lv2 = self.local_var(_lname)
+                        self.emit("if (" + _lv2 + " != NULL) { if (PyDict_SetItemString(" + _ns + ", " + c_string(_lname) + ", " + _lv2 + ") < 0) goto cratix_error; }")
+                _src_tmp = self.new_tmp()
+                self.emit(_src_tmp + " = PyRun_String(" + c_string(_dec_name) + ", Py_eval_input, cratix_globals, " + _ns + ");")
+                self.emit("Py_DECREF(" + _ns + ");")
+                self.emit(_ns + " = NULL;")
+                self.emit("if (" + _src_tmp + " == NULL) goto cratix_error;")
+                self.emit(_dec + " = " + _src_tmp + ";")
+                self.emit(_src_tmp + " = NULL;")
+            elif _dec_name in self.scope.locals_ and _dec_name not in self.global_names:
                 if _dec_name in self.cell_names and self.cells_var:
                     self.emit("if (PyDict_GetItemString(" + self.cells_var + ", " + c_string(_dec_name) + ") == NULL) { PyErr_SetString(PyExc_NameError, " + c_string("cratix: decorator missing") + "); goto cratix_error; }")
                     self.emit(_dec + " = Py_NewRef(PyDict_GetItemString(" + self.cells_var + ", " + c_string(_dec_name) + "));")

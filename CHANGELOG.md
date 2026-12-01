@@ -7,6 +7,10 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **内层 def 支持"表达式装饰器"**（#412）：以前只支持单个标识符，`@functools.wraps(fn)` / `@describe.register` 这类调用/属性表达式会整函数回退；
+  现在把当前作用域的局部 + cell 构成字典当 locals 求值装饰器表达式 —— 装饰器 gap 组的**回退清零**。
+- **闭包函数带 `__name__` / `__doc__`**：工厂给包装函数设公开名与文档；有装饰器但**没有捕获**的内层 def 也走工厂（`_cratix_make_closure0`），
+  这样 `functools.wraps` 抄到的是真名字/真文档（`op_wraps_metadata` 从 gap 转正）。
 - **装饰后的函数带上 docstring**（#411）：装饰器跳板是 `PyRun_String` 建的、`__doc__` 为 None，`functools.wraps` 会把 None 抄给包装函数；
   现在按 `func_meta` 显式写 `__doc__` —— `add.__doc__` 从 None 变回源码里的「两数相加。」。
 - **闭包函数有了"真函数对象"的外形**（#410）：带捕获的内层 `def` 以前用 `functools.partial`（不接受属性，`functools.wraps` 会 `AttributeError`），

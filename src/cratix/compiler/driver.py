@@ -934,6 +934,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         "default_exprs": _default_exprs,
                         "default_cells": _default_cells,
                         "decorators": [ast.unparse(_dec) for _dec in child.decorator_list],
+                    "doc": ast.get_docstring(child, clean=False) or "",
+                        "doc": ast.get_docstring(child, clean=False) or "",
                     }
                     inner_gens.append((name, child, captured))
                     continue
@@ -944,6 +946,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                     "def_name": child.name,
                     "captures": sorted(captured),
                     "decorators": [ast.unparse(_dec) for _dec in child.decorator_list],
+                    "doc": ast.get_docstring(child, clean=False) or "",
                 }
                 inner_gens.append((name, child, captured))
     # **按"外层函数名"登记** ✅ —— 生成外层时要告诉它"哪些名字住进 cell 字典" ✅

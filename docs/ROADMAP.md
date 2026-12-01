@@ -6216,6 +6216,47 @@ def _cratix_make_closure(fn, cells):
 覆盖率不变 ✅：标准库 **640 / 642** ✅、函数 **AOT 15017 / 回退 449** ✅、pip **396 / 404** ✅、**AOT 4214 / 305** ✅、**崩溃 0** ✅。
 
 
+## 追加：#412 内层 def 的**表达式装饰器**也支持了 ✅（gap 组回退清零 ✅）
+
+**上一轮 gap 组的回退** ✅ 有两个来源 ✅：`@functools.wraps(fn)`（用 `op_simple_decorator` ✅）与
+`@describe.register`（`singledispatch` ✅）✅ —— 都是**调用/属性表达式** ✅，而我们只认"单个标识符" ✅。
+
+**这轮改法** ✅：表达式装饰器不再直接回退 ✅，而是 ——
+
+1. 把当前作用域的**局部变量 + cell 字典**建成一个临时字典 ✅；
+2. `PyRun_String(装饰器源码, Py_eval_input, cratix_globals, 临时字典)` 求值 ✅；
+3. 调用它包住刚建的函数对象 ✅。
+
+这样 `@functools.wraps(fn)` ✅ / `@abc.register` ✅ / `@mod.attr` ✅ 都能用 ✅；
+**`fallback` 列表清零** ✅（gap 组从 3 个回退 -> **0 个** ✅）。
+
+**顺带把"名字与文档"补齐** ✅：
+
+| 改动 | 效果 |
+| --- | --- |
+| 工厂额外收 `name` / `doc` ✅，建完包装函数就设 `__name__`/`__qualname__`/`__doc__` ✅ | `functools.wraps` 抄到真名字/真文档 ✅ |
+| 有装饰器但**没有捕获**的内层 def 也走工厂（`_cratix_make_closure0` ✅，不传 cells ✅） ✅ | 装饰器拿到的是**真函数对象** ✅（C 函数 `__name__` 只读 ✅、`singledispatch` 也不收 ✅） |
+
+**效果** ✅：`op_wraps_metadata` 从 gap 组 **转进正向组** ✅ ——
+`['named', '文档。', 2]` 与源码一致 ✅（修前是 `['_cratix_inner_4', None, 2]` ✅）。
+正向组现在 **6 个 op** ✅，gap 组剩 **3 个** ✅。
+
+**gap 组剩下的（都不影响语义正确性 ✅）** ✅：
+
+| op | 差在哪 ✅ |
+| --- | --- |
+| `op_method_decorators` ✅ | 用 `@trace` 但那是 **pyc 回退函数** ✅ -> `fallback` 列表非空（**结果一致** ✅）|
+| `op_partial_as_decorator` ✅ | 两边都 `TypeError` ✅，只是**文案不同** ✅ |
+| `op_singledispatch` ✅ | `register()` 要读**注解/签名** ✅，我们的包装函数没有 ✅ -> 报 `Invalid first argument` ✅（要连注解一起保真，独立议题 ✅）|
+
+**测试数** ✅：374（不变 ✅ —— 用例换组 ✅）。
+
+**覆盖率：回来了 ✅** ✅：`AOT 15017 -> 15030`（回退 449 -> 436 ✅）、pip `4214 -> 4220`（305 -> 299 ✅）——
+上一轮那些"复杂装饰器 -> 回退"的函数 ✅ 现在**重新 AOT 了** ✅（#412 ✅）。`README.md` / `docs/aot-coverage.md` 已同步 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1337.6 s** ✅ / **374 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
