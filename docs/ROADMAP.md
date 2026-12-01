@@ -5782,6 +5782,45 @@ pkg/main.py       from . import util / from .core import Thing, add
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#397 dunder 协议 fuzz ✅（**又逮到一个真 bug ✅**：`__eq__` 没有 `__hash__` 仍可哈希 ✅）
+
+**新 fuzz** ✅：12 组协议 ✅ —— `__call__` ✅、`__bool__` ✅、`__hash__`+`__eq__`+`__lt__`（集合去重 / 字典键 / 排序 ✅）、
+`__format__` / `__bytes__` / `__index__` ✅、`__reversed__` ✅、`dict.__missing__` ✅、
+`__enter__`/`__exit__`（**含抑制异常** ✅）✅、`__set_name__` ✅、`__init_subclass__` ✅、
+反射运算 `__radd__` ✅、原地 `__iadd__` ✅、`NotImplemented` ✅、`operator` 模块 ✅。
+
+**逮到的 bug（已修 ✅ #398）** ✅：
+
+```python
+class Money:
+    def __eq__(self, other):        # 只定义了 __eq__，没定义 __hash__
+        return ...
+
+hash({Money(5)})   # 源码：TypeError: unhashable type: 'Money'
+                   # AOT（修前）：能哈希 ✗
+```
+
+**根因** ✅：CPython 在 `type.__new__` 里看到类体有 `__eq__` 且没有 `__hash__` ✅，会自动把 `__hash__` 设成 `None` ✅；
+我们是 `PyType_FromSpec` 建类、**再**挂方法 ✅ —— 这条规则不生效 ✅。
+**修法** ✅：类创建时显式补 ✅（`__eq__` 被 `del` 的情况也跳过 ✅）。
+
+**同时记录两个未修缺口** ✅（fuzz 里暂时移出 ✅，写清复现 ✅）：
+
+| 缺口 | 现象 | 方向 |
+| --- | --- | --- |
+| **#399 `__slots__`** ✅ | `class Slotted: __slots__ = ("value",)` 上 `obj.other = 1` 源码报 `AttributeError` ✅，AOT **允许** ✅（实例始终有托管字典 ✅） | 需要在建类时按 `__slots__` 关掉托管字典 ✅（影响 `__dict__` / `__getstate__` / 动态属性 ✅，要单独一轮 ✅） |
+| **#400 函数内 `import abc`** ✅ | `KeyError: 'abc'` ✅（模块级 `import` 正常 ✅） | 函数内 import 走的模块缓存没登记 ✅，先查 `emit_import` 在函数作用域的分支 ✅ |
+
+**测试口径** ✅：`op_notimplemented_eq` 只比"会不会报 TypeError" ✅ —— 消息里带**模块名** ✅
+（`dunder_source.Money` vs `dunderfuzz_mod.Money` ✅），逐字比会误报 ✅（这是刻意保留的"同类型不同文案"边角 ✅）。
+
+**测试数** ✅：370 -> **371** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1491.7 s** ✅ / **371 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -1198,6 +1198,14 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         # **每个类自己的描述符集合** ✅（循环不隔离作用域 ✅ —— 复用上一个类的集合会漏跳过 ✅）
         descriptors = set(cls.get("descriptor_methods") or ())
         _method_names = {_name for _name, _gen in cls.get("methods", [])}
+        # **`__eq__` 定义了却没定义 `__hash__` -> 类不可哈希**（#398，差分 fuzz 逮到）：
+        # CPython 在 `type.__new__` 里自动把 `__hash__` 设成 None ✅；我们是建类后再挂方法 ✅，
+        # 这条规则不会自动生效 ✅ -> 手工补上 ✅，否则 AOT 类会"意外可哈希" ✅。
+        _needs_hash_none = (
+            "__eq__" in _method_names
+            and "__hash__" not in _method_names
+            and "__eq__" not in _deleted_names
+        )
         # **类体 `del` 删掉的名字** ✅：方法干脆**不挂** ✅（属性在 del 块里删 ✅）。
         _deleted_names = {
             _dn
@@ -1530,6 +1538,10 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            if (PyObject_SetAttrString(cls, " + q + method_name + q + ", tbv) < 0) { Py_DECREF(tbv); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            Py_DECREF(tbv);")
             out.append("        }")
+        if _needs_hash_none:
+            out.append("        { PyObject *cratix_none = Py_None; Py_INCREF(cratix_none);")
+            out.append("          if (PyObject_SetAttrString(cls, \"__hash__\", cratix_none) < 0) { Py_DECREF(cratix_none); Py_DECREF(cls); Py_DECREF(m); return NULL; }")
+            out.append("          Py_DECREF(cratix_none); }")
         # **`__getstate__`** ✅：`object.__getstate__` 认不出我们 C 结构里的槽位 ✅
         # -> `__reduce_ex__` 认为实例没有状态 ✅ -> `pickle.dumps` 报「cannot pickle ... object」✅（实测 ✅）。
         # 这里给它一个原生 `__getstate__`（返回 `(托管字典, 槽位字典)` ✅，与 CPython 的 object 一致 ✅），
