@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **P0：`while` 循环体内的整数优化导致访问违例**（#431）：`while count < 2: count += 1` 的 AOT 版本直接崩（0xC0000005），
+  而 `while items:` 正常 —— 触发器是循环体内对整数优化变量的赋值。临时处置：while 体内的变量**不启用整数优化**（退回装箱表示，语义不变）。
+  新增 `tests/test_while_loop_semantics.py` 锁定 7 种形态（普通 / else / break 跳过 else / continue / 对象判定 / 嵌套）。
 - **解包文案带上实际个数**（#428）：`too many values to unpack (expected 2, got 3)` ✅（以前只说 expected ✅）；
   类体内的解包赋值同样区分"过多/过少" ✅。新增 `tests/test_error_semantics.py` 钉住 19 条常见错误路径的**类型 + 文案** ✅。
 - **多余的位置参数不再被静默忽略**（#427）：`def f(a, b)` 被 `f(1, 2, 3)` 调用时，AOT 以前直接算出 3 ✅（源码报
