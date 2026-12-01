@@ -427,6 +427,161 @@ def _deleted_locals(func_node) -> set:
     return names
 
 
+def _param_names(func_node) -> set:
+    """函数的形参名（入口即已绑定）。"""
+    args = getattr(func_node, "args", None)
+    if args is None:
+        return set()
+    names = {arg.arg for arg in list(args.posonlyargs) + list(args.args) + list(args.kwonlyargs)}
+    if args.vararg:
+        names.add(args.vararg.arg)
+    if args.kwarg:
+        names.add(args.kwarg.arg)
+    return names
+
+
+def _maybe_unbound_locals(func_node, scope) -> set:
+    """**读之前可能还没绑定**的局部名（#452）。
+
+    背景：读局部前查 NULL 是正确性要求（#451），但**给每个读都查**会拖慢热路径（1.51× -> 1.47×）。
+这里做一个**保守的向前数据流**：只把「至少有一处读发生在确定赋值之前」的名字交出来，
+其余局部（形参、以及所有读都在确定赋值之后的）走快路径。
+
+    保守原则：**拿不准就算未绑定**（多查一次只是慢一点，少查一次是错）。
+    """
+    locals_ = set(getattr(scope, "locals_", ()) or ())
+    if not locals_ or not isinstance(func_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return set(locals_)  # 拿不准 -> 全都查（安全）
+    unsafe: set = set()
+
+    def check_reads(node, assigned: set) -> None:
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load) and child.id in locals_:
+                if child.id not in assigned:
+                    unsafe.add(child.id)
+
+    def bind_target(target, assigned: set) -> None:
+        if isinstance(target, ast.Name):
+            assigned.add(target.id)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            for elt in target.elts:
+                bind_target(elt, assigned)
+        elif isinstance(target, ast.Starred):
+            bind_target(target.value, assigned)
+        elif isinstance(target, (ast.Attribute, ast.Subscript)):
+            check_reads(target, assigned)
+
+    def flow(stmts, assigned: set) -> set:
+        cur = set(assigned)
+        for stmt in stmts:
+            cur = flow_stmt(stmt, cur)
+        return cur
+
+    def flow_stmt(stmt, cur: set) -> set:
+        if isinstance(stmt, ast.Assign):
+            check_reads(stmt.value, cur)
+            for target in stmt.targets:
+                bind_target(target, cur)
+            return cur
+        if isinstance(stmt, ast.AugAssign):
+            # 复合赋值**先读目标** -> 目标必须在读前已绑定
+            check_reads(stmt.value, cur)
+            if isinstance(stmt.target, ast.Name) and stmt.target.id in locals_:
+                if stmt.target.id not in cur:
+                    unsafe.add(stmt.target.id)
+                cur.add(stmt.target.id)
+            else:
+                bind_target(stmt.target, cur)
+            return cur
+        if isinstance(stmt, ast.AnnAssign):
+            if stmt.value is not None:
+                check_reads(stmt.value, cur)
+                bind_target(stmt.target, cur)
+            return cur
+        if isinstance(stmt, ast.If):
+            check_reads(stmt.test, cur)
+            inside = flow(stmt.body, cur)
+            other = flow(stmt.orelse, cur) if stmt.orelse else cur
+            return inside & other
+        if isinstance(stmt, ast.While):
+            check_reads(stmt.test, cur)
+            flow(stmt.body, cur)
+            flow(stmt.orelse, cur)
+            return cur  # 循环体可能一次都不跑
+        if isinstance(stmt, ast.For) or isinstance(stmt, ast.AsyncFor):
+            check_reads(stmt.iter, cur)
+            inner = set(cur)
+            bind_target(stmt.target, inner)
+            flow(stmt.body, inner)
+            flow(stmt.orelse, cur)
+            return cur  # 循环体可能一次都不跑（目标也就不绑定）
+        if isinstance(stmt, ast.With) or isinstance(stmt, ast.AsyncWith):
+            for item in stmt.items:
+                check_reads(item.context_expr, cur)
+                if item.optional_vars is not None:
+                    bind_target(item.optional_vars, cur)
+            return flow(stmt.body, cur)
+        if isinstance(stmt, ast.Try) or type(stmt).__name__ == 'TryStar':
+            body_out = flow(stmt.body, cur)
+            else_out = flow(stmt.orelse, body_out) if stmt.orelse else body_out
+            for handler in stmt.handlers:
+                inner = set(cur)  # **handler 从 try 之前的状态开始**（保守）
+                if handler.type is not None:
+                    check_reads(handler.type, inner)
+                    if getattr(handler, 'name', None):
+                        inner.add(handler.name)
+                flow(handler.body, inner)
+            return flow(stmt.finalbody, else_out & cur)
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in stmt.decorator_list:
+                check_reads(dec, cur)
+            for default in list(stmt.args.defaults) + [d for d in stmt.args.kw_defaults if d is not None]:
+                check_reads(default, cur)
+            cur.add(stmt.name)
+            return cur
+        if isinstance(stmt, ast.ClassDef):
+            for dec in stmt.decorator_list:
+                check_reads(dec, cur)
+            for base in stmt.bases:
+                check_reads(base, cur)
+            for keyword in stmt.keywords:
+                check_reads(keyword.value, cur)
+            cur.add(stmt.name)
+            return cur
+        if isinstance(stmt, ast.Delete):
+            for target in stmt.targets:
+                if isinstance(target, ast.Name):
+                    cur.discard(target.id)
+                    unsafe.add(target.id)
+                else:
+                    check_reads(target, cur)
+            return cur
+        if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            for alias in stmt.names:
+                cur.add(alias.asname or alias.name.split('.')[0])
+            return cur
+        if isinstance(stmt, ast.Raise):
+            if stmt.exc is not None:
+                check_reads(stmt.exc, cur)
+            if stmt.cause is not None:
+                check_reads(stmt.cause, cur)
+            return cur
+        if isinstance(stmt, ast.Expr):
+            check_reads(stmt.value, cur)
+            return cur
+        if isinstance(stmt, ast.Return):
+            if stmt.value is not None:
+                check_reads(stmt.value, cur)
+            return cur
+        # 其它语句（pass/break/continue/assert/global/nonlocal/match ✅）
+        for child in ast.iter_child_nodes(stmt):
+            check_reads(child, cur)
+        return cur
+
+    flow(func_node.body, set(_param_names(func_node)))
+    return unsafe & locals_
+
+
 def _nested_defs(func_node) -> list:
     """收集 `func_node` 里**直接属于它**的嵌套 def ✅（可以夹在 if/for/with/try 里 ✅，
     但不进更深一层的 def/lambda/class ✅ —— 那些归它们自己的父函数 ✅）。"""
@@ -1383,6 +1538,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             gen.inline_class_sources = dict(result.inline_class_sources)
             gen.class_factories = dict(result.class_factories)
             gen.deleted_locals = _deleted_locals(stmt)
+            # **只有"可能未绑定"的局部才查 NULL**（#452 ✅）：把 #451 的正确性留下、把热路径的检查去掉 ✅
+            gen.maybe_unbound = _maybe_unbound_locals(stmt, scope)
             # **必须在 `emit_binding()` 之前定下** ✅ —— 绑定代码要据此决定
             # "kw 声明放序言还是放这里" ✅（放错就 `C2374` 或未初始化 ✅）。
             # **默认开启** ✅（#190 ✅ 已修好声明提升 ✅；`CRATIX_FASTCALL=0` 可关掉排查 ✅）

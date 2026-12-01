@@ -2099,6 +2099,8 @@ class FunctionGen:
         self.attr_used: dict = {}
         # **会被 `del` 的局部名** ✅ —— 读它们时要检查 NULL ✅（UnboundLocalError ✅）
         self.deleted_locals = set(deleted_locals or ())
+        # **读之前可能未绑定**的局部（#452）：None 表示"没分析过 -> 全都查"（安全优先）✅
+        self.maybe_unbound: set | None = None
         # **模块级控制流里的 def** ✅（(行, 列) -> {内部名, 公开名} ✅）
         self.mdef_names: dict = dict(mdef_names or {})
         # **match 语句的标签编号** ✅
@@ -4471,15 +4473,14 @@ class FunctionGen:
                 return t
             if name in self.scope.locals_:
                 var = self.local_var(name)
-                # **读局部变量前必须查 NULL**（#451 随机 fuzz 抓到 ✅）：
-                # 以前只在"这个变量**被 `del` 过**"时才查 ✅ -> `value = value` / `return value`
-                # （读**从未赋值**的局部 ✅）会拿 NULL 往下走 ✅ -> 轻则静默出错值 ✅、重则访问违例 ✅。
-                # CPython 语义 ✅：读未绑定的局部 -> `UnboundLocalError` ✅。
-                # 代价 1 个可预测分支 ✅（分支不成立时几乎免费 ✅）。
-                self.emit("if (" + var + " == NULL) {")
-                self.emit("    PyErr_Format(PyExc_UnboundLocalError, \"cannot access local variable '%s' where it is not associated with a value\", " + c_string(name) + ");")
-                self.emit("    goto cratix_error;")
-                self.emit("}")
+                # **读局部变量前查 NULL**（#451 正确性 / #452 性能）：
+                # 只有「**可能未绑定**」的名字才查（`del` 过的 + 数据流判定可能未绑定的 ✅），
+                # 形参等"入口就绑定"的名字走快路径 ✅ —— 等价于 #451 的行为，但热路径不多一个分支 ✅。
+                if name in self.deleted_locals or self.maybe_unbound is None or name in self.maybe_unbound:
+                    self.emit("if (" + var + " == NULL) {")
+                    self.emit("    PyErr_Format(PyExc_UnboundLocalError, \"cannot access local variable '%s' where it is not associated with a value\", " + c_string(name) + ");")
+                    self.emit("    goto cratix_error;")
+                    self.emit("}")
                 self.emit(t + " = " + var + ";")
                 self.emit("Py_INCREF(" + t + ");")
             else:
