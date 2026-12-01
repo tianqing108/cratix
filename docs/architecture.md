@@ -98,6 +98,8 @@ exe 启动
 ## 7. 诊断与机器可读输出
 
 - `cratix info --json` / `doctor --json` / `deps --json` / `explain --json` / `build --json` / `verify --json`；
+- **字段命名**：`report.json` 用 `aot.functions_aot` / `aot.functions_fallback`；
+  `explain --json` 同时提供 `aot` / `fallback`（旧名，保留兼容）与 **`functions_aot` / `functions_fallback`**（与报告同名，推荐）。
 - `report.json`（`build/cratix/`）是构建的完整记录，JSON 命令是它的稳定投影；
 - 运行期：`CRATIX_DEBUG=1`（stub 日志）、`CRATIX_STARTUP_TIMING=1`（阶段耗时）、`CRATIX_CODE`（入口前脚本）。
 

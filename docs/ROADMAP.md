@@ -5748,6 +5748,40 @@ pkg/main.py       from . import util / from .core import Thing, add
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#396 `explain --json` 与 `report.json` **字段名对齐** ✅
+
+**问题**（上一轮踩到的 ✅）：同一份 AOT 覆盖率数据 ✅ ——
+`build` 写的 `report.json` 里叫 `aot.functions_aot` / `aot.functions_fallback` ✅，
+而 `cratix explain --json` 里叫 `aot` / `fallback` ✅。用户在两个命令之间切换就要换字段名 ✅，CI 脚本容易写错 ✅。
+
+**为什么不全改名** ✅：`aot` / `fallback` 已经在文档和他人脚本里 ✅ ——
+直接改名是**破坏性**的 ✅。所以选**加别名** ✅：
+
+```json
+{
+  "aot": 3,
+  "fallback": 0,
+  "functions_aot": 3,        // 新增，与 report.json 同名
+  "functions_fallback": 0   // 新增
+}
+```
+
+**推荐口径** ✅（写进 `docs/architecture.md` ✅）：新脚本用 `functions_aot` / `functions_fallback` ✅，
+旧脚本继续用 `aot` / `fallback` ✅，两套值恒等 ✅。
+
+**测试** ✅：`tests/e2e/test_package_cli.py` 增加两条断言 ✅ ——
+`functions_aot == aot` ✅、`functions_fallback == fallback` ✅（在真产物上验 ✅）。
+
+**为什么不加新单测** ✅：`explain` 要对真项目做一次编译 ✅，单测要么造 `report.json` 假数据（验不到真链路 ✅）
+要么重复编译（一条 e2e 已经覆盖 ✅）—— 加一条 e2e 断言最划算 ✅。
+
+**测试数** ✅：370（不变 ✅ —— 只加断言 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1411.5 s** ✅ / **370 项测试** ✅）。
+
+覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

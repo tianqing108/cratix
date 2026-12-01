@@ -95,9 +95,12 @@ class PackageCliTest(unittest.TestCase):
             coverage = self._json_from(explain.stdout)
             # 字段名是 `aot` / `fallback`（见 `cratix explain --json` 输出契约）。
             self.assertGreater(coverage.get("aot", 0), 0, coverage)
-            self.assertEqual(coverage.get("fallback", 0), 0, coverage)
+            self.assertEqual(coverage.get("fallback"), 0, coverage)
             self.assertEqual(coverage.get("ratio"), 1.0, coverage)
             self.assertEqual(coverage.get("reasons"), [], coverage)
+            # **与 report.json 同名的别名**（#396）：两套都在、值一致。
+            self.assertEqual(coverage.get("functions_aot"), coverage.get("aot"), coverage)
+            self.assertEqual(coverage.get("functions_fallback"), coverage.get("fallback"), coverage)
 
 
 if __name__ == "__main__":

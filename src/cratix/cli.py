@@ -349,6 +349,12 @@ def _cmd_explain(args) -> int:
             "aot": totals["ok"],
             "fallback": totals["fallback"],
             "ratio": (totals["ok"] / total_n) if total_n else 0.0,
+            # **与 `report.json` 同名的别名**（#396）：构建报告里叫
+            # `functions_aot` / `functions_fallback`，覆盖率视图原来叫 `aot` / `fallback` ——
+            # 用户在同一份数据上换命令就要换字段名，容易踩坑。这里**同时给两套**（不改旧键，
+            # 保持向后兼容），并在 `docs/` 里说明推荐用哪套。
+            "functions_aot": totals["ok"],
+            "functions_fallback": totals["fallback"],
             "reasons": [{"reason": r, "count": c} for r, c in sorted(reasons.items(), key=lambda kv: -kv[1])],
             # **前 N 条**：CI 想直接拿"主要回退原因"时不用自己截断（全量仍在 reasons 里）。
             "top_reasons": [

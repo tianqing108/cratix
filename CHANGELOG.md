@@ -7,6 +7,7 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **`explain --json` 补上报告同名别名**：同时输出 `functions_aot` / `functions_fallback`（与 `report.json` 一致），旧的 `aot` / `fallback` 保留兼容；`docs/architecture.md` 记明推荐用哪套。
 - **类体里绑定过的名字不再做结构体槽位**（`@dataclass` 默认值字段的两种视图）：类创建时类体绑定（`length: int = -1`）会覆盖 `PyMemberDef` 描述符，于是 Python 层读写走实例字典、AOT 快路径读结构体槽位 —— 同一个对象两个值。现在这类字段一律走实例字典（与 CPython 一致）。
 - **槽位读不到就回退属性协议**（`@dataclass` + `__post_init__` 报 `AttributeError: cratix: unset slot`）：实例槽为空时以前直接报错，现在先走 `PyObject_GetAttr`（类属性/实例字典兜底），与 Python 语义一致。
 - **字面量里的星号解包**（`[0, *first, 9]` / `(*first, 9)` / `[*"ab"]` / `{*a}`）：以前把被解包对象**整个当元素**塞进去（`[0, [1, 2], 9]`）；现在列表/元组用 `PyList_Extend` + `PyList_AsTuple`、集合用 `set.update`（`PySet_Update` 不是 C API）。
