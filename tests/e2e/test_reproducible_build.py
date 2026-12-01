@@ -1,12 +1,18 @@
-"""字节级可复现（#423）：同一份源码连续两次构建，产物 sha256 必须一致。
+"""字节级可复现（#423 / #424）：同一份源码构建出的产物 sha256 必须一致。
 
-这条曾经**真的红过**：`meta.marshal` 里重复出现的字符串是否"同一个对象"取决于
-上一次构建留下的驻留状态，`marshal` 于是把等值内容编成不同字节（10536 / 10554，
-差 18 字节），整包 sha256 跟着变 —— 表现为"第一次构建与之后几次不一样"。
+两条**都真的红过**：
 
-修法：`_canonical_manifest` 把所有字符串 `sys.intern` 一遍再 `marshal.dumps`。
+1. #423 —— `meta.marshal` 里重复出现的字符串是否"同一个对象"取决于进程驻留状态，
+   `marshal` 于是把等值内容编成不同字节（10536 / 10554），表现为"第一次构建与之后几次不一样"；
+2. #424 —— 标准库被复制到**每进程唯一的临时目录**里编译，`co_filename` 带着
+   `<key>.tmp.<pid>.<time_ns>`，于是换一份空缓存（= 换一台机器）字节就不同。
 
-> 跨**不同目录**的构建不保证同字节（路径本身会进 manifest），这里只锁定同路径。
+这里锁两件事：
+
+- 同一份缓存：连跑两次字节一致（#423）；
+- **两份全新的空缓存**：各自跑两次，四次字节全部一致（#424 —— 这就是"新机器"）。
+
+> 跨**不同目录**的构建不保证同字节（路径本身会进清单），所以项目始终在同一目录里构建。
 """
 from __future__ import annotations
 
@@ -29,7 +35,7 @@ def _have_msvc() -> bool:
 @unittest.skipUnless(_have_msvc(), "需要 MSVC 工具链")
 class ReproducibleBuildTest(unittest.TestCase):
 
-    def test_two_builds_have_same_sha256(self):
+    def test_builds_are_byte_identical(self):
         with tempfile.TemporaryDirectory(prefix="cratix_repro_") as tmp:
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
@@ -47,18 +53,21 @@ class ReproducibleBuildTest(unittest.TestCase):
                 encoding="utf-8",
             )
             digests = []
-            for attempt in range(2):
-                build = subprocess.run(
-                    [sys.executable, "-m", "cratix", "build"],
-                    cwd=str(project), env=env, capture_output=True, text=True,
-                    encoding="utf-8", errors="replace", timeout=1200,
-                )
-                self.assertEqual(build.returncode, 0, ((build.stdout or "") + (build.stderr or ""))[-2000:])
-                exe = sorted((project / "build" / "public").glob("*.exe"))[0]
-                digests.append(hashlib.sha256(exe.read_bytes()).hexdigest())
+            for tag in ("cache_a", "cache_b"):
+                for _attempt in range(2):
+                    env2 = dict(env)
+                    env2["CRATIX_STDLIB_CACHE"] = str(Path(tmp) / tag)
+                    build = subprocess.run(
+                        [sys.executable, "-m", "cratix", "build", "--clean"],
+                        cwd=str(project), env=env2, capture_output=True, text=True,
+                        encoding="utf-8", errors="replace", timeout=1800,
+                    )
+                    self.assertEqual(build.returncode, 0, ((build.stdout or "") + (build.stderr or ""))[-2000:])
+                    exe = sorted((project / "build" / "public").glob("*.exe"))[0]
+                    digests.append(hashlib.sha256(exe.read_bytes()).hexdigest())
             self.assertEqual(
-                digests[0], digests[1],
-                "两次构建字节不一致：第一次 " + digests[0][:16] + " / 第二次 " + digests[1][:16],
+                len(set(digests)), 1,
+                "构建字节不一致：" + ", ".join(digest[:12] for digest in digests),
             )
 
 

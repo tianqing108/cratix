@@ -79,6 +79,14 @@ def compile_pyc(source: Path, dest: Path, dfile: str | None = None) -> bool:
             doraise=True,
             invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH,
         )
+        # **规范化再落盘**（#424）：让 .pyc 跨进程字节一致 ✅
+        try:
+            _raw = dest.read_bytes()
+            _fixed = _canonicalize_pyc(_raw)
+            if _fixed != _raw:
+                _write_atomic(dest, _fixed)
+        except OSError:
+            pass
         try:
             _write_atomic(sidecar, key.encode("utf-8"))
         except OSError:
@@ -86,6 +94,88 @@ def compile_pyc(source: Path, dest: Path, dfile: str | None = None) -> bool:
         return True
     except py_compile.PyCompileError, OSError, ValueError:
         return False
+
+
+def _canonical_code(code):
+    """**规范化 code object**（#424）—— 为了让 `.pyc` 字节可复现。
+
+    `marshal` 对**重复出现的同一个字符串对象**写引用（`TYPE_STRINGREF`），
+    而"两个等值字符串是不是同一个对象"取决于进程里的驻留状态 ——
+    同一份源码在两个进程里能编出**不同的 `.pyc` 字节**（实测：两份空缓存 → 整包 sha256 不同）。
+
+    这里递归把 code 里所有字符串 `sys.intern` 一遍（含嵌套 code 常量），
+    于是等值串必然同一个对象 ⇒ 引用表固定 ⇒ 同源码同字节。
+    语义不变（字符串相等性与驻留无关）。
+    """
+    import types as _types
+
+    def _intern_tuple(items):
+        return tuple(sys.intern(item) if isinstance(item, str) else item for item in items)
+
+    def _canonical_const(value):
+        if isinstance(value, str):
+            return sys.intern(value)
+        if isinstance(value, _types.CodeType):
+            return _canonical_code(value)
+        if isinstance(value, tuple):
+            return tuple(_canonical_const(item) for item in value)
+        if isinstance(value, frozenset):
+            return frozenset(_canonical_const(item) for item in value)
+        return value
+
+    return code.replace(
+        co_consts=tuple(_canonical_const(item) for item in code.co_consts),
+        co_names=_intern_tuple(code.co_names),
+        co_varnames=_intern_tuple(code.co_varnames),
+        co_freevars=_intern_tuple(code.co_freevars),
+        co_cellvars=_intern_tuple(code.co_cellvars),
+        co_filename=sys.intern(code.co_filename),
+        co_name=sys.intern(code.co_name),
+        co_qualname=sys.intern(code.co_qualname),
+    )
+
+
+def _replace_filename(code, dfile: str):
+    """递归把 code（含嵌套 code 常量）的 `co_filename` 换成稳定值（#424）。"""
+    import types as _types
+
+    def _fix_const(value):
+        if isinstance(value, _types.CodeType):
+            return _replace_filename(value, dfile)
+        if isinstance(value, tuple):
+            return tuple(_fix_const(item) for item in value)
+        return value
+
+    return code.replace(
+        co_filename=sys.intern(dfile),
+        co_consts=tuple(_fix_const(item) for item in code.co_consts),
+    )
+
+
+def _canonicalize_pyc(blob: bytes, dfile: str | None = None) -> bytes:
+    """把 `py_compile` 写出的 `.pyc` 规范化成**跨进程稳定**的字节（#424）。
+
+    结构：`MAGIC(4) + FLAGS(4) + HASH(8) + marshal(code)`（UNCHECKED_HASH 模式）。
+    解析失败就原样返回（宁可不可复现，也不要写坏产物）。
+    """
+    if len(blob) < 17:
+        return blob
+    try:
+        code = marshal.loads(blob[16:])
+    except ValueError, EOFError, TypeError:
+        return blob
+    import types as _types
+
+    if not isinstance(code, _types.CodeType):
+        return blob
+    if dfile:
+        # **co_filename 也要稳定**（#424）：标准库是复制到**每进程唯一的临时目录**里编的 ✅
+        # -> `co_filename` 里带 `<key>.tmp.<pid>.<time_ns>` ✅ -> 每台机器/每次冷编译的 pyc 都不同 ✅。
+        code = _replace_filename(code, dfile)
+    try:
+        return blob[:16] + marshal.dumps(_canonical_code(code))
+    except ValueError, TypeError:
+        return blob
 
 
 def _prune_old_files(directory: Path, days: int = 30) -> None:
@@ -259,6 +349,30 @@ def collect_stdlib(python_prefix: Path, stage: Path, log=print, only_modules=Non
             except OSError:
                 pass
             raise SystemExit("[payload] 标准库编译失败（compileall 返回 False）—— 检查 Python 安装/磁盘")
+        # **把临时路径从 .pyc 里抹掉**（#424）：标准库是复制到 `<key>.tmp.<pid>.<time_ns>` 里编的 ✅，
+        # `co_filename` 于是带上了那个**每进程唯一**的目录名 ✅ -> 每台机器/每次冷编译的 pyc 字节都不同 ✅
+        # （实测：两份空缓存构建出不同的整包 sha256 ✅）。这里统一换成 `<stdlib>/<相对路径>` ✅，
+        # 同时把 code 里的字符串驻留规范化 ✅（同 #423 的 marshal 引用问题 ✅）。
+        _fixed_count = 0
+        for _pyc in sorted(src_dir.rglob("*.pyc")):
+            _rel = _pyc.relative_to(src_dir).as_posix()
+            _parts = _rel.split("/")
+            if len(_parts) >= 2 and _parts[-2] == "__pycache__":
+                _parts = _parts[:-2] + [_parts[-1].split(".")[0] + ".py"]
+            _stable = "<stdlib>/" + "/".join(_parts)
+            try:
+                _raw = _pyc.read_bytes()
+            except OSError:
+                continue
+            _new = _canonicalize_pyc(_raw, dfile=_stable)
+            if _new != _raw:
+                try:
+                    _write_atomic(_pyc, _new)
+                    _fixed_count += 1
+                except OSError:
+                    pass
+        if _fixed_count:
+            log("[payload] 规范化 .pyc 里的路径：" + str(_fixed_count) + " 个")
         _write_atomic(marker, want_marker.encode("utf-8"))
         # **原子改名进共享缓存** ✅：别的进程要么看到"没有"要么看到"完整" ✅，
         # 不会看到半棵树 ✅（半棵树会让载荷静默缺模块 ✅）。并发时谁先到谁赢 ✅，输的那份丢掉 ✅。
