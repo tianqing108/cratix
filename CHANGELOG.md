@@ -7,6 +7,8 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **解包文案带上实际个数**（#428）：`too many values to unpack (expected 2, got 3)` ✅（以前只说 expected ✅）；
+  类体内的解包赋值同样区分"过多/过少" ✅。新增 `tests/test_error_semantics.py` 钉住 19 条常见错误路径的**类型 + 文案** ✅。
 - **多余的位置参数不再被静默忽略**（#427）：`def f(a, b)` 被 `f(1, 2, 3)` 调用时，AOT 以前直接算出 3 ✅（源码报
   `TypeError: f() takes 2 positional arguments but 3 were given` ✅）。现在四种参数错误都与 CPython 同类型同文案：多余位置参数 ✅、
   未知关键字（`got an unexpected keyword argument 'c'` ✅）、位置-only 参数按关键字传 ✅、同一参数既按位置又按关键字传 ✅（`got multiple values for argument 'a'`）✅。

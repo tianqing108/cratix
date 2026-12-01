@@ -1643,7 +1643,9 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("            Py_DECREF(cratix_uv);")
             out.append("            if (cratix_useq == NULL) { Py_DECREF(cls); Py_DECREF(m); return NULL; }")
             out.append("            if (PySequence_Fast_GET_SIZE(cratix_useq) != " + str(len(_unames)) + ") {")
-            out.append("                PyErr_Format(PyExc_ValueError, \"too many values to unpack (expected %d)\", " + str(len(_unames)) + ");")
+            # **文案带实际个数**（#428）：与 CPython 3.14 一致
+            out.append("                if (PySequence_Fast_GET_SIZE(cratix_useq) < " + str(len(_unames)) + ") { PyErr_Format(PyExc_ValueError, \"not enough values to unpack (expected %d, got %zd)\", " + str(len(_unames)) + ", PySequence_Fast_GET_SIZE(cratix_useq)); }"
+                       + " else { PyErr_Format(PyExc_ValueError, \"too many values to unpack (expected %d, got %zd)\", " + str(len(_unames)) + ", PySequence_Fast_GET_SIZE(cratix_useq)); }")
             out.append("                Py_DECREF(cratix_useq); Py_DECREF(cls); Py_DECREF(m); return NULL;")
             out.append("            }")
             for _ui, _uname in enumerate(_unames):
@@ -3503,7 +3505,8 @@ class FunctionGen:
         self.emit("    if (PySequence_Fast_GET_SIZE(" + seq + ") < " + str(len(kids)) + ") {")
         self.emit("        PyErr_Format(PyExc_ValueError, \"not enough values to unpack (expected %d, got %zd)\", " + str(len(kids)) + ", PySequence_Fast_GET_SIZE(" + seq + "));")
         self.emit("    } else {")
-        self.emit("        PyErr_Format(PyExc_ValueError, \"too many values to unpack (expected %d)\", " + str(len(kids)) + ");")
+        # **CPython 3.14 的文案带实际个数**（#428 ✅）：`too many values to unpack (expected 2, got 3)` ✅
+        self.emit("        PyErr_Format(PyExc_ValueError, \"too many values to unpack (expected %d, got %zd)\", " + str(len(kids)) + ", PySequence_Fast_GET_SIZE(" + seq + "));")
         self.emit("    }")
         self.emit("    goto cratix_error;")
         self.emit("}")
