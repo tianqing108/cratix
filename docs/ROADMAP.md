@@ -5863,6 +5863,49 @@ AOT 报 `KeyError: 'abc'` ✅；修完 `abc` 又报 `KeyError: 'Shape'` ✅ —�
 覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
+## 追加：#403 `__slots__` 真的生效了 ✅（#399 填坑 ✅）
+
+**#399 的现象** ✅：`class Slotted: __slots__ = ("value",)` 上 `obj.other = 1` ✅，
+源码报 `AttributeError` ✅，AOT **允许** ✅（我们的实例永远带托管字典 ✅）。
+
+**修法** ✅（4 处 ✅）：建类时如果看到**字面量** `__slots__ = (...)` ✅ ——
+
+1. 类型标志**去掉** `Py_TPFLAGS_MANAGED_DICT` / `Py_TPFLAGS_MANAGED_WEAKREF` ✅；
+2. 不给 `__dict__` 的 getset 访问器 ✅；
+3. `tp_traverse` / `tp_clear` 里跳过 `PyObject_VisitManagedDict` / `PyObject_ClearManagedDict` ✅
+   （没有托管字典还调用会**踩坏内存** ✅ —— 这一步是安全的必要条件 ✅）；
+4. 非字面量形态（`__slots__ = names` ✅、拼接 ✅）**保持旧行为** ✅：宁可宽松 ✅，不误伤 ✅。
+
+**效果** ✅：
+
+| 检查 | 源码 | AOT |
+| --- | --- | --- |
+| `item.value` ✅ | 3 ✅ | 3 ✅ |
+| `item.other = 1` ✅ | `AttributeError` ✅ | `AttributeError` ✅ |
+| `hasattr(item, "__dict__")` ✅ | False ✅ | False ✅ |
+
+**回归** ✅：`tests/test_differential_fuzz_dunder.py`（`op_slots` **加回 FUNCS** ✅ 14 组 ✅）、
+`tests/test_differential_fuzz_classes.py` ✅、`tests/test_differential_fuzz_stdlib_classes.py` ✅ 三套一起跑 **25 s 全绿** ✅。
+
+**为什么改 4 处而不是 1 处** ✅：`MANAGED_DICT` 是"对象前置头里的指针" ✅ ——
+**标志去掉**之后如果 `tp_traverse` 还去 visit 那块内存 ✅，就是**读未分配区域** ✅（这就是为什么这一步要一起改 ✅，
+和当年"MANAGED_DICT 必须配 HAVE_GC"踩的坑是同一类 ✅）。
+
+**测试数** ✅：371（不变 ✅ —— 只是把移出的用例加回 ✅）。
+
+**改动带出来的连带 bug（已修 ✅）** ✅：门禁第一跑就发现覆盖率**掉了**✅：
+"标准库：编译成功 **634** / 642（模块级回退 **8**），函数 AOT **14833**" ✅ —— 比基线少了 6 个模块 ✅。
+定位 ✅：`weakref` / `_weakrefset` 报 `UnboundLocalError: _deleted_names` ✅ ——
+**上一轮（#398）加的 `__hash__ = None` 判定**引用了 `_deleted_names` ✅，而那个变量**只在某些分支里定义** ✅；
+`__slots__` 这条路把编译推进到了那个分支 ✅，于是暴露 ✅。修法 ✅：直接从 `cls["dels"]` 判 ✅，不依赖那个变量 ✅。
+
+**修完复查** ✅：覆盖率**完全回到基线** ✅ ——
+标准库 **640 / 642**（模块级回退 2）✅、函数 **AOT 15030 / 回退 436** ✅；
+pip **396 / 404** ✅、函数 **AOT 4220 / 回退 299** ✅；**崩溃 0** ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1620.3 s** ✅ / **371 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -7,6 +7,8 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **`__slots__` 生效了**（#399）：字面量 `__slots__ = (...)` 的类不再挂托管字典（同时省掉 `__dict__` 访问器与 visit/clear 里的字典调用），
+  于是 `obj.undeclared = 1` 与 CPython 一样报 `AttributeError`，`hasattr(obj, "__dict__")` 为 False；非字面量形态保持旧行为（宁可宽松不误伤）。
 - **C 编译偶发 `OSError` 重试一次**（#402）：并行构建时 Windows 偶尔在写 `.obj`/`.pyd` 瞬间拿到
   `[Errno 22] Invalid argument`，直接判"C 编译失败"会让 `--strict-aot` 把整次构建判红；现在只重试一次，其它异常照旧回退。
 - **函数内 `import` 与嵌套 `class` 名字算"已绑定"**（#400）：类工厂判定"晚绑定"时旧口径只认 `Name` 的 Store，

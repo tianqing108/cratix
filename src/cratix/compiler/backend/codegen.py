@@ -983,11 +983,25 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         # 编译产物读 `self.x` 时可以**按偏移直接取** ✅（不必过属性协议 ✅）。
         # 仍然保留 MANAGED_DICT ✅ -> 没声明过的属性照旧可以挂在实例字典上 ✅。
         slots = list(cls.get("slots") or ())
+        # **`__slots__`：关掉托管字典**（#399，dunder fuzz 逮到）：
+        # 只认字面量 tuple/list[str] 的 `__slots__`（其它形态保持旧行为 ✅，宁可宽松不误伤 ✅）。
+        _slot_names = None
+        for _attr_entry in cls.get("attrs") or ():
+            if _attr_entry[0] != "__slots__":
+                continue
+            _node = _attr_entry[3] if len(_attr_entry) > 3 else None
+            if isinstance(_node, (ast.Tuple, ast.List)):
+                _values = [getattr(_el, "value", None) for _el in _node.elts]
+                if _values and all(isinstance(_v, str) for _v in _values):
+                    _slot_names = set(_values)
+            break
+        _has_dict = _slot_names is None
         struct_name = "cratix_inst_" + c_ident(cls["name"])
         # **`__dict__` 访问器** ✅：`Py_TPFLAGS_MANAGED_DICT` 只给存储 ✅，不给 `__dict__` 属性 ✅
         # -> `obj.__dict__.update(...)`（copy/pickle 默认路径 ✅）会 AttributeError ✅（实测 ✅）。
         out.append("static PyGetSetDef cratix_cls_" + c_ident(cls["name"]) + "_getset[] = {")
-        out.append("    {\"__dict__\", PyObject_GenericGetDict, PyObject_GenericSetDict, NULL, NULL},")
+        if _has_dict:
+            out.append("    {\"__dict__\", PyObject_GenericGetDict, PyObject_GenericSetDict, NULL, NULL},")
         out.append("    {NULL, NULL, NULL, NULL, NULL}")
         out.append("};" )
         out.append("" )
@@ -1002,14 +1016,16 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         # 托管字典也要 visit/clear ✅（否则字典里的循环引用回收不到 ✅）。
         out.append("static int cratix_traverse_" + c_ident(cls["name"]) + "(PyObject *self, visitproc visit, void *arg) {")
         out.append("    Py_VISIT(Py_TYPE(self));")
-        out.append("    PyObject_VisitManagedDict(self, visit, arg);")
+        if _has_dict:
+            out.append("    PyObject_VisitManagedDict(self, visit, arg);")
         for index, _slot in enumerate(slots):
             out.append("    Py_VISIT(((" + struct_name + " *)self)->s" + str(index) + ");")
         out.append("    return 0;")
         out.append("}")
         out.append("")
         out.append("static int cratix_clear_" + c_ident(cls["name"]) + "(PyObject *self) {")
-        out.append("    PyObject_ClearManagedDict(self);")
+        if _has_dict:
+            out.append("    PyObject_ClearManagedDict(self);")
         for index, _slot in enumerate(slots):
             out.append("    Py_CLEAR(((" + struct_name + " *)self)->s" + str(index) + ");")
         out.append("    return 0;")
@@ -1069,7 +1085,7 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         out.append("    sizeof(" + struct_name + "), 0,")
         # **MANAGED_DICT 必须配 HAVE_GC** ✅ —— 托管字典的指针存在对象**前置头**里 ✅，
         # 没有 GC 标志就不会预留那块空间 ✅ -> 成员偏移与托管字典**重叠** ✅ -> 堆损坏 ✅（实测 ✅）。
-        out.append("    Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_MANAGED_DICT | Py_TPFLAGS_MANAGED_WEAKREF,")
+        out.append(("    Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_MANAGED_DICT | Py_TPFLAGS_MANAGED_WEAKREF,") if _has_dict else ("    Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_HAVE_GC,"))
         out.append("    cratix_cls_" + c_ident(cls["name"]) + "_slots")
         out.append("};")
         out.append("")
@@ -1201,10 +1217,11 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         # **`__eq__` 定义了却没定义 `__hash__` -> 类不可哈希**（#398，差分 fuzz 逮到）：
         # CPython 在 `type.__new__` 里自动把 `__hash__` 设成 None ✅；我们是建类后再挂方法 ✅，
         # 这条规则不会自动生效 ✅ -> 手工补上 ✅，否则 AOT 类会"意外可哈希" ✅。
+        # 注：`_deleted_names` 只在某些分支里定义，这里直接从 `dels` 里判 ✅（#399 修好后暴露 ✅）。
         _needs_hash_none = (
             "__eq__" in _method_names
             and "__hash__" not in _method_names
-            and "__eq__" not in _deleted_names
+            and not any("__eq__" in _dnames for _dnames, _dline in (cls.get("dels") or ()))
         )
         # **类体 `del` 删掉的名字** ✅：方法干脆**不挂** ✅（属性在 del 块里删 ✅）。
         _deleted_names = {
