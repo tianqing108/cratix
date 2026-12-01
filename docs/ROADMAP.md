@@ -6286,6 +6286,47 @@ def _(value: int): ...   # AOT: TypeError: Invalid first argument to `register()
 覆盖率不变 ✅：标准库 **640 / 642** ✅、**AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
 
 
+## 追加：#414 闭包函数有了 `__signature__` ✅（`inspect.signature` 与源码对齐 ✅）
+
+**#413 的下一步** ✅：`singledispatch.register(func)` 除了注解还要**签名** ✅。这轮先把签名做了 ✅。
+
+**做法** ✅：驱动端记录内层 def 的 `argnames` 与 `simple_sig`（没有 `*args`/`**kwargs` 才算简单签名 ✅）；
+闭包工厂收到名字元组后 ✅，在 Python 层建 `inspect.Signature` ✅ ——
+
+```python
+if argnames:
+    import inspect
+    wrapper.__signature__ = inspect.Signature([
+        inspect.Parameter(n, inspect.Parameter.POSITIONAL_OR_KEYWORD) for n in argnames
+    ])
+```
+
+**效果** ✅：
+
+| 检查 ✅ | 修前 ✅ | 修后 ✅ |
+| --- | --- | --- |
+| `inspect.signature(add)`（带捕获的闭包 ✅） | `(*args, **kwargs)` ✅ | **`(a, b)`** ✅ |
+| 调用结果 ✅ | — | 不变（13 / 14 ✅） |
+
+**如实记的"没做到"** ✅：
+
+1. **默认值没进签名** ✅：源码是 `(a, b=2)` ✅、我们是 `(a, b)` ✅ —— 参数默认值在 AOT 侧是"缺省时从 cell 取" ✅，
+   要进 `inspect.Parameter(default=...)` 还得把默认值也求出来 ✅（下一轮 ✅）。
+2. **没有捕获、也没有装饰器的内层 def 仍是裸 C 函数** ✅ —— 它们**不走工厂** ✅（那会给每次调用加一层 Python 帧 ✅），
+   所以 `inspect.signature` 对它们仍报 `no signature found for builtin` ✅。**这是有意的性能取舍** ✅，
+   要改就先跑基准再决定 ✅。
+3. **`singledispatch.register(func)` 还不行** ✅：3.14 的 `functools.register` 走 **PEP 649** ✅，
+   要看 `__annotate__` ✅（不是 `__annotations__` ✅）—— 独立议题 ✅。
+
+**回归** ✅：装饰器 / 闭包 / 类 三套 suites 全绿 ✅（1 个 expectedFailure 是 gap 组 ✅）。
+
+**测试数** ✅：374（不变 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1357.3 s** ✅ / **374 项测试** ✅）。
+
+覆盖率不变 ✅：标准库 **640 / 642** ✅、**AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

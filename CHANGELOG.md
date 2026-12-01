@@ -7,6 +7,8 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **闭包函数带 `__signature__`**（#414）：`inspect.signature(add)` 在 AOT 里以前是 `(*args, **kwargs)`，现在按源码形参给出 `(a, b)`
+  （默认值还没带上）；`functools.singledispatch` 的 `register(func)` 仍走回退（它要 PEP 649 的 `__annotate__`）。
 - **内层 `def` 的形参注解保真**（#413）：嵌套 def 生成的函数对象现在带 `__annotations__`（在定义处用定义作用域的局部求值，与源码一致）。
   这让 `typing.get_type_hints` 这类代码能看到真实注解；`functools.singledispatch.register(func)` 还要求**签名**，仍走回退（已记）。
 - **内层 def 支持"表达式装饰器"**（#412）：以前只支持单个标识符，`@functools.wraps(fn)` / `@describe.register` 这类调用/属性表达式会整函数回退；

@@ -754,22 +754,34 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
     # 而不是 `functools.partial` ✅ —— 因为 `functools.wraps` 要给 wrapper 写 `__name__` ✅，
     # partial 不接受属性 ✅（实测 `AttributeError` ✅），函数对象可以 ✅。
     _closure_src = chr(10).join((
-        "def _cratix_make_closure(fn, cells, name, doc):",
+        "def _cratix_make_closure(fn, cells, name, doc, argnames):",
         "    def wrapper(*args, **kwargs):",
         "        return fn(cells, *args, **kwargs)",
         "    wrapper.__name__ = name",
         "    wrapper.__qualname__ = name",
         "    if doc:",
         "        wrapper.__doc__ = doc",
+        "    if argnames:",
+        "        import inspect",
+        "        wrapper.__signature__ = inspect.Signature([",
+        "            inspect.Parameter(n, inspect.Parameter.POSITIONAL_OR_KEYWORD)",
+        "            for n in argnames",
+        "        ])",
         "    return wrapper",
         "",
-        "def _cratix_make_closure0(fn, name, doc):",
+        "def _cratix_make_closure0(fn, name, doc, argnames):",
         "    def wrapper(*args, **kwargs):",
         "        return fn(*args, **kwargs)",
         "    wrapper.__name__ = name",
         "    wrapper.__qualname__ = name",
         "    if doc:",
         "        wrapper.__doc__ = doc",
+        "    if argnames:",
+        "        import inspect",
+        "        wrapper.__signature__ = inspect.Signature([",
+        "            inspect.Parameter(n, inspect.Parameter.POSITIONAL_OR_KEYWORD)",
+        "            for n in argnames",
+        "        ])",
         "    return wrapper",
     ))
     out.append("    {")
@@ -2943,7 +2955,17 @@ class FunctionGen:
             self.emit("if (" + _nm_tmp + " == NULL) goto cratix_error;")
             self.emit(_doc_tmp + " = PyUnicode_FromString(" + c_string(site.get("doc") or "") + ");")
             self.emit("if (" + _doc_tmp + " == NULL) goto cratix_error;")
-            self.emit(value + " = PyObject_CallFunctionObjArgs(" + fac + ", " + fn + ", " + (_cells_expr + ", " if (site["captures"] or _dflt_exprs) else "") + _nm_tmp + ", " + _doc_tmp + ", NULL);")
+            _pnames = site.get("argnames") or []
+            _sig_ok = bool(site.get("simple_sig")) and bool(_pnames)
+            _arg_t = self.new_tmp()
+            self.emit(_arg_t + " = PyTuple_New(" + str(len(_pnames) if _sig_ok else 0) + ");")
+            self.emit("if (" + _arg_t + " == NULL) goto cratix_error;")
+            if _sig_ok:
+                for _ai, _pn in enumerate(_pnames):
+                    self.emit("PyTuple_SET_ITEM(" + _arg_t + ", " + str(_ai) + ", PyUnicode_FromString(" + c_string(_pn) + "));")
+            self.emit(value + " = PyObject_CallFunctionObjArgs(" + fac + ", " + fn + ", " + (_cells_expr + ", " if (site["captures"] or _dflt_exprs) else "") + _nm_tmp + ", " + _doc_tmp + ", " + _arg_t + ", NULL);")
+            self.emit("Py_DECREF(" + _arg_t + ");")
+            self.emit(_arg_t + " = NULL;")
             self.emit("Py_DECREF(" + _nm_tmp + ");")
             self.emit(_nm_tmp + " = NULL;")
             self.emit("Py_DECREF(" + _doc_tmp + ");")
