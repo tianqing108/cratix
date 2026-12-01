@@ -2898,6 +2898,34 @@ class FunctionGen:
             self.emit("if (" + value + " == NULL) goto cratix_error;")
         else:
             self.emit(value + " = Py_NewRef(" + fn + ");")
+        # **内层 def 的装饰器**（#409 ✅ 以前整个被丢掉 ✅）：按**逆序**应用 ✅；
+        # 装饰器表达式只支持"**单个标识符**" ✅（局部 / cell / 全局都能取 ✅）——
+        # 更复杂的表达式就回退 ✅（宁可回退，不要算错 ✅）。
+        for _dec_repr in reversed(site.get("decorators") or ()):
+            _dec_name = _dec_repr.strip()
+            if not _dec_name.isidentifier():
+                raise Unsupported("内层 def 的装饰器表达式太复杂：" + _dec_name)
+            _dec = self.new_tmp()
+            if _dec_name in self.scope.locals_ and _dec_name not in self.global_names:
+                if _dec_name in self.cell_names and self.cells_var:
+                    self.emit("if (PyDict_GetItemString(" + self.cells_var + ", " + c_string(_dec_name) + ") == NULL) { PyErr_SetString(PyExc_NameError, " + c_string("cratix: decorator missing") + "); goto cratix_error; }")
+                    self.emit(_dec + " = Py_NewRef(PyDict_GetItemString(" + self.cells_var + ", " + c_string(_dec_name) + "));")
+                else:
+                    _lv = self.local_var(_dec_name)
+                    self.emit("if (" + _lv + " == NULL) { PyErr_SetString(PyExc_NameError, " + c_string("cratix: decorator未绑定: " + _dec_name) + "); goto cratix_error; }")
+                    self.emit(_dec + " = Py_NewRef(" + _lv + ");")
+            else:
+                self.global_names.add(_dec_name)
+                self.emit(_dec + " = cratix_load_key(cratix_globals, cratix_builtins, cratix_key_" + c_ident(_dec_name) + ", " + c_string(_dec_name) + ");")
+                self.emit("if (" + _dec + " == NULL) goto cratix_error;")
+            _next = self.new_tmp()
+            self.emit(_next + " = PyObject_CallOneArg(" + _dec + ", " + value + ");")
+            self.emit("Py_DECREF(" + _dec + ");")
+            self.emit(_dec + " = NULL;")
+            self.emit("if (" + _next + " == NULL) goto cratix_error;")
+            self.emit("Py_DECREF(" + value + ");")
+            self.emit(value + " = " + _next + ";")
+            self.emit(_next + " = NULL;")
         # **借用的引用** ✅ -> 之后不会再用了 ✅ -> 置 NULL ✅（出口清理会 DECREF 临时变量 ✅）
         self.emit(fn + " = NULL;")
         var = self.local_var(site["def_name"])

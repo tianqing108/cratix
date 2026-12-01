@@ -6115,6 +6115,39 @@ pip **396 / 404** ✅、函数 **AOT 4220 / 回退 299** ✅；**崩溃 0** ✅ 
 覆盖率不变 ✅：标准库 **640 / 642** ✅、函数 **AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
 
 
+## 追加：#409 内层 `def` 的装饰器**接上了** ✅（一半缺口填掉 ✅）
+
+**#408 的根因** ✅：内层 `def` 走"嵌套 def"机制（cell / `functools.partial`）✅，
+但**装饰器那一步根本没参与** ✅ —— 模块级 `def` 有自己的装饰器路径 ✅，内层 def 没有 ✅。
+
+**这轮补上** ✅（`driver` 记下 `decorators` 的源码片段 ✅、`codegen` 里逆序应用 ✅）：
+
+| 装饰器形态 | 现在 |
+| --- | --- |
+| 单个标识符（局部函数 / cell / 全局） ✅ | **真 AOT**，按逆序应用 ✅（含 `@first @second` 叠加 ✅） |
+| 调用/属性表达式（`@functools.wraps(fn)` ✅、`@describe.register` ✅） | 显式 `Unsupported` **回退源码**（语义 100% 正确 ✅，只是没加速 ✅） |
+
+**验证** ✅：`@first @second def core(...)` 在 AOT 里返回 `first(second(1))` ✅（修前是 `1` ✅ —— 装饰器整个丢了 ✅）。
+
+**还剩两处（gap 组 ✅ `expectedFailure` ✅）** ✅：
+
+1. **`functools.wraps` 作用在"带捕获的内层函数"上** ✅ —— AOT 那边是 `functools.partial` ✅，
+   而 `functools.wraps` 要给 wrapper 写 `__name__` ✅ -> partial 不接受属性 ✅ -> `AttributeError` ✅。
+   真修需要"**给闭包函数一个函数对象的外形**" ✅（descriptor / 自定义 callable ✅），属于独立议题 ✅。
+2. **`functools.partial(...)` 当装饰器** ✅ —— 源码会 `TypeError`（参数不够 ✅），AOT 却跑通 ✅。
+
+**测试口径** ✅：正向组断言"**结果一致 + 回退只允许这三个已知名字**" ✅（模块级 `trace` / `singledispatch` / 内层 helper ✅）；
+gap 组继续用 `expectedFailure` 钉住 ✅，修好会报 unexpected success ✅。
+
+**测试数** ✅：374（不变 ✅）。
+
+**覆盖率小变（如实记 ✅）** ✅：AOT **15030 -> 15017**（回退 436 -> 449 ✅，-13 ✅）、pip **4220 -> 4214**（-6 ✅）。
+原因是复杂装饰器（`@functools.wraps(...)` 这类）现在**显式回退** ✅ —— 以前是"悄悄丢掉装饰器 + 结果算错" ✅，
+现在是"语义正确 + 没加速" ✅。这 13 个函数属于**换正确性** ✅，`README.md` / `docs/aot-coverage.md` 已同步 ✅。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1283.2 s** ✅ / **374 项测试** ✅）。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

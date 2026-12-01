@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **内层 `def` 上的装饰器不再被丢掉**（#409）：嵌套 def 生成后按逆序应用装饰器（局部 / cell / 全局三种取值路径）；
+  "简单标识符"装饰器（含 `@first @second` 叠加）现在真 AOT 且与源码一致；**调用/属性形式的表达式**（`@functools.wraps(fn)`、`@describe.register`）
+  显式 `Unsupported` 回退（语义正确、只是没加速），不再"悄悄丢掉装饰器"。
 - **嵌套 `try` 的 case 错位修好了**（#407，填 #405 的坑）：`try_id` 是 `len(try_blocks)`，以前**先生成 handler 体、后**把自己登记，
   handler 里的嵌套 try 会先登记 -> 外层拿到 id+1 -> `switch` 的 case 内容错位（外层 handler 的语句跑进嵌套 case，局部变量读到 NULL）。
   现在**先占位发号、再回填 handler 体**，case 顺序与源码一致；#406 的回退撤销，那 157 个函数重新 AOT。
