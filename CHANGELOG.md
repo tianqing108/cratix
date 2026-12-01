@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **handler 把异常状态交给解释器了**（#404）：命中 `except` 时用 `PyErr_SetExcInfo` 设**完整三元组**、出 handler 时恢复。
+  于是 `except` 里 `sys.exc_info()` 的 kind/value 与源码一致，`except` 里抛新异常会**自动**补 `__context__`，
+  `raise X from None` 的 `__suppress_context__` 也正确（traceback 仍无帧 —— 已知限制 #205）。
 - **`__slots__` 生效了**（#399）：字面量 `__slots__ = (...)` 的类不再挂托管字典（同时省掉 `__dict__` 访问器与 visit/clear 里的字典调用），
   于是 `obj.undeclared = 1` 与 CPython 一样报 `AttributeError`，`hasattr(obj, "__dict__")` 为 False；非字面量形态保持旧行为（宁可宽松不误伤）。
 - **C 编译偶发 `OSError` 重试一次**（#402）：并行构建时 Windows 偶尔在写 `.obj`/`.pyd` 瞬间拿到

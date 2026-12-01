@@ -537,6 +537,7 @@ def generate_function(gen: FunctionGen) -> str:
     decls.append("    PyObject *cratix_kwnames = NULL;")
     decls.append("    PyObject *cratix_mname = NULL;")
     # **try 栈** ✅（每个函数一份 ✅ —— try/except 的实现状态 ✅ ✅）
+    decls.append("    PyObject *cratix_prev_et = NULL, *cratix_prev_ev = NULL, *cratix_prev_etb = NULL;")
     decls.append("    int cratix_try_n = 0;")
     decls.append("    int cratix_try_idx[" + str(MAX_TRY_DEPTH) + "];")
     decls.append("    PyObject *cratix_try_types[" + str(MAX_TRY_DEPTH) + "][" + str(MAX_TRY_HANDLERS) + "];")
@@ -640,6 +641,7 @@ def module_body_parts(gen: FunctionGen):
     decls.append("    PyObject *cratix_kwnames = NULL;")
     decls.append("    PyObject *cratix_mname = NULL;")
     # **try 栈** ✅（每个函数一份 ✅ —— try/except 的实现状态 ✅ ✅）
+    decls.append("    PyObject *cratix_prev_et = NULL, *cratix_prev_ev = NULL, *cratix_prev_etb = NULL;")
     decls.append("    int cratix_try_n = 0;")
     decls.append("    int cratix_try_idx[" + str(MAX_TRY_DEPTH) + "];")
     decls.append("    PyObject *cratix_try_types[" + str(MAX_TRY_DEPTH) + "][" + str(MAX_TRY_HANDLERS) + "];")
@@ -3136,6 +3138,11 @@ class FunctionGen:
                     self.emit("                    Py_INCREF(cratix_ev);")
                     self.emit("                    " + self.local_var(name) + " = cratix_ev;")
                     self.emit("                }")
+            # **把异常状态交给解释器**（#392 ✅ 已用最小 C 扩展验证 ✅）：
+            # `PyErr_SetExcInfo` 设**完整三元组** ✅ -> `sys.exc_info()` 正常 ✅、
+            # 之后 `PyErr_SetObject` 会**自动**给新异常补 `__context__` ✅（只设 value 的 `SetHandledException` 不够 ✅）。
+            self.emit("                PyErr_GetExcInfo(&cratix_prev_et, &cratix_prev_ev, &cratix_prev_etb);")
+            self.emit("                PyErr_SetExcInfo(Py_NewRef((PyObject *)Py_TYPE(cratix_ev)), Py_NewRef(cratix_ev), cratix_etb != NULL ? Py_NewRef(cratix_etb) : Py_NewRef(Py_None));")
             # **释放三元组** ✅（名字已 INCREF ✅ 不会悬空 ✅）
             self.emit("                Py_XDECREF(cratix_et); Py_XDECREF(cratix_ev); Py_XDECREF(cratix_etb);")
             self.emit("                cratix_et = NULL; cratix_ev = NULL; cratix_etb = NULL;")
@@ -3145,6 +3152,9 @@ class FunctionGen:
                 # **"当前异常"在分派开始时设好** ✅（见下 ✅ —— 这里不用再设 ✅）
                 for line in block["bodies"][j]:
                     self.emit(line)
+                # **恢复上一层异常状态**（与上面的 Get 成对 ✅；Set 会偷引用 ✅）
+                self.emit("                    PyErr_SetExcInfo(cratix_prev_et, cratix_prev_ev, cratix_prev_etb);")
+                self.emit("                    cratix_prev_et = NULL; cratix_prev_ev = NULL; cratix_prev_etb = NULL;")
                 if self.needs_cur_exc:
                     self.emit("                    Py_XDECREF(cratix_cur_exc);")
                     self.emit("                    cratix_cur_exc = cratix_prev_exc;")

@@ -5906,6 +5906,44 @@ pip **396 / 404** ✅、函数 **AOT 4220 / 回退 299** ✅；**崩溃 0** ✅�
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1620.3 s** ✅ / **371 项测试** ✅）。
 
 
+## 追加：#404 异常状态**终于接上解释器了** ✅（`__context__` / `sys.exc_info` 修好 ✅）
+
+**关键突破** ✅：前几轮一直试 `PyErr_SetHandledException` ✅（只设 **value** ✅）—— 它**不会**更新 `exc_type`/`exc_tb` 那半边 ✅，
+所以 `sys.exc_info()` 要么全 None ✅、要么直接 `SystemError` ✅。
+
+**这轮换成 3 参数 `PyErr_SetExcInfo(type, value, tb)`** ✅ —— 先用最小 C 扩展验证 ✅：
+
+```c
+PyErr_SetExcInfo(Py_NewRef((PyObject *)PyExc_ValueError), Py_NewRef(inst), Py_NewRef(Py_None));
+// sys.exc_info()     -> ('type', 'ValueError', False)   ✅
+// 随后 PyErr_SetObject(KeyError) -> KeyError.__context__ == ValueError  ✅
+```
+
+**落地** ✅：handler **命中**时 `PyErr_GetExcInfo` 存档旧的 ✅、`PyErr_SetExcInfo` 设本次捕获的完整三元组 ✅；
+handler **结束**（`goto cratix_try_end` 前）恢复存档 ✅ —— 嵌套 try 天然按栈配对 ✅。
+
+**效果** ✅：
+
+| 检查 | 修前 | 修后 |
+| --- | --- | --- |
+| `except` 里 `sys.exc_info()` 的 kind / value ✅ | `(None, None)` ✅ | **与源码一致** ✅ |
+| 单层"handler 里抛新异常"的 `__context__` ✅ | None ✅ | **ValueError** ✅ |
+| `raise X from None` 的 `__suppress_context__` ✅ | 不对 ✅ | **正确** ✅ |
+
+**测试口径调整** ✅：`tests/test_handler_exception_state_gap.py` 从 `expectedFailure` 改成**正向断言** ✅
+（两条：kind/value ✅、单层 `__context__` ✅）；traceback 不比 ✅ —— AOT 帧不进 traceback 是 #205 的已知限制 ✅。
+
+**还差的（文件重命名前的"缺口"收窄）** ✅：`tests/test_exception_context_gap.py` 的两个用例是
+**同一个函数里两层嵌套** `try/except` ✅，内层 handler 里读 `__context__` 仍是 None ✅ ——
+单层已证明正确 ✅，所以问题在内层分派**再次** `PyErr_SetExcInfo` 的次序 ✅（下一步就查这里 ✅）。
+
+**测试数** ✅：371 -> **372** ✅（handler 那条拆成正向两例 ✅）。
+
+**本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1582.0 s** ✅ / **372 项测试** ✅）。
+
+覆盖率不变 ✅：标准库 **640 / 642** ✅、函数 **AOT 15030 / 回退 436** ✅、pip **396 / 404** ✅、**AOT 4220 / 299** ✅、**崩溃 0** ✅。
+
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

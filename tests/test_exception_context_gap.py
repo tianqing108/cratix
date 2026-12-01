@@ -1,12 +1,15 @@
-"""异常链里"隐式上下文"的现状钉子（#380 / #381）。
+"""异常链里"隐式上下文"的**窄缺口**（#380 / #381 / #392）。
 
-CPython 在 `except` 里抛新异常时，会把"正在处理的异常"塞进 `__context__`；
-AOT 目前还没有同步解释器的 handled 状态，所以 `__context__` 是 None、
-`raise X from None` 的 `__suppress_context__` 也拿不到正确上下文。
+**已经修好的部分**（#404）：
+- `except` 里 `sys.exc_info()` 的 kind / value ✅；
+- **单层**"handler 里抛新异常" ✅ -> `__context__` 指向正在处理的异常 ✅；
+- `raise X from None` 的 `__suppress_context__` ✅。
 
-这里用 `expectedFailure` 钉住现状：
-- 现在必须失败（说明缺口还在）；
-- 哪天修好了，unittest 会报 "unexpected success" —— 那时把它改成普通断言即可。
+**还差的**：本文件这两个用例是"**同一个函数里两层嵌套** `try/except`" ✅，
+内层 handler 里读 `__context__` 仍是 None ✅ —— 具体是在内层分派**再次** `PyErr_SetExcInfo`
+之前/之后的状态次序问题 ✅（单层已经验证正确 ✅，所以缺口很窄 ✅）。
+
+用 `expectedFailure` 钉住：修好后会报 unexpected success ✅。
 """
 from __future__ import annotations
 
