@@ -126,6 +126,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **作用域规则差分**（`tests/test_scope_semantics.py`）：类体推导式能看类名但内部看不到类作用域（`NameError`）✅、
+  循环变量晚绑定 ✅、`nonlocal` 写回 ✅、嵌套 `global` ✅、可变默认值共享 ✅、默认值只求值一次 ✅、推导式里海象泄漏 ✅ —— 8 组全与源码一致。
 - **导入语义差分 e2e**（`tests/e2e/test_import_semantics.py`）：同一份多模块项目先源码跑、再 AOT 产物跑，逐行比 stdout ✅；
   覆盖包的 `__all__` 再导出 ✅、循环导入（函数内延迟导入打破） ✅、函数内相对导入 ✅、`importlib.import_module` ✅、`exec("from ... import ...")` ✅、子模块 `__name__` ✅。
 - **`explain` 拆出"设计性回退"**（#421）：生成器 / async / `yield from` 与真缺口分开计数 ✅，
