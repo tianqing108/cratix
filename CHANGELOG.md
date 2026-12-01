@@ -143,6 +143,10 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **字符串与格式化的差分测试**（`tests/test_string_formatting.py`）：f-string（精度/对齐/`!r`/嵌套宽度 ✅）、`%` 格式化 ✅、
+  `str.format` ✅、常用方法 ✅、切片（负索引/步长/越界 ✅）、Unicode + emoji ✅、bytes ✅、循环拼接 ✅、比较与哈希 ✅、多行转义 ✅、字符串乘法 ✅。
+- **记录一处已知差异**：`('ab' + 'c') is 'abc'` 在 CPython 里因常量折叠为 `True`，cratix 为 `False`；
+  字符串身份不是语言保证，`==`/字典键/`hash` 全部一致 —— 已写进 `docs/limitations.md`，并在测试里钉住两侧行为。
 - **异常控制流的差分测试**（`tests/test_exception_control_flow.py`）：`except (A, B)` ✅、裸 `except` ✅、`raise` 重抛 ✅、
   `finally` 里 `return`/`break`/`continue` ✅、`try/else/finally` ✅、嵌套 handler + `finally` ✅、`with` 的 `__exit__` 吞异常 ✅、异常属性 ✅。
 - **AOT 与回退函数混跑**（`tests/test_mixed_aot_fallback.py`）：AOT 调生成器 ✅、回退改 `global` 后 AOT 读 ✅、

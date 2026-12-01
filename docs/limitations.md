@@ -28,6 +28,9 @@
 | 闭包函数的 `inspect.signature` | 有 `__signature__`（形参名正确），但**默认值不参与** |
 | 没有捕获、也没有装饰器的内层 `def` | 是原生 C 函数：没有 `__doc__` / `__annotations__` / `__signature__` |
 | `functools.singledispatch.register(func)` | 需要 PEP 649 的 `__annotate__`，目前会失败（用 `register(类型)` 形式可以） |
+| **相等字符串的身份**（`is`） | CPython 会把常量表达式**折叠**成同一个字符串对象 ✅（`('ab' + 'c') is 'abc'` 为 `True`）；
+cratix 在运行时拼接 ✅ -> 新对象 ✅ -> 为 `False` ✅。**字符串身份本来不是语言保证** ✅（只保证 `==` ✅），
+所以这条只影响 `is` 比较 ✅；`==` ✅、字典键 ✅、`hash` ✅ 全部一致 ✅（`tests/test_string_formatting.py` 里钉住了这条 ✅） |
 | 类的 `__slots__` | 只对**字面量** `__slots__ = (...)` 生效（关掉实例字典）；其它形态保持旧行为 |
 
 ## 2.5 对象自省（⚠️ 结果与源码不同 ✅）
