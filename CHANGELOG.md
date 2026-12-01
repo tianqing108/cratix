@@ -143,6 +143,10 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **异常控制流的差分测试**（`tests/test_exception_control_flow.py`）：`except (A, B)` ✅、裸 `except` ✅、`raise` 重抛 ✅、
+  `finally` 里 `return`/`break`/`continue` ✅、`try/else/finally` ✅、嵌套 handler + `finally` ✅、`with` 的 `__exit__` 吞异常 ✅、异常属性 ✅。
+- **AOT 与回退函数混跑**（`tests/test_mixed_aot_fallback.py`）：AOT 调生成器 ✅、回退改 `global` 后 AOT 读 ✅、
+  AOT 造闭包 / 回退用闭包 ✅、AOT 里生成器 `send`/`close` ✅、AOT <-> 回退互相递归 ✅、AOT 里 `asyncio.run` ✅。
 - **协议方法的差分测试**（`tests/test_protocol_methods.py`）：`__iter__`/`__next__` ✅、`__contains__`/`__len__`/`__getitem__`（含负索引 ✅）✅、
   `__lt__` 排序 ✅、`__eq__`/`__hash__`（字典键与集合去重 ✅）✅、`__bool__` ✅、`__call__`（含作 `key=` ✅）✅、`reversed` 旧式协议 ✅。
 - **类与 `with` 的差分测试**（`tests/test_class_with_semantics.py`）：多继承 MRO 与 `super()` 链 ✅、`__slots__` ✅、
