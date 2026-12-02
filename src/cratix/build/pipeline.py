@@ -459,10 +459,17 @@ def build(cfg: Config, log=print, quiet: bool = False) -> BuildOutcome:
     # 构建本身能完成（exe 可以做 CI 产物/打包上传 ✅），但**本机跑不起来** ✅ -> 响亮警告 ✅。
     _exe_probe = out / (cfg.name + "_" + cfg.version + ".exe")
     if len(str(_exe_probe)) > 250:
+        # **直接失败、不要往下走**（#457）：以前只警告 ✅ -> 后面 MSVC 在**长路径工作目录**里编译 stub ✅
+        # 会报出完全不相干的 `The current directory is invalid.` ✅（实测 ✅）——
+        # 用户既看不懂 ✅，还白等了 20 多秒 ✅。长路径 `\\?\` 前缀在链接器那一段也不被支持 ✅，
+        # 所以这里**只能**给出可执行的建议 ✅（挪短路径 ✅ / 缩短 name/version ✅）。
         log(
-            "[cratix] 警告：产物路径长度 " + str(len(str(_exe_probe))) + " 超过 Windows MAX_PATH 上限（260）——"
-            " 这个 exe 启动时会报 WinError 206；请把项目移到更短路径，或缩短 name/version"
+            "[cratix] 错误：产物路径长度 " + str(len(str(_exe_probe))) + " 超过 Windows MAX_PATH 上限（260）——"
+            " 这个 exe 既做不出来也启动不了"
         )
+        log("        产物路径：" + str(_exe_probe))
+        log("        请把项目移到更短的路径，或缩短 [project] name / version 后重试")
+        raise SystemExit("[cratix] 构建中止：产物路径超过 Windows MAX_PATH（260）")
     lock = _lock_build_dir(build_dir)
     progress_log = log
     if quiet:
