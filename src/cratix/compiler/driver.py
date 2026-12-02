@@ -1484,11 +1484,14 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
     # 于是 `conv` 还没被 `singledispatch` 包好就被 register 了 ✅（实测 `Invalid first argument to register()`）。
     # 正确解法是让装饰器安装**按源码位置插入** ✅（和类创建同一套 mechanisms），那是单独一轮的事 ✅；
     # 这里先**保证语义正确** ✅：整模块按源码执行 ✅。
-    _has_decorated_top = any(
-        isinstance(_s, (ast.FunctionDef, ast.AsyncFunctionDef)) and bool(_s.decorator_list)
-        for _s in tree.body
-    )
-    if _dup_names and _has_decorated_top:
+    # **收窄条件**（#462）：真正会坏的是"**被装饰的那个名字本身重名**" ✅ ——
+    # 那时它的 def 语句会在模块体里**重新安装裸函数** ✅、把装饰器版本覆盖掉 ✅（实测：`conv` 变回 builtin ✅）；
+    # 而"重名 def 在别处、装饰器无关"的模块完全不受影响 ✅ -> 不该跟着回退 ✅。
+    _decorated_names = {
+        _s.name for _s in tree.body
+        if isinstance(_s, (ast.FunctionDef, ast.AsyncFunctionDef)) and _s.decorator_list
+    }
+    if _dup_names and (_decorated_names & set(_dup_names)):
         result.module_ok = False
         result.module_reason = "重名顶层函数与模块级装饰器同时出现（安装顺序，见 #461）：" + ", ".join(_dup_names[:4])
         return result
