@@ -1478,6 +1478,20 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
     # 旧口径的问题是"回退函数都在模块体之后 exec" ✅ —— 那是 #1xx 的安装时机 bug ✅，
     # 后来"顶层 def 在源码位置安装"已修好 ✅，所以这里可以放开 ✅。
     _ = _dup_names  # 保留变量以便调试 ✅
+    # **重名 def + 模块级装饰器同时出现 -> 整模块回退**（#461）：
+    # 重名 def 走"在源码位置 exec"的路线 ✅，而带装饰器的那条 def 的装饰器（例如 `@conv.register`）
+    # 在 exec 时就要用到 `conv` ✅ —— 但模块级装饰器的安装块是**统一**放在模块体之前的 ✅，
+    # 于是 `conv` 还没被 `singledispatch` 包好就被 register 了 ✅（实测 `Invalid first argument to register()`）。
+    # 正确解法是让装饰器安装**按源码位置插入** ✅（和类创建同一套 mechanisms），那是单独一轮的事 ✅；
+    # 这里先**保证语义正确** ✅：整模块按源码执行 ✅。
+    _has_decorated_top = any(
+        isinstance(_s, (ast.FunctionDef, ast.AsyncFunctionDef)) and bool(_s.decorator_list)
+        for _s in tree.body
+    )
+    if _dup_names and _has_decorated_top:
+        result.module_ok = False
+        result.module_reason = "重名顶层函数与模块级装饰器同时出现（安装顺序，见 #461）：" + ", ".join(_dup_names[:4])
+        return result
     for stmt in tree.body:
         if not isinstance(stmt, ast.FunctionDef):
             continue

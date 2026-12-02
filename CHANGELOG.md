@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **重名 def + 模块级装饰器时改为整模块回退**（#461）：重名 def 走"源码位置 exec" ✅，而带装饰器的 def（`@conv.register`）
+  在 exec 时就要用已装饰的 `conv` ✅ —— 模块级装饰器安装块是**统一**放在模块体之前的 ✅，于是报 `Invalid first argument to register()` ✅。
+  先保证语义正确 ✅（整模块按源码执行 ✅），按源码位置插入装饰器安装留作下一轮 ✅。新增 `tests/test_decorator_order.py` ✅。
 - **`functools.singledispatch.register(func)` 现在可用**（#460）：根因是 3.14 起 `annotationlib.get_annotations()`
   **优先读 PEP 649 的 `__annotate__`** ✅，只设 `__annotations__` 不够 ✅。现在**模块级被装饰的函数**在应用装饰器**之前**
   就把两者都设好（`__annotations__` 存求值后的真值 ✅、`__annotate__` 由 `_cratix_make_annotate` 生成 ✅）。
