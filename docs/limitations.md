@@ -27,7 +27,8 @@
 | traceback 帧 | **AOT 函数的帧不出现在 traceback 里**；异常消息尾部会有 `cratix AOT: 模块:函数` 提示 |
 | 闭包函数的 `inspect.signature` | 有 `__signature__`，**形参名与默认值都参与**（#459 ✅）；没有捕获/默认值/装饰器/注解的内层 `def` 是原生 C 函数，**没有签名**（`inspect.signature` 抛 `ValueError` ✅，见下一行 ✅） |
 | 没有捕获、也没有装饰器的内层 `def` | 是原生 C 函数：没有 `__doc__` / `__annotations__` / `__signature__` |
-| `functools.singledispatch.register(func)` | 需要 PEP 649 的 `__annotate__`，目前会失败（用 `register(类型)` 形式可以） |
+| `functools.singledispatch.register(func)` | **需要 PEP 649 的 `__annotate__`** —— 3.14 起 `annotationlib.get_annotations()` 优先读它，只设 `__annotations__` 不够。
+本轮已定位（补上 `__annotate__` 后单注册可用），但因内层路径改动引发访问违例、且多注册还牵涉安装顺序，**整体回滚**；目前仍会失败，`register(类型)` 形式可以 |
 | **相等字符串的身份**（`is`） | CPython 会把常量表达式**折叠**成同一个字符串对象 ✅（`('ab' + 'c') is 'abc'` 为 `True`）；
 cratix 在运行时拼接 ✅ -> 新对象 ✅ -> 为 `False` ✅。**字符串身份本来不是语言保证** ✅（只保证 `==` ✅），
 所以这条只影响 `is` 比较 ✅；`==` ✅、字典键 ✅、`hash` ✅ 全部一致 ✅（`tests/test_string_formatting.py` 里钉住了这条 ✅） |
