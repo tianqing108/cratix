@@ -7,6 +7,10 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **内层带注解的函数也能被 `singledispatch.register` 收**（#463）：与模块级那条路共用 `_cratix_make_annotate` ✅，
+  在闭包工厂路径上设 `__annotate__` ✅（只设**可调用**对象 ✅，拿不准就不设 ✅，避免 `TypeError` ✅）；
+  同时把**返回值注解**也放进 `__annotations__` ✅（`annotationlib.get_annotations()` 里键是 `"return"` ✅）。
+  `tests/test_annotations_readable.py` 扩到 4 组（模块级 ✅ / 内层 ✅ 各两类 ✅）。
 - **重名 def 与装饰器的回退条件收窄**（#462）：上轮按"有重名 def **且** 有模块级装饰器"整模块回退 ✅，
   条件过宽 ✅。实测坐实真正的坏法 ✅：**被装饰的那个名字本身重名**时 ✅，它的 `def` 语句会在模块体里**重新安装裸函数** ✅、
   把装饰器版本覆盖掉 ✅（`conv` 变回 `builtin_function_or_method` ✅）。现在只在**重名名字与被装饰名字相交**时回退 ✅。

@@ -1105,7 +1105,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         (arg.arg, ast.unparse(arg.annotation))
                         for arg in list(child.args.posonlyargs) + list(child.args.args) + list(child.args.kwonlyargs)
                         if arg.annotation is not None
-                    ],
+                    ] + ([("return", ast.unparse(child.returns))] if child.returns is not None else []),
                         "doc": ast.get_docstring(child, clean=False) or "",
                         "argnames": [
                             arg.arg
@@ -1117,7 +1117,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                             (arg.arg, ast.unparse(arg.annotation))
                             for arg in list(child.args.posonlyargs) + list(child.args.args) + list(child.args.kwonlyargs)
                             if arg.annotation is not None
-                        ],
+                        ] + ([("return", ast.unparse(child.returns))] if child.returns is not None else []),
                     }
                     inner_gens.append((name, child, captured))
                     continue
@@ -1139,7 +1139,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         (arg.arg, ast.unparse(arg.annotation))
                         for arg in list(child.args.posonlyargs) + list(child.args.args) + list(child.args.kwonlyargs)
                         if arg.annotation is not None
-                    ],
+                    ] + ([("return", ast.unparse(child.returns))] if child.returns is not None else []),
                 }
                 inner_gens.append((name, child, captured))
     # **按"外层函数名"登记** ✅ —— 生成外层时要告诉它"哪些名字住进 cell 字典" ✅
@@ -1604,7 +1604,9 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 (arg.arg, ast.unparse(arg.annotation))
                 for arg in list(stmt.args.posonlyargs) + list(stmt.args.args) + list(stmt.args.kwonlyargs)
                 if arg.annotation is not None
-            ],
+            ]
+                # 返回值注解也算（#460）：annotationlib.get_annotations() 里它的键是 "return"
+                + ([("return", ast.unparse(stmt.returns))] if stmt.returns is not None else []),
         }
         for name in list(gen.params.get("names", [])) + list(gen.params.get("kwonly", [])):
             key_names.append(name)
