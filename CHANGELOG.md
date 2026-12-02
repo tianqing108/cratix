@@ -183,6 +183,9 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`tests/test_repeat_calls.py`：每个形态调 150 次**（#478）：#477 那个访问违例**只在第二次**暴露，
+  而原来的差分测试每函数只调一次，正好躲过去。这份测试把"至少调两次"变成固定动作，覆盖注解闭包、`singledispatch`、
+  带默认值的闭包、类实例化、被捕获的异常、容器原地修改。
 - **`[build] uac`：产物清单的提权级别可配**（#475）：`asInvoker`（默认）/ `admin`（`requireAdministrator`）/ `highest`（`highestAvailable`）。
   级别写进应用清单 ✅ 并进 stub 缓存指纹（改了会重编 ✅）；`tests/e2e/test_manifest.py` 新增 admin 用例（断言 `requireAdministrator` 进产物、不再是 `asInvoker`）。
 - **`docs/status.md`（第 20 份文档）现状快照**（#474）：给"第一次接手 / 隔了几个月回来"的人 ——
