@@ -759,7 +759,7 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
     # 而不是 `functools.partial` ✅ —— 因为 `functools.wraps` 要给 wrapper 写 `__name__` ✅，
     # partial 不接受属性 ✅（实测 `AttributeError` ✅），函数对象可以 ✅。
     _closure_src = chr(10).join((
-        "def _cratix_make_closure(fn, cells, name, doc, argnames):",
+        "def _cratix_make_closure(fn, cells, name, doc, argnames, dflt_keys=None):",
         "    def wrapper(*args, **kwargs):",
         "        return fn(cells, *args, **kwargs)",
         "    wrapper.__name__ = name",
@@ -768,10 +768,17 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         "        wrapper.__doc__ = doc",
         "    if argnames:",
         "        import inspect",
-        "        wrapper.__signature__ = inspect.Signature([",
-        "            inspect.Parameter(n, inspect.Parameter.POSITIONAL_OR_KEYWORD)",
-        "            for n in argnames",
-        "        ])",
+        "        # 默认值也进 signature（#459）：默认值在 def 语句处求值后住在 cells 里，",
+        "        # 这里按 dflt_keys 取回来当 Parameter.default（没有就是空）。",
+        "        _empty = inspect.Parameter.empty",
+        "        _params = []",
+        "        for _n in argnames:",
+        "            _k = (dflt_keys or {}).get(_n)",
+        "            _d = _empty",
+        "            if _k is not None and cells is not None:",
+        "                _d = cells.get(_k, _empty)",
+        "            _params.append(inspect.Parameter(_n, inspect.Parameter.POSITIONAL_OR_KEYWORD, default=_d))",
+        "        wrapper.__signature__ = inspect.Signature(_params)",
         "    return wrapper",
         "",
         "def _cratix_make_closure0(fn, name, doc, argnames):",
@@ -3015,7 +3022,25 @@ class FunctionGen:
             if _sig_ok:
                 for _ai, _pn in enumerate(_pnames):
                     self.emit("PyTuple_SET_ITEM(" + _arg_t + ", " + str(_ai) + ", PyUnicode_FromString(" + c_string(_pn) + "));")
-            self.emit(value + " = PyObject_CallFunctionObjArgs(" + fac + ", " + fn + ", " + (_cells_expr + ", " if (site["captures"] or _dflt_exprs) else "") + _nm_tmp + ", " + _doc_tmp + ", " + _arg_t + ", NULL);")
+            # **把"参数名 -> cells 键"传下去**（#459）：工厂据此把默认值放进 `__signature__` ✅。
+            # 只有"有非常量默认值"的内层 def 才有这张表 ✅（常量默认值在旧路径里本来就没有签名 ✅）。
+            _dflt_map = dict(site.get("default_cells") or {}) if _dflt_exprs else {}
+            _dflt_tmp = None
+            if _dflt_map:
+                _dflt_tmp = self.new_tmp()
+                self.emit(_dflt_tmp + " = PyDict_New();")
+                self.emit("if (" + _dflt_tmp + " == NULL) goto cratix_error;")
+                for _dn, _dck in sorted(_dflt_map.items()):
+                    _tk = self.new_tmp()
+                    self.emit(_tk + " = PyUnicode_FromString(" + c_string(_dck) + ");")
+                    self.emit("if (" + _tk + " == NULL) goto cratix_error;")
+                    self.emit("if (PyDict_SetItemString(" + _dflt_tmp + ", " + c_string(_dn) + ", " + _tk + ") < 0) { Py_DECREF(" + _tk + "); goto cratix_error; }")
+                    self.emit("Py_DECREF(" + _tk + ");")
+                    self.emit(_tk + " = NULL;")
+            self.emit(value + " = PyObject_CallFunctionObjArgs(" + fac + ", " + fn + ", " + (_cells_expr + ", " if (site["captures"] or _dflt_exprs) else "") + _nm_tmp + ", " + _doc_tmp + ", " + _arg_t + ", " + ((_dflt_tmp + ", ") if _dflt_tmp else "") + "NULL);")
+            if _dflt_tmp:
+                self.emit("Py_DECREF(" + _dflt_tmp + ");")
+                self.emit(_dflt_tmp + " = NULL;")
             self.emit("Py_DECREF(" + _arg_t + ");")
             self.emit(_arg_t + " = NULL;")
             self.emit("Py_DECREF(" + _nm_tmp + ");")

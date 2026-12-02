@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **内层函数的 `inspect.signature` 现在带默认值**（#459）：以前 `__signature__` 只拼参数**名字** ✅ ——
+  `inspect.signature(helper)` 看不到 `extra=base` ✅。默认值本来就在 def 语句处求值后住在该函数专属的 cells 字典里 ✅，
+  现在把"参数名 -> cells 键"传进工厂 ✅，直接取回来当 `Parameter.default` ✅。新增 `tests/test_closure_signature.py` ✅。
 - **产物路径超过 MAX_PATH 时立刻停**（#457）：以前只警告 ✅ -> 继续让 MSVC 在长路径工作目录里编 stub ✅，
   报出一句不相干的 `The current directory is invalid.` ✅（要等 20 多秒 ✅）。现在 **0.4 s** 就中止 ✅，
   并打印产物路径 + 两条可执行建议（挪短路径 ✅ / 缩短 name、version ✅）。新增 `tests/test_long_path_guard.py`（进快档 ✅）。

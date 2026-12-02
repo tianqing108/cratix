@@ -7538,6 +7538,41 @@ The current directory is invalid.
 
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1637.0 s** ✅ / **407 项测试** ✅ / **17 份文档** ✅）。
 
+## 追加：#459 内层函数的 `inspect.signature` 补上**默认值** ✅
+
+上一轮**开了头没做完**的那件事 ✅ —— 这轮做完 ✅。
+
+**问题** ✅：内层 def 走闭包工厂时 ✅，`__signature__` 是拿 `argnames`（只有名字 ✅）拼出来的 ✅：
+
+```python
+def op_inner_default(flag):
+    base = 10 if flag else 20
+    def helper(value, extra=base):
+        return value + extra
+    inspect.signature(helper)   # 以前：只有 (value, extra) ✅ 看不到 extra 的默认值
+```
+
+**为什么容易修** ✅：默认值**本来就已经**在 def 语句处求值 ✅、并住进那个函数**专属的 cells 字典**（`__dflt_0` ✅，为了支持"循环里 `def f(x=x)` 每次拿当次值" ✅），
+只是签名时没去取 ✅。
+
+**修法** ✅：
+
+| 位置 ✅ | 改动 ✅ |
+| --- | --- |
+| 工厂模板 ✅ | `_cratix_make_closure(..., dflt_keys=None)` ✅，按 `参数名 -> cells 键` 从 cells 取默认值 ✅、填进 `inspect.Parameter(default=...)` ✅ |
+| C 侧调用点 ✅ | 有非常量默认值时 ✅，构造 `{参数名: cells 键}` 字典 📦 传下去 ✅（`PyDict_SetItemString` ✅ + 用完 DECREF ✅） |
+
+**验证** ✅：`helper(1)` / `helper(1, 5)` 结果 ✅、两个分支（`base=10` / `base=20` ✅）的 `__signature__` ✅ ——
+**与源码逐字符一致** ✅（新测试 `tests/test_closure_signature.py` ✅）。
+另外把**已知取舍**也钉进测试 ✅：没有捕获/默认值/装饰器/注解的内层 def 是**原生 C 函数** ✅，
+`inspect.signature` 抛 `ValueError: no signature found for builtin` ✅ —— 这是文档里写明的省一层 wrapper ✅，测试同时断言"源码侧正常 ✅、我们这边抛 ValueError ✅" ✅。
+
+**顺手更新了 `docs/limitations.md`** ✅：那一行从"默认值不参与"改成"形参名与默认值都参与" ✅。
+
+**测试数** ✅：407 -> **408** ✅。
+
+**本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1709.0 s** ✅ / **408 项测试** ✅ / **17 份文档** ✅）。
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
