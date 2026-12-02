@@ -152,6 +152,9 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **随机「容器 / 字符串」fuzz**（`tests/test_random_container_fuzz.py`）：3 颗种子 × 6 个函数 = **18 个随机程序** ✅，
+  随机组合 `list.append`/`extend`/`insert`/`sort`/`reverse`/切片 ✅、`dict` 的 set/update/setdefault/pop/get ✅、
+  字符串的拼接/join/replace/upper/strip/切片 ✅ —— 比 AOT 与源码的返回值 ✅（只用有界 `for`，保证终止 ✅）。
 - **随机 fuzz 扩到多种子**（`tests/test_random_program_fuzz.py`）：4 颗种子 × 8 个函数 = **32 个随机程序** ✅，一次构建 ✅；
   生成器**不再让随机语句碰循环计数器** ✅（否则 `i *= -18` 会让 `while` 永远转 ✅ —— 本轮真踩到：sweep 卡住 30 分钟 ✅）。
 - **整数优化与「可能未绑定」的冲突：试过、回滚了**（#453）✅ —— 整数优化把值住在 C 变量里 ✅，
