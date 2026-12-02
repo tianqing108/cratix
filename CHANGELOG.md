@@ -7,6 +7,10 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **`rc.exe` 找不到时给可执行的错误**（#471）：构建总是要编 `.rc`（清单 + 版本资源），而 `rc.exe` 不在 vcvars 的默认搜索路径里 ——
+  以前只会在 cmd 里冒一句「rc 不是内部或外部命令」。现在编 stub 前**先定位** `rc.exe`，缺了就报
+  「找不到 rc.exe（Windows SDK 的 Resource Compiler）…装 Build Tools 时勾上 Windows SDK」；`cratix doctor` 也加了这一条。
+  新增 `tests/test_rc_preflight.py`（能找到 + 缺了时消息可执行）。
 - **钉住产物的 PE 子系统**（#470）：`console = true` -> 3（控制台）、`false` -> 2（GUI），并验 GUI 产物能启动。
   这条以前只在门禁的 hello（控制台）里被间接覆盖；而 `/SUBSYSTEM` 必须走 `/link`、manifest 又碰了同一段链接命令，
   所以两种子系统都直接读 PE 头断言。新增 `tests/e2e/test_console_subsystem.py`。

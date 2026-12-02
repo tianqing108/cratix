@@ -27,7 +27,8 @@ class DoctorJsonTest(unittest.TestCase):
         data = json.loads(proc.stdout)
         self.assertEqual(sorted(data), ["advisories", "caches", "checks", "failed", "ok", "toolchain"])
         names = [item["name"] for item in data["checks"]]
-        for required in ("Python 3.12+", "Python 头文件", "MSVC 生成工具", "stub 可编译", "临时目录可写", "site-packages"):
+        for required in ("Python 3.12+", "Python 头文件", "MSVC 生成工具", "Resource Compiler (rc.exe)",
+                         "stub 可编译", "临时目录可写", "site-packages"):
             self.assertIn(required, names)
         for item in data["checks"]:
             self.assertIsInstance(item["ok"], bool)

@@ -133,6 +133,10 @@ cratix doctor
 逐条判定能不能构建（Python 版本与头文件、MSVC 生成工具、stub 能否编译、临时目录可写、site-packages 根数），并列出三处共享缓存的体积。
 每行都带着**它查到的实际路径/版本**（实测形如 `MSVC 生成工具 C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat`），通常是要装 VS Build Tools（勾「使用 C++ 的桌面开发」）或修 `CRATIX_SITE_PACKAGES`。
 
+## 11b. 构建报「找不到 rc.exe」 ✅
+
+`rc.exe` 是 Windows SDK 的 **Resource Compiler** ✅ —— 产物要嵌清单与版本资源就得用它 ✅。装 Visual Studio Build Tools 时勾上 **Windows 10/11 SDK** 即可；装好后 `cratix doctor` 会显示它的具体路径 ✅。
+
 ## 12. 想看 AOT 到底覆盖了多少
 
 ```bash

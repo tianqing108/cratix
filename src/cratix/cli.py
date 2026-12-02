@@ -764,6 +764,14 @@ def _cmd_doctor(args) -> int:
     except Exception as exc:
         check("MSVC 生成工具", False, type(exc).__name__ + "；装 VS Build Tools（C++ 工作负载）")
 
+    # 3.5) **rc.exe**（#471）：构建总是要编 .rc（清单 + 版本资源），
+    # 少了它只会在 cmd 里冒一句「rc 不是内部或外部命令」。
+    try:
+        from .packaging.stubbuild import find_rc_exe
+
+        check("Resource Compiler (rc.exe)", True, find_rc_exe())
+    except Exception as exc:
+        check("Resource Compiler (rc.exe)", False, str(exc)[:160])
     # 4) stub 源码齐不齐（打包要用）
     stub_dir = Path(__file__).resolve().parent / "stub"
     need = ["stub.c"]

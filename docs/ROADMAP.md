@@ -7985,6 +7985,39 @@ def op_inner_default(flag):
 
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1709.8 s** ✅ / **415 项测试** ✅）。
 
+## 追加：#471 `rc.exe` 缺失时给**可执行的错误** ✅（+ doctor 一条 ✅）
+
+**这是上两轮改动的"下游账单"** ✅：现在**每次**编 stub 都要编 `.rc` ✅（清单 ✅ + 版本资源 ✅），
+而 `rc.exe`（Windows SDK 的 Resource Compiler ✅）**不在 vcvars 的默认搜索路径里** ✅ ——
+少了它老口径只会在 cmd 里冒一句 `'rc' 不是内部或外部命令，也不是可运行的程序` ✗，
+用户根本不知道缺的是 SDK 组件 ✅，还是路径 ✅，还是权限 ✅。
+
+**改法** ✅：
+
+| 位置 ✅ | 改动 ✅ |
+| --- | --- |
+| `find_rc_exe()` ✅ | 跑一次 `call vcvars64.bat && where rc.exe` ✅，取第一条 ✅；找不到抛带**指导**的 `RuntimeError` ✅（"装 Build Tools 时勾上 Windows 10/11 SDK" ✅） |
+| `build_stub()` ✅ | 编之前**预检**一次 ✅（只在真正要编时付这 0.3 s ✅，命中缓存不付 ✅） |
+| `cratix doctor` ✅ | 新增 `Resource Compiler (rc.exe)` 一条 ✅，红项直接显示具体原因 ✅ |
+
+**实测** ✅：
+
+```
+✅ MSVC 生成工具  C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat
+✅ Resource Compiler (rc.exe)  D:\Windows Kits\10\bin\10.0.26100.0\x64\rc.exe
+```
+
+**测试** ✅（`tests/test_rc_preflight.py` ✅）：能找到 `rc.exe` ✅；**伪造一个不存在的 vcvars** ✅ 时，
+错误消息里必须出现 `rc.exe` ✅ 且带 SDK/vcvars 这类**能指导用户**的字眼 ✅（不是一句 where 失败 ✅）。
+`tests/test_doctor_json.py` 里也加了新检查项 ✅。
+
+**为什么这类小改动值得做** ✅：它把"**环境坏了** ✅ -> 用户看到一句 CMD 报错 ✅ -> 无从下手 ✅"
+变成"**一句话说清缺什么、去勾哪个组件** ✅" ✅。
+
+**测试数** ✅：415 -> **417** ✅（rc 预检 2 项 + doctor 名单 1 项）。
+
+**本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**2368.5 s** ✅ / **417 项测试** ✅）。注：这轮偏慢，门禁里 `stub 可编译` 那步因为 stub 指纹变了要真编一次（8.75 s）。
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

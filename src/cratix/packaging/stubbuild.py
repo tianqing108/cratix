@@ -201,6 +201,32 @@ _MANIFEST_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </assembly>
 """
 
+def find_rc_exe(vcvars: Path | str | None = None) -> str:
+    """找 Windows SDK 的 **Resource Compiler**（`rc.exe`）（#471）。
+
+    为什么要单独找：构建**总是**要编 `.rc`（清单 + 版本资源），而 `rc.exe` 不在 vcvars 的
+    默认搜索路径里 —— 少了它老口径只会在 cmd 里冒一句"rc 不是内部或外部命令"，
+    用户根本不知道缺的是 Windows SDK 组件。返回 `where` 的第一条；找不到抛 RuntimeError。
+    """
+    try:
+        bat = Path(vcvars) if vcvars is not None else find_vcvars()
+    except Exception as exc:  # noqa: BLE001 - 上层会翻译成体检结论
+        raise RuntimeError("找不到 vcvars64.bat，无法定位 rc.exe：" + str(exc)) from exc
+    cmd = f'call "{bat}" >nul 2>nul && where rc.exe'
+    try:
+        proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError("跑 vcvars 找 rc.exe 失败：" + str(exc)) from exc
+    for line in (proc.stdout or "").splitlines():
+        line = line.strip()
+        if line.lower().endswith("rc.exe"):
+            return line
+    raise RuntimeError(
+        "找不到 rc.exe（Windows SDK 的 Resource Compiler）。"
+        "装 Visual Studio Build Tools 时勾上“Windows 10/11 SDK”；"
+        "已装的话检查 SDK 的 bin 目录是否在 vcvars 之后可见（或重装 SDK）"
+    )
+
 def _versioninfo_rc(info: dict) -> str:
     """把 `[project] name/version` 变成 `.rc` 里的 **VS_VERSIONINFO** 块（#468）。
 
@@ -336,6 +362,12 @@ def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None,
     #    （实测 `\\\\localhost\\C$\\...` 必踩 ✅）；`pushd` 会自动映射临时盘符 ✅，
     #    映射随 cmd 进程退出消失 ✅（不需要 popd ✅）。
     # 长路径仍先用 8.3 短名 ✅；短名取不到（UNC/8.3 关闭）时 pushd 原样尝试 ✅。
+    # **预检 `rc.exe`**（#471）：构建**总是**要编 .rc（清单 + 版本资源），
+    # 少了它老口径只会冒出「rc 不是内部或外部命令」—— 用户不知道缺的是 Windows SDK 组件。
+    try:
+        find_rc_exe(vcvars)
+    except RuntimeError as exc:
+        raise RuntimeError(str(exc)) from exc
     segs.append(f"cl /nologo /O2 /MT /W3 /utf-8 /Fe:stub.exe {link_sources} {subsystem}")
     cmd = f'call "{vcvars}" >nul && pushd "{_cmd_safe_dir(build_dir)}" && ' + " && ".join(segs)
     exe = build_dir / "stub.exe"
