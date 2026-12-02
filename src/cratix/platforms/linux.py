@@ -114,7 +114,8 @@ class LinuxPlatform(Platform):
         if not Path(out_path).is_file():
             raise RuntimeError("未生成扩展模块：" + str(out_path))
 
-    def build_stub(self, build_dir: Path, console: bool = False, icon: Path | None = None) -> Path:
+    def build_stub(self, build_dir: Path, console: bool = False, icon: Path | None = None,
+                   version_info: dict | None = None) -> Path:
         raise PlatformUnsupported(
             "Linux 的引导器还没实现 ✅：Windows 用 memdl（PE 内存加载 ✅），"
             "Linux 需要 memfd_create + dlopen('/proc/self/fd/N') ✅。"

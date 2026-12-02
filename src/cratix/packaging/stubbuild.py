@@ -171,12 +171,75 @@ def _atomic_write_text(path: Path, text: str) -> None:
             pass
 
 
-def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None) -> Path:
+def _versioninfo_rc(info: dict) -> str:
+    """把 `[project] name/version` 变成 `.rc` 里的 **VS_VERSIONINFO** 块（#468）。
+
+    为什么值得做：没有版本资源的 exe 在资源管理器"属性 -> 详细信息"里**一片空白**，
+    升级器 / 卸载器 / 商店审核也没法按版本号判断 —— 这是打包器该给的元数据。
+
+    版本号口径：`0.1.0` -> `0,1,0,0`（不足补 0，非数字段按 0 处理，超过 65535 截断）。
+    字符串里的双引号要转义成 `""`（.rc 的规则）。
+    """
+    name = str(info.get("name") or "app")
+    version = str(info.get("version") or "0.0.0")
+    parts = []
+    for seg in version.split(".")[:4]:
+        seg = "".join(ch for ch in seg if ch.isdigit())
+        parts.append(min(65535, int(seg)) if seg else 0)
+    while len(parts) < 4:
+        parts.append(0)
+    numeric = ",".join(str(x) for x in parts)
+
+    def _q(text: str) -> str:
+        return str(text).replace("\"", "\"\"")
+
+    lines = [
+        "1 VERSIONINFO",
+        "FILEVERSION " + numeric,
+        "PRODUCTVERSION " + numeric,
+        "FILEFLAGSMASK 0x3fL",
+        "FILEFLAGS 0x0L",
+        "FILEOS 0x40004L",
+        "FILETYPE 0x1L",
+        "FILESUBTYPE 0x0L",
+        "BEGIN",
+        "  BLOCK \"StringFileInfo\"",
+        "  BEGIN",
+        "    BLOCK \"040904b0\"",
+        "    BEGIN",
+    ]
+    for key, value in (
+        ("FileDescription", name),
+        ("FileVersion", version),
+        ("InternalName", name),
+        ("OriginalFilename", name + ".exe"),
+        ("ProductName", name),
+        ("ProductVersion", version),
+        ("CompanyName", "cratix"),
+    ):
+        lines.append(f'      VALUE "{key}", "{_q(value)}"')
+    lines += [
+        "    END",
+        "  END",
+        "  BLOCK \"VarFileInfo\"",
+        "  BEGIN",
+        "    VALUE \"Translation\", 0x409, 1200",
+        "  END",
+        "END",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None,
+               version_info: dict | None = None) -> Path:
     """编译 stub.exe（含 memdl / zipread / vfs）。
 
     console=True ✅ → **控制台子系统** ✅（调试用 ✅ —— 弹控制台窗口 ✅）；
     默认 ✅ → **GUI 子系统** ✅（/ENTRY:mainCRTStartup ✅ —— 入口仍是 main ✅）→ **不弹窗口** ✅。
     icon ✅ → 用 rc 把 .ico 编成资源 ✅ 再链进去 ✅（exe 图标 ✅）。
+    version_info ✅ → 把 `[project] name/version` 写进 **VS_VERSIONINFO** ✅（#468 ✅）——
+    资源管理器"属性 -> 详细信息"里有产品名/版本 ✅，升级器与卸载器也能按版本号判断 ✅。
     """
     build_dir.mkdir(parents=True, exist_ok=True)
     build_dir = build_dir.resolve()  # **必须绝对路径** ✅ —— 命令里会 cd 进 build_dir ✅（相对路径会指错 ✅）
@@ -214,16 +277,24 @@ def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None)
     res = build_dir / "app.res"
     rc_src = build_dir / "app.rc"
     segs: list[str] = []
+    _rc_parts: list[str] = []
     if icon is not None and icon.is_file():
-        # rc.exe **不吃 .ico** ✅ —— 得先写一段 .rc 脚本 ✅ 再编译成 .res ✅
-        # 路径用正斜杠 ✅ —— .rc 里反斜杠是转义符 ✅
-        _atomic_write_text(rc_src, f'1 ICON "{icon.as_posix()}"\n')
+        # rc.exe **不吃 .ico** —— 得先写一段 .rc 脚本 再编译成 .res
+        # 路径用正斜杠 —— .rc 里反斜杠是转义符
+        _rc_parts.append(f'1 ICON "{icon.as_posix()}"\n')
+    if version_info:
+        _rc_parts.append(_versioninfo_rc(version_info))
+    if _rc_parts:
+        _atomic_write_text(rc_src, "".join(_rc_parts))
         segs.append('rc /fo"app.res" "app.rc"')
+        _need_res = True
+    else:
+        _need_res = False
     link_sources = " ".join(f'"{s}"' for s in sources)
     if asm_src.is_file():
         segs.append(f'ml64 /nologo /c /Fo"tlsfix_asm.obj" "{asm_src}"')
         link_sources += ' "tlsfix_asm.obj"'
-    if icon is not None and icon.is_file():
+    if _need_res:
         link_sources += f' "{res}"'
     # **用 `pushd` 而不是 `cd /d`** ✅：
     # ① `cd /d` 对 >260 的目录报 “The current directory is invalid.” ✅（实测 300 字符必踩 ✅）；
@@ -268,6 +339,12 @@ def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None)
         icon_sha = _hashlib.sha256(icon.read_bytes()).hexdigest()
         fingerprint.append(f"icon|{st.st_mtime_ns}|{st.st_size}|{icon_sha}")
         newest = max(newest, st.st_mtime)
+    if version_info:
+        # **版本资源也进指纹**（#468）：它被编进 .res 再链进 stub ✅，
+        # 名字/版本变了必须重编 ✅ —— 否则改 `version = "0.2.0"` 后 exe 里的版本号还是老的 ✅。
+        fingerprint.append(
+            "version|" + str(version_info.get("name") or "") + "|" + str(version_info.get("version") or "")
+        )
     want = "\n".join(fingerprint)
     usable = False
     if exe.exists():

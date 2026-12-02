@@ -56,10 +56,11 @@ class WindowsPlatform(Platform):
         )
         stubbuild.run_cmd(cmd)
 
-    def build_stub(self, build_dir: Path, console: bool = False, icon: Path | None = None) -> Path:
+    def build_stub(self, build_dir: Path, console: bool = False, icon: Path | None = None,
+                   version_info: dict | None = None) -> Path:
         from ..packaging import stubbuild
 
-        return stubbuild.build_stub(build_dir, console, icon)
+        return stubbuild.build_stub(build_dir, console, icon, version_info)
 
     # ---------- 2. 系统库 ✅ ----------
     def is_system_library(self, name: str) -> bool:

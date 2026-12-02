@@ -176,6 +176,10 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **产物 exe 带版本资源（VS_VERSIONINFO）**（#468）：`[project] name/version` 现在写进 exe 的版本资源 ——
+  资源管理器"属性 -> 详细信息"里能看到产品名/文件版本/产品版本，升级器与卸载器也能按版本号判断。
+  实现走 `.rc`：图标与 `VERSIONINFO` **合成同一个 .res** 再链进 stub（只有一个时也照常工作）；名字/版本进 stub 缓存指纹，改了必重编。
+  新增 `tests/e2e/test_version_resource.py`（PowerShell 读 PE 版本资源验四字段）。
 - **`docs/troubleshooting.md`（第 18 份文档）**（#467）：12 条**实测踩过**的问题，按「症状 -> 根因 -> 处理」写 ——
   动态导入报 ModuleNotFoundError、数据文件没进产物、严格 AOT 失败怎么读、MAX_PATH 中止、控制台开关、图标不重建、
   缓存命中导致「改了没变」、`cratix AOT: 模块:函数` 备注怎么读、产物太大怎么省、doctor 红项、覆盖率怎么看。

@@ -51,7 +51,8 @@ class Platform:
     def build_extension(self, c_path: Path, out_path: Path, python_prefix: Path) -> None:
         raise PlatformUnsupported(self.unsupported())
 
-    def build_stub(self, build_dir: Path, console: bool = False, icon: Path | None = None) -> Path:
+    def build_stub(self, build_dir: Path, console: bool = False, icon: Path | None = None,
+                   version_info: dict | None = None) -> Path:
         raise PlatformUnsupported(self.unsupported())
 
     # ---------- 2. 系统库 ✅ ----------

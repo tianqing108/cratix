@@ -7891,6 +7891,39 @@ def op_inner_default(flag):
 
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1629.7 s** ✅ / **412 项测试** ✅ / **18 份文档** ✅）。
 
+## 追加：#468 产物 exe 现在**带版本资源** ✅（VS_VERSIONINFO ✅）
+
+**发现的缺口** ✅：exe 只有图标 ✅、**没有版本资源** ✅ ——
+资源管理器"属性 -> 详细信息"一片空白 ✅，升级器 / 卸载器 / 商店审核都没法按版本号判断 ✅。
+这是打包器**该给**的元数据 ✅（`[project] name/version` 我们早就有了 ✅，只是没写进去 ✅）。
+
+**做法** ✅：
+
+| 步骤 ✅ | 改动 ✅ |
+| --- | --- |
+| 1 ✅ | `_versioninfo_rc()`：把名字/版本拼成 `.rc` 的 `VERSIONINFO` 块 ✅（`0.1.0` -> `0,1,0,0` ✅，双引号按 rc 规则转义 ✅） |
+| 2 ✅ | 图标与版本资源 **合成同一个 `app.rc`** ✅ —— 只有其中一个时也照常工作 ✅（旧代码是"有图标才写 rc" ✅） |
+| 3 ✅ | `build_stub(..., version_info)` ✅、`platforms/windows.py` 透传 ✅、`pipeline` 从 `cfg.name/version` 取 ✅ |
+| 4 ✅ | **版本进 stub 缓存指纹** ✅ —— 否则改 `version = "0.2.0"` 后 exe 里还是老版本号 ✅ |
+
+**验证** ✅（`tests/e2e/test_version_resource.py` ✅）：建一个 `version = "2.3.4"` 的工程 ✅，
+用 PowerShell 读产物 exe 的版本资源 ✅ -> `FileVersion` / `ProductVersion` = `2.3.4` ✅、`ProductName` / `FileDescription` = 工程名 ✅。
+
+**踩到的坑（值得记）** ✅：一开始版本号死活不生效 ✅ —— 查了三层 ✅：
+
+1. 直接调 `build_stub(..., version_info=...)` ✅ **能生成** ✅ -> 说明 rc 那段没问题 ✅；
+2. 在 pipeline 打印"传给 stub 的参数" ✅ **有值** ✅、在 `build_stub` 里打印 ✅ **是 None** ✗；
+3. 于是看参数顺序 ✅ —— `_build_stub_shared(..., wait_seconds=15.0, version_info=None)` ✅，
+   我把 `_version_info` **按位置**传在第 7 个 ✅ -> 正好落在 `wait_seconds` 上 ✗，`version_info` 一直是默认 None ✗。
+   **改成关键字传参** ✅ -> 立刻生效 ✅。
+
+**教训** ✅：函数签名里**后加的默认参数**必须用关键字传 ✅ —— 位置传参在"中间还有一个默认参数"时会**静默错位** ✅，
+而且**不报错** ✅（`wait_seconds` 只在抢不到锁时才被 float() 用到 ✅，平时完全看不出来 ✅）。
+
+**测试数** ✅：412 -> **413** ✅。
+
+**本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1710.9 s** ✅ / **413 项测试** ✅）。注：首轮门禁**红在单元测试** ✅ —— `FakePlatform.build_stub()` 还是 3 参数签名 ✅，补上 `version_info=None` 后转绿 ✅（真平台 `base/linux/darwin` 一并补齐 ✅）。
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

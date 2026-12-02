@@ -70,6 +70,10 @@ console = false   # 发布期关掉（GUI 子系统）
 
 命令行覆盖：`cratix build --console` / `--no-console`。
 
+## 6b. 想改 exe 的"文件版本 / 产品名称" ✅
+
+改 `[project] name / version` ✅ —— 它们会写进产物的 **VS_VERSIONINFO** ✅（#468 ✅），资源管理器"属性 -> 详细信息"里能看到 ✅；改了版本会触发 stub 重编 ✅（版本进缓存指纹 ✅）。
+
 ## 7. 换了图标但 exe 没变化
 
 **根因**：图标和 stub 一起编（共享缓存按图标内容做键）。改了 `.ico` 会**触发 stub 重建**；

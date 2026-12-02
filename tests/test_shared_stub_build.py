@@ -27,7 +27,7 @@ class FakePlatform:
         self.calls: list[Path] = []
         self.lock = threading.Lock()
 
-    def build_stub(self, build_dir: Path, console: bool = False, icon=None) -> Path:
+    def build_stub(self, build_dir: Path, console: bool = False, icon=None, version_info=None) -> Path:
         with self.lock:
             self.calls.append(Path(build_dir))
         build_dir = Path(build_dir)
