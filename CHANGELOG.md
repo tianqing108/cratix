@@ -183,6 +183,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`docs/report-json.md`（第 19 份文档）+ `--json` 契约测试**（#472）：把 8 个命令的 `--json` 顶层字段与 `report.json` 的字段写成表 ——
+  并新增 `tests/test_json_contract.py`：文档承诺的键少一个就红（避免 CI 侧脚本静默拿到 None）。
 - **产物嵌入应用清单（manifest）**（#469）：DPI 感知（per-monitor v2）+ `longPathAware` + 声明式 `asInvoker` + supportedOS ——
   没有清单的 GUI 程序在高 DPI 屏上由系统位图拉伸（糊），也没有长路径感知（运行时 >260 照样失败）。
   清单与图标/版本资源一起编进同一个 `.res`；新增 `tests/e2e/test_manifest.py`（清单文本进产物 + 带清单的产物能正常启动）。
