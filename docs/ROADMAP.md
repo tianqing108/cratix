@@ -8041,6 +8041,32 @@ CI / 编辑器集成只能靠读源码 ✅ 或试错 ✅；某个键被改名 �
 
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**2485.3 s** ✅ / **420 项测试** ✅ / **19 份文档** ✅）。
 
+## 追加：#473 `pyproject.toml` 元数据补全 ✅ + 打包契约测试 ✅
+
+**查仓库根目录时发现两件事** ✅：
+
+1. `pyproject.toml` 只有 `name/version/description/dependencies/scripts` ✅ —— **没有 `readme`** ✅
+   （PyPI / `pip show` 的长描述为空 ✅）、**没有 `classifiers`** ✅（按平台/版本筛选不到我们 ✅）；
+2. **没人验证过"装出来的包能不能用"** ✅ —— `cratix build` 要读 `src/cratix/stub/*.c` 与 `runtime/*.py` ✅，
+   这靠 `[tool.setuptools.package-data]` 的 glob ✅；**glob 写错只在安装形态下暴露** ✅，仓库里跑测试永远看不见 ✅。
+
+**做了什么** ✅：
+
+| 改动 ✅ | 内容 ✅ |
+| --- | --- |
+| 元数据 ✅ | `readme = "README.md"` ✅、`keywords`（七个 ✅）、`classifiers`（11 条 ✅：Win32 ✅ / Python 3.12–3.14 ✅ / C ✅ / Build Tools ✅…） |
+| 新测试 ✅ | `tests/test_pyproject_metadata.py`（3 项 ✅）：元数据齐全且 `readme` 指向真实文件 ✅；`package-data` 覆盖 `stub/**/*` 与 `runtime/*.py` **且这些文件真的存在** ✅；`src` 布局声明正确 ✅ |
+
+**两件**没做**的事（记录在案 ✅）**：
+
+- **没有加 `LICENSE`** ✅ —— 许可证是**所有者决定** ✅，我不擅自选 ✅；
+- **没有真构建 wheel** ✅ —— 本机 `import setuptools` 就失败 ✅（`pip install .` 要联网拉构建依赖 ✅），
+  所以测试只校验**声明**✅、不跑构建 ✅；真构建留给有网络的 CI ✅（测试 docstring 里写明了这个取舍 ✅）。
+
+**测试数** ✅：420 -> **423** ✅。
+
+**本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**2490.4 s** ✅ / **423 项测试** ✅）。
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -183,6 +183,9 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`pyproject.toml` 元数据补全 + 打包契约测试**（#473）：补 `readme` / `keywords` / `classifiers`；
+  新增 `tests/test_pyproject_metadata.py` 钉住"安装后要能找到 stub 的 C 源码与运行时引导脚本"——
+  这类问题**只在安装形态下出现**，在仓库里跑测试永远看不见。
 - **`docs/report-json.md`（第 19 份文档）+ `--json` 契约测试**（#472）：把 8 个命令的 `--json` 顶层字段与 `report.json` 的字段写成表 ——
   并新增 `tests/test_json_contract.py`：文档承诺的键少一个就红（避免 CI 侧脚本静默拿到 None）。
 - **产物嵌入应用清单（manifest）**（#469）：DPI 感知（per-monitor v2）+ `longPathAware` + 声明式 `asInvoker` + supportedOS ——
