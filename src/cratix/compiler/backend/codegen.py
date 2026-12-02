@@ -3988,6 +3988,13 @@ class FunctionGen:
                 # PyNumber_InPlaceAdd 可能**原地返回同一个对象** ✅（list ✅）
                 # → 用 Py_XSETREF ✅（先 DECREF 旧值 ✅ 再接管新引用 ✅）
                 tmp = self.new_tmp()
+                # **装箱局部也要查"未绑定"**（#454 ✅）：`count += 1` 里 `count` 从没赋过值 ✅ ->
+                # `PyNumber_InPlaceAdd(NULL, ...)` 访问违例 ✅。CPython 这里是 `UnboundLocalError` ✅。
+                if _aname in self.deleted_locals or self.maybe_unbound is None or _aname in self.maybe_unbound:
+                    self.emit("if (" + var + " == NULL) {")
+                    self.emit("    PyErr_Format(PyExc_UnboundLocalError, \"cannot access local variable '%s' where it is not associated with a value\", " + c_string(_aname) + ");")
+                    self.emit("    goto cratix_error;")
+                    self.emit("}")
                 if fn == "PyNumber_InPlacePower":
                     # **`**=` 是三参 API**（#433）：PyNumber_InPlacePower(base, exp, mod)
                     self.emit(tmp + " = " + fn + "(" + var + ", " + rhs + ", Py_None);")
@@ -4459,7 +4466,18 @@ class FunctionGen:
                 _iv = self.int_iv(name)
                 _ib = self.int_ib(name)
                 self.emit("if (" + _ib + ") { " + t + " = PyLong_FromLongLong(" + _iv + "); }")
-                self.emit("else { " + t + " = " + self.local_var(name) + "; Py_INCREF(" + t + "); }")
+                # **整数优化的变量也要查"未绑定"**（#454 ✅）：tag 与对象槽**都空** = 从没赋过值 ✅。
+                # 以前只查对象槽 ✅ -> 可能未绑定的整数优化变量会读到 `iv` 的初值 `0` ✅ 而不是抛异常 ✅
+                # （#453 试过"把这类名字排除出整数优化" ✅ -> 引出一串访问违例 ✅ 已回滚 ✅；
+                #  这里**只补读路径** ✅，不动优化集 ✅）。
+                # 只有"可能未绑定"的名字才付这个分支的代价 ✅（与装箱读同一条件 ✅）。
+                if name in self.deleted_locals or self.maybe_unbound is None or name in self.maybe_unbound:
+                    self.emit("else { if (" + self.local_var(name) + " == NULL) {")
+                    self.emit("    PyErr_Format(PyExc_UnboundLocalError, \"cannot access local variable '%s' where it is not associated with a value\", " + c_string(name) + ");")
+                    self.emit("    goto cratix_error;")
+                    self.emit("} " + t + " = " + self.local_var(name) + "; Py_INCREF(" + t + "); }")
+                else:
+                    self.emit("else { " + t + " = " + self.local_var(name) + "; Py_INCREF(" + t + "); }")
                 return t
             if name in self.closure_names or name in self.cells_only:
                 # **闭包自由变量** ✅ —— 从 cell 字典读 ✅（晚绑定 ✅）
