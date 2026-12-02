@@ -516,6 +516,25 @@ def _strict_aot_problem(cfg, aot_function_counts, aot_failures, module_coverage,
     problems = []
     if _blocked_fallback:
         problems.append(str(_blocked_fallback) + " 个函数回退")
+        # **把"谁回退了、为什么"直接打出来**（#466）：以前只说个数 ✅，
+        # 用户还得再跑一次 `cratix explain` ✅ —— 严格模式本来就是 CI 用的 ✅，一次说清更省事 ✅。
+        # 白名单放行的那几处不再列 ✅（它们不算问题 ✅）。
+        _allowed_keys = {(_m, _f) for (_m, _f, _r) in _allowed_hits}
+        _shown = 0
+        for _mname, _minfo in sorted(module_coverage.items()):
+            for _item in (_minfo.get("fallback_details") or []):
+                _reason = str(_item.get("reason") or "")
+                if any(word and word in _reason for word in _allow):
+                    continue
+                if (_mname, _item.get("name")) in _allowed_keys:
+                    continue
+                if _shown >= 10:
+                    log("  · ...（还有更多回退，见 cratix explain --only fallback）")
+                    break
+                log("  ⬜ " + _mname + "." + str(_item.get("name")) + "：" + _reason[:100])
+                _shown += 1
+        if _shown == 0:
+            log("  （回退函数名不可用，用 cratix explain --only fallback 查看）")
     if real_failures:
         problems.append(str(len(real_failures)) + " 个模块回退")
     if not problems:
@@ -684,6 +703,9 @@ def _compile_only_outcome(cfg, closure, build_dir, prefix, timer, log, summary_l
     if _strict_problem:
         log("[cratix] 严格 AOT 失败：" + _strict_problem)
         for name in sorted(aot_failures):
+            # **空的 __init__.py 不算失败**（#466）：它没有函数，打一行"没有可 AOT 化的函数"只会让人以为哪里坏了。
+            if "没有可 AOT 化的函数" in str(aot_failures[name]):
+                continue
             log("  " + name + " -> " + str(aot_failures[name])[:120])
         return BuildOutcome(ok=False, targets=[], report=report, error="strict-aot: " + _strict_problem)
     if not bool(getattr(cfg, "compile_only_quiet", False)):

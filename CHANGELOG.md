@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **严格 AOT 失败时直接列出"哪个函数回退了、为什么"**（#466）：以前只说个数，然后打一行**空 `__init__.py`** 的噪声
+  `包名 -> 没有可 AOT 化的函数`，用户还得再跑一次 `cratix explain`。现在直接把回退函数名 + 原因打出来（最多 10 条，白名单放行跳过），
+  空的 `__init__.py` 不再进失败列表。新增 `tests/e2e/test_strict_aot_message.py`。
 - **内层带注解的函数也能被 `singledispatch.register` 收**（#463）：与模块级那条路共用 `_cratix_make_annotate` ✅，
   在闭包工厂路径上设 `__annotate__` ✅（只设**可调用**对象 ✅，拿不准就不设 ✅，避免 `TypeError` ✅）；
   同时把**返回值注解**也放进 `__annotations__` ✅（`annotationlib.get_annotations()` 里键是 `"return"` ✅）。
