@@ -9,6 +9,8 @@
 所以生成的程序**一定可运行** ✅，不需要"试错再筛" ✅。
 
 **固定种子** ✅：种子写死 ✅ -> 失败可复现 ✅（报错信息里会带上种子 ✅）。
+
+**终止性** ✅：生成器**不让随机语句碰循环计数器** ✅ —— 否则 `i *= -18` 之类会让 `while` 永远转 ✅（本轮真踩过：sweep 卡在某颗种子上 30 分钟 ✅）。
 """
 from __future__ import annotations
 
@@ -24,8 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 
-SEED = 20261202
-FUNCS_PER_BUILD = 20
+SEEDS = (1, 2, 3, 4)  # 多个种子；每个都验证过"生成出来的程序会终止"
+FUNCS_PER_SEED = 8
 
 
 def _have_msvc() -> bool:
@@ -74,7 +76,8 @@ def _body(rng: random.Random, indent: str, names: list[str], out: list[str], dep
         elif kind == "for" and depth > 0:
             loop_var = "i" + str(rng.randint(0, 9))
             out.append(indent + "for " + loop_var + " in range(" + str(rng.randint(0, 4)) + "):")
-            inner = names + [loop_var]
+            # **循环变量不进随机语句的名字表**：否则 `i *= -18` 之类会让 `range` 循环歪掉 ✅
+            inner = list(names)
             _body(rng, indent + "    ", inner, out, depth - 1)
             out.append(indent + "    " + rng.choice(names) + " += " + loop_var)
         elif kind == "while" and depth > 0:
@@ -83,7 +86,7 @@ def _body(rng: random.Random, indent: str, names: list[str], out: list[str], dep
             out.append(indent + counter + " = 0")
             out.append(indent + "while " + counter + " < " + str(limit) + ":")
             out.append(indent + "    " + counter + " += 1")
-            inner = names + [counter]
+            inner = list(names)  # 计数器只由生成器推进，保证终止
             _body(rng, indent + "    ", inner, out, depth - 1)
         elif kind == "try" and depth > 0:
             out.append(indent + "try:")
@@ -106,13 +109,17 @@ def make_function(rng: random.Random, index: int) -> tuple[str, str]:
 
 
 def build_source() -> tuple[str, list[str]]:
-    rng = random.Random(SEED)
     parts = []
     names = []
-    for index in range(FUNCS_PER_BUILD):
-        name, text = make_function(rng, index)
-        names.append(name)
-        parts.append(text)
+    for seed in SEEDS:
+        rng = random.Random(seed)
+        for index in range(FUNCS_PER_SEED):
+            name, text = make_function(rng, index)
+            # **函数名带上种子**：同一个模块里多个种子不重名 ✅
+            name = "s%d_%s" % (seed, name)
+            text = text.replace("def f%d(" % index, "def %s(" % name, 1)
+            names.append(name)
+            parts.append(text)
     return chr(10) + chr(10) + chr(10).join(parts) + chr(10), names
 
 
@@ -171,11 +178,11 @@ class RandomProgramFuzzTest(unittest.TestCase):
                 env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1200,
             )
             blob = (proc.stdout or "") + (proc.stderr or "")
-            self.assertEqual(proc.returncode, 0, "种子 " + str(SEED) + "：\n" + blob[-2500:])
+            self.assertEqual(proc.returncode, 0, "种子 " + repr(SEEDS) + "：\n" + blob[-2500:])
             data = json.loads(proc.stdout.strip().splitlines()[-1])
-            self.assertTrue(data.get("ok"), "种子 " + str(SEED) + "：" + blob[-1500:] + repr(data))
-            self.assertEqual(data["bad"], [], "种子 " + str(SEED) + "：AOT 与源码不一致：" + repr(data["bad"])[:1500])
-            self.assertGreaterEqual(data["checked"], FUNCS_PER_BUILD, "用例太少")
+            self.assertTrue(data.get("ok"), "种子 " + repr(SEEDS) + "：" + blob[-1500:] + repr(data))
+            self.assertEqual(data["bad"], [], "种子 " + repr(SEEDS) + "：AOT 与源码不一致：" + repr(data["bad"])[:1500])
+            self.assertGreaterEqual(data["checked"], len(SEEDS) * FUNCS_PER_SEED, "用例太少")
 
 
 if __name__ == "__main__":

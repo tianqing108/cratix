@@ -1528,6 +1528,7 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 lambda_names=lambda_names,
                 lambda_captures=lambda_captures,
                 cell_names=inner_cells.get(stmt.name, set()),
+                # **可能未绑定的名字不进整数优化**（#453）：整数优化把值住在 C 变量里，未绑定的读会拿到 0 而不是报错。
                 int_safe=_int_safe(stmt, scope),
                 str_safe=_str_safe(stmt),
                 cells_only=inner_written.get(stmt.name, set()),
