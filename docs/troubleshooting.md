@@ -74,6 +74,10 @@ console = false   # 发布期关掉（GUI 子系统）
 
 改 `[project] name / version` ✅ —— 它们会写进产物的 **VS_VERSIONINFO** ✅（#468 ✅），资源管理器"属性 -> 详细信息"里能看到 ✅；改了版本会触发 stub 重编 ✅（版本进缓存指纹 ✅）。
 
+## 6c. GUI 在高 DPI 屏上发糊 / 长路径运行时失败 ✅
+
+产物默认嵌入**应用清单** ✅：DPI 感知（per-monitor v2 ✅）+ `longPathAware` ✅ + `asInvoker` ✅（#469 ✅）。如果你在自己的 exe 里又嵌了别的清单 ✅，后链接的那份会覆盖 ✅ —— 以你的为准 ✅。
+
 ## 7. 换了图标但 exe 没变化
 
 **根因**：图标和 stub 一起编（共享缓存按图标内容做键）。改了 `.ico` 会**触发 stub 重建**；

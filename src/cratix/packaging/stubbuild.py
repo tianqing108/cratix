@@ -171,6 +171,36 @@ def _atomic_write_text(path: Path, text: str) -> None:
             pass
 
 
+# **应用清单（manifest）**（#469）：DPI 感知 + 长路径 + 声明式 asInvoker。
+#
+# 为什么必须有：没有清单的 GUI 程序在高 DPI 屏上**由系统位图拉伸** -> 糊；
+# 也没有 longPathAware -> 运行时 >260 的路径照样失败（哪怕构建期已经处理过）。
+# 这些都是"用户能直接看见"的差异，所以设成**默认嵌入**。
+_MANIFEST_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="cratix.application" version="1.0.0.0" processorArchitecture="amd64"/>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">permonitorv2,permonitor</dpiAwareness>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+    </application>
+  </compatibility>
+</assembly>
+"""
+
 def _versioninfo_rc(info: dict) -> str:
     """把 `[project] name/version` 变成 `.rc` 里的 **VS_VERSIONINFO** 块（#468）。
 
@@ -284,6 +314,10 @@ def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None,
         _rc_parts.append(f'1 ICON "{icon.as_posix()}"\n')
     if version_info:
         _rc_parts.append(_versioninfo_rc(version_info))
+    # 清单：写文件 + rc 里引用（RT_MANIFEST = 24，ID 1 是 exe 自己的清单）
+    _manifest_path = build_dir / "app.manifest"
+    _atomic_write_text(_manifest_path, _MANIFEST_XML)
+    _rc_parts.append('1 RT_MANIFEST "app.manifest"\n')
     if _rc_parts:
         _atomic_write_text(rc_src, "".join(_rc_parts))
         segs.append('rc /fo"app.res" "app.rc"')
