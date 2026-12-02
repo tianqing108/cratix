@@ -46,7 +46,7 @@
 
 ```bash
 python scripts/check_fast.py     # 约 25 s：改一行就想知道有没有砸
-python scripts/check.py          # 约 45 分钟：提交前（单元测试 + 示例构建 + 覆盖率 + 冒烟 + 真实入口）
+python scripts/check.py          # 约 15 分钟（测试并行 4 路）：提交前（单元测试 + 示例构建 + 覆盖率 + 冒烟 + 真实入口）
 python scripts/check.py --full   # 约 50 分钟：发版前（多 4 个第三方包探针 + 克隆自检 + 基准）
 ```
 

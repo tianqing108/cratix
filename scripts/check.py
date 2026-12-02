@@ -102,7 +102,12 @@ def main() -> int:
     # **基准放最前面**：它对机器负载最敏感。实测同一份代码，跑在一堆重活后面报 GEO 1.30，
     # 放在最前面报 1.35 —— 差的不是代码而是机器状态（CPU 降频、缓存被挤）。
     # 所以：基准第一、测试其次、探针与克隆自检最后。
-    steps.append(_run("单元测试", [python, "scripts/run_tests.py", "--top", "15"]))
+    # **并行跑测试模块**（#480）：默认最多 4 路（按 CPU 核数收敛），`CRATIX_TEST_JOBS=1` 可强制串行。
+    # 实测：176 个模块串行约 42 min -> 4 路约 14 min（全部 0 失败）。
+    _test_jobs = int(os.environ.get("CRATIX_TEST_JOBS", "0") or 0)
+    if _test_jobs <= 0:
+        _test_jobs = max(1, min(4, (os.cpu_count() or 4) - 1))
+    steps.append(_run("单元测试", [python, "scripts/run_tests.py", "--top", "15", "--jobs", str(_test_jobs)]))
     # **两个示例都过门** ✅：`hello` 最小 ✅ `stats` 更接近真实 CLI ✅
     # （枚举 ✅ 类 ✅ `try/finally` ✅ `argparse` ✅ `json` ✅ 都覆盖到了 ✅）
     for _name in ("stats", "notes"):

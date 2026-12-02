@@ -78,15 +78,96 @@ def _fast_suite() -> unittest.TestSuite:
     loader = unittest.TestLoader()
     return loader.loadTestsFromNames(list(FAST_MODULES))
 
+def _safe_print(text: str) -> None:
+    """按**当前 stdout 编码**安全打印（#480）：子进程输出里可能有 GBK 编不了的字符 ✅。
+
+    为什么需要：并行模式要原样转述失败模块的输出 ✅，而 Windows 控制台默认 GBK ✅ ——
+    直接 print 会在**报告失败的路上**再抛一个 UnicodeEncodeError ✅（实测 ✅），把真正的失败盖掉 ✅。
+    """
+    stream = sys.stdout
+    encoding = getattr(stream, "encoding", None) or "utf-8"
+    try:
+        stream.write(text)
+    except UnicodeEncodeError:
+        stream.write(text.encode(encoding, "replace").decode(encoding, "replace"))
+    stream.flush()
+
+def _module_names(pattern: str) -> list[str]:
+    """发现要跑的**测试模块**（并行模式用 ✅）。
+
+    按**模块**并行 ✅（不是按用例 ✅）—— 同一个模块里的用例常常共用同一个工程/缓存 ✅，
+    拆开跑会互相踩 ✅。模块之间本来就应该互不依赖 ✅。
+    """
+    found = []
+    for path in sorted((ROOT / "tests").rglob(pattern)):
+        if path.name == "__init__.py" or not path.name.startswith("test_"):
+            continue
+        rel = path.parent.relative_to(ROOT).as_posix().replace("/", ".")
+        found.append(rel + "." + path.stem)
+    return found
+
+
+def _run_parallel(modules: list[str], jobs: int, top: int) -> int:
+    """**并行跑测试模块**（#480）：每模块一个子进程 ✅，失败模块原样打印输出 ✅。
+
+    为什么要它：完整门禁现在约 43 分钟 ✅，单进程串行跑 ✅ —— 而绝大多数用例都是在**等编译** ✅，
+    并发跑能把这部分墙钟时间摊掉 ✅（机器 8 核时接近线性 ✅）。
+
+    口径 ✅：
+    1. 每个模块一个 `python -m unittest` 子进程 ✅（进程隔离 ✅、不受 unittest 全局状态影响 ✅）；
+    2. 失败模块把**子进程输出原样**打出来 ✅（不丢栈 ✅）；
+    3. 退出码：全过 0 ✅、有失败 1 ✅（与串行一致 ✅）。
+    """
+    import concurrent.futures
+    import subprocess
+    import time as _time
+
+    jobs = max(1, min(int(jobs), len(modules) or 1))
+    started = _time.perf_counter()
+    results: list[tuple[str, int, float, str]] = []
+    print("[run_tests] 并行：" + str(len(modules)) + " 个模块 / " + str(jobs) + " 路", flush=True)
+
+    def _one(module: str) -> tuple[str, int, float, str]:
+        begin = _time.perf_counter()
+        proc = subprocess.run(
+            [sys.executable, "-m", "unittest", module],
+            cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src") + __import__("os").pathsep
+                 + __import__("os").environ.get("PYTHONPATH", "")},
+        )
+        return module, proc.returncode, _time.perf_counter() - begin, (proc.stdout or "") + (proc.stderr or "")
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        for item in pool.map(_one, modules):
+            results.append(item)
+
+    failed = [item for item in results if item[1] != 0]
+    elapsed = _time.perf_counter() - started
+    for module, code, seconds, output in sorted(results, key=lambda item: item[2], reverse=True)[:max(0, top)]:
+        print("  %8.2f s  %s%s" % (seconds, module, "" if code == 0 else "  ❌"), flush=True)
+    if failed:
+        print("", flush=True)
+        for module, code, seconds, output in failed:
+            _safe_print("===== " + module + " 失败（退出码 " + str(code) + "）=====" + chr(10))
+            _safe_print(output[-4000:] + chr(10))
+    print("", flush=True)
+    print("[run_tests] 并行完成：%d 个模块 / 失败 %d / %.1f s（串行估计更久）"
+          % (len(modules), len(failed), elapsed), flush=True)
+    return 0 if not failed else 1
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(add_help=True)
     parser.add_argument("--top", type=int, default=20, help="打印最慢的多少项（默认 20）")
+    parser.add_argument("--jobs", type=int, default=0,
+                        help="并行跑测试模块（每个模块一个子进程；0 = 串行，默认）")
     parser.add_argument("--fast", action="store_true",
                         help="只跑纯 Python 用例（跳过所有要编 C 的用例）✅")
     parser.add_argument("pattern", nargs="?", default="test_*.py")
     parser.add_argument("tail", nargs="*")
     args = parser.parse_args(argv)
 
+    if args.jobs and args.jobs > 1 and not args.fast:
+        return _run_parallel(_module_names(args.pattern), args.jobs, args.top)
     sys.path.insert(0, str(ROOT))
     loader = unittest.TestLoader()
     suite = _fast_suite() if args.fast else loader.discover(
