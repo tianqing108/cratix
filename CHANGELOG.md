@@ -7,6 +7,9 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **钉住产物的 PE 子系统**（#470）：`console = true` -> 3（控制台）、`false` -> 2（GUI），并验 GUI 产物能启动。
+  这条以前只在门禁的 hello（控制台）里被间接覆盖；而 `/SUBSYSTEM` 必须走 `/link`、manifest 又碰了同一段链接命令，
+  所以两种子系统都直接读 PE 头断言。新增 `tests/e2e/test_console_subsystem.py`。
 - **严格 AOT 失败时直接列出"哪个函数回退了、为什么"**（#466）：以前只说个数，然后打一行**空 `__init__.py`** 的噪声
   `包名 -> 没有可 AOT 化的函数`，用户还得再跑一次 `cratix explain`。现在直接把回退函数名 + 原因打出来（最多 10 条，白名单放行跳过），
   空的 `__init__.py` 不再进失败列表。新增 `tests/e2e/test_strict_aot_message.py`。

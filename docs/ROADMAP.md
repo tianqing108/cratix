@@ -7958,6 +7958,33 @@ def op_inner_default(flag):
 
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1720.6 s** ✅ / **414 项测试** ✅）。
 
+## 追加：#470 钉住 **PE 子系统**（console / GUI ✅）
+
+**为什么这轮补它** ✅：上两轮动的是**资源**（图标 ✅、版本 ✅、manifest ✅）✅，
+而 manifest 与子系统**共用同一段 `/link` 命令** ✅ —— `/SUBSYSTEM` 给 cl 会被覆盖成 CONSOLE ✅（这坑踩过 ✅）。
+门禁里只有 hello（`console = true` ✅）在跑 ✅，**GUI 那条路没有直接断言** ✅。
+
+**新测试** ✅（`tests/e2e/test_console_subsystem.py` ✅）：直接读 PE 头 ✅，
+
+| `[build] console` ✅ | 期望 `OptionalHeader.Subsystem` ✅ |
+| --- | --- |
+| `true` ✅ | **3**（`IMAGE_SUBSYSTEM_WINDOWS_CUI` ✅） |
+| `false` ✅ | **2**（`IMAGE_SUBSYSTEM_WINDOWS_GUI` ✅） |
+
+并**真跑一次 GUI 产物** ✅（退出码 0 ✅）—— 子系统写错会让进程直接起不来 ✅。
+
+**读 PE 头只用了 `struct`** ✅：`e_lfanew` -> PE 签名 -> COFF 头 20 字节 -> `OptionalHeader.Subsystem`（偏移 68 ✅）✅，
+不引任何第三方库 ✅、也不依赖 PowerShell ✅。
+
+**顺带确认了两件已经做好的事** ✅（本来想补 ✅，一查已经有 ✅）：
+
+1. **GUI 崩溃不再是"双击没反应"** ✅：stub 里 `cratix_py_fail_dialog` 会弹窗 ✅，并 `cratix_error_log_write` 写 `stub_error.log` ✅（exe 目录只读时回退 `%TEMP%` ✅），带 `traceback.format_exception` 的完整栈 ✅；
+2. `SystemExit` 与"入口返回 int" 都按退出码处理 ✅（不算异常 ✅）。
+
+**测试数** ✅：414 -> **415** ✅。
+
+**本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1709.8 s** ✅ / **415 项测试** ✅）。
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；
