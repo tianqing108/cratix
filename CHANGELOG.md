@@ -152,6 +152,9 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **快档门禁 `python scripts/check_fast.py`**（#456）：**27 s / 120 项用例 PASS** ✅ —— 只跑"不编 C"的用例
+  （前端 ✅ / CLI ✅ / 载荷与配置 ✅ / 文档自检 ✅）✅，给"改一行就想知道有没有砸"的场景 ✅；提交前仍跑完整门禁 ✅。
+  `tests/test_fast_gate.py` 会真的跑一遍并卡"180 s 内 PASS" ✅，防止快档悄悄变慢或变红 ✅。
 - **随机「容器 / 字符串」fuzz**（`tests/test_random_container_fuzz.py`）：3 颗种子 × 6 个函数 = **18 个随机程序** ✅，
   随机组合 `list.append`/`extend`/`insert`/`sort`/`reverse`/切片 ✅、`dict` 的 set/update/setdefault/pop/get ✅、
   字符串的拼接/join/replace/upper/strip/切片 ✅ —— 比 AOT 与源码的返回值 ✅（只用有界 `for`，保证终止 ✅）。
