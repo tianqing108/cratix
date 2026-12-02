@@ -78,6 +78,15 @@ console = false   # 发布期关掉（GUI 子系统）
 
 产物默认嵌入**应用清单** ✅：DPI 感知（per-monitor v2 ✅）+ `longPathAware` ✅ + `asInvoker` ✅（#469 ✅）。如果你在自己的 exe 里又嵌了别的清单 ✅，后链接的那份会覆盖 ✅ —— 以你的为准 ✅。
 
+## 6d. 产物需要管理员权限 ✅
+
+```toml
+[build]
+uac = "admin"   # asInvoker（默认）/ admin / highest
+```
+
+它写进应用清单的 `requestedExecutionLevel` ✅，启动时由 Windows 弹 UAC ✅（#475）✅。
+
 ## 7. 换了图标但 exe 没变化
 
 **根因**：图标和 stub 一起编（共享缓存按图标内容做键）。改了 `.ico` 会**触发 stub 重建**；

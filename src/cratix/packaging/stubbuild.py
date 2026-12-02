@@ -176,13 +176,24 @@ def _atomic_write_text(path: Path, text: str) -> None:
 # 为什么必须有：没有清单的 GUI 程序在高 DPI 屏上**由系统位图拉伸** -> 糊；
 # 也没有 longPathAware -> 运行时 >260 的路径照样失败（哪怕构建期已经处理过）。
 # 这些都是"用户能直接看见"的差异，所以设成**默认嵌入**。
-_MANIFEST_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+def _manifest_xml(uac_level: str = "asInvoker") -> str:
+    """应用清单（#469/#475）：DPI 感知 + 长路径 + 可配的 UAC 级别。
+
+    `uac_level` 取 `asInvoker`（默认）/ `requireAdministrator`（admin）/ `highestAvailable`（highest）。
+    """
+    level = str(uac_level or "asInvoker")
+    if level not in ("asInvoker", "requireAdministrator", "highestAvailable"):
+        level = "asInvoker"
+    return _MANIFEST_TEMPLATE.replace("__UAC_LEVEL__", level)
+
+
+_MANIFEST_TEMPLATE = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="cratix.application" version="1.0.0.0" processorArchitecture="amd64"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
-        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+        <requestedExecutionLevel level="__UAC_LEVEL__" uiAccess="false"/>
       </requestedPrivileges>
     </security>
   </trustInfo>
@@ -288,7 +299,7 @@ def _versioninfo_rc(info: dict) -> str:
 
 
 def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None,
-               version_info: dict | None = None) -> Path:
+               version_info: dict | None = None, uac_level: str = "asInvoker") -> Path:
     """编译 stub.exe（含 memdl / zipread / vfs）。
 
     console=True ✅ → **控制台子系统** ✅（调试用 ✅ —— 弹控制台窗口 ✅）；
@@ -342,7 +353,7 @@ def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None,
         _rc_parts.append(_versioninfo_rc(version_info))
     # 清单：写文件 + rc 里引用（RT_MANIFEST = 24，ID 1 是 exe 自己的清单）
     _manifest_path = build_dir / "app.manifest"
-    _atomic_write_text(_manifest_path, _MANIFEST_XML)
+    _atomic_write_text(_manifest_path, _manifest_xml(uac_level))
     _rc_parts.append('1 RT_MANIFEST "app.manifest"\n')
     if _rc_parts:
         _atomic_write_text(rc_src, "".join(_rc_parts))
@@ -411,6 +422,8 @@ def build_stub(build_dir: Path, console: bool = False, icon: Path | None = None,
         fingerprint.append(
             "version|" + str(version_info.get("name") or "") + "|" + str(version_info.get("version") or "")
         )
+    # **UAC 级别也进指纹**（#475）：它写在清单里 ✅，改了必须重编 ✅。
+    fingerprint.append("uac|" + str(uac_level or "asInvoker"))
     want = "\n".join(fingerprint)
     usable = False
     if exe.exists():

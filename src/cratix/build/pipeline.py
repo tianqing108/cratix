@@ -543,7 +543,8 @@ def _strict_aot_problem(cfg, aot_function_counts, aot_failures, module_coverage,
 
 
 def _build_stub_shared(plat, variant_dir: Path, cache_root: Path, variant: str, cfg, log,
-                      wait_seconds: float = 15.0, version_info: dict | None = None) -> Path:
+                      wait_seconds: float = 15.0, version_info: dict | None = None,
+                      uac_level: str = "asInvoker") -> Path:
     """**共享目录里编 stub** ✅ —— 同一台机器上两个构建同时来也不能打架 ✅。
 
     为什么需要 ✅：stub 缓存是**跨工程共享**的 ✅（#357 ✅）。两个构建（CI 矩阵 ✅ / 并行测试 ✅）
@@ -557,7 +558,8 @@ def _build_stub_shared(plat, variant_dir: Path, cache_root: Path, variant: str, 
     try:
         variant_dir.mkdir(parents=True, exist_ok=True)
     except OSError:
-        return plat.build_stub(variant_dir, cfg.console, cfg.icon, version_info)
+        return plat.build_stub(variant_dir, cfg.console, cfg.icon,
+                              version_info=version_info, uac_level=uac_level)
     lock = variant_dir / ".build.lock"
     got_lock = False
     try:
@@ -568,7 +570,8 @@ def _build_stub_shared(plat, variant_dir: Path, cache_root: Path, variant: str, 
         got_lock = False
     if got_lock:
         try:
-            return plat.build_stub(variant_dir, cfg.console, cfg.icon, version_info)
+            return plat.build_stub(variant_dir, cfg.console, cfg.icon,
+                              version_info=version_info, uac_level=uac_level)
         finally:
             try:
                 lock.unlink()
@@ -586,7 +589,8 @@ def _build_stub_shared(plat, variant_dir: Path, cache_root: Path, variant: str, 
         time.sleep(0.2)
     private = cache_root / (variant + ".tmp." + str(os.getpid()) + "." + str(time.time_ns()))
     log("[cratix] 提示：stub 缓存目录被别的构建占用，本次编到临时目录（不影响产物）")
-    return plat.build_stub(private, cfg.console, cfg.icon, version_info)
+    return plat.build_stub(private, cfg.console, cfg.icon,
+                              version_info=version_info, uac_level=uac_level)
 
 
 def _compile_only_outcome(cfg, closure, build_dir, prefix, timer, log, summary_log=None) -> BuildOutcome:
@@ -1115,13 +1119,17 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
         "version": str(getattr(cfg, "version", "") or "0.0.0"),
     }
     _variant += "_v" + _version_info["name"].replace(" ", "_") + "_" + _version_info["version"].replace(".", "_")
+    _uac_level = str(getattr(cfg, "uac", "") or "asInvoker")
+    if _uac_level != "asInvoker":
+        _variant += "_uac" + _uac_level
     _stub_dir = _stub_cache_root / _variant
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         f_payload = pool.submit(
             payload.write_payload, payload_path, entries, meta, _compress_cache,
         max(0, int(getattr(cfg, "jobs", 0) or 0)),
         )
-        f_stub = pool.submit(_build_stub_shared, plat, _stub_dir, _stub_cache_root, _variant, cfg, log, version_info=_version_info)
+        f_stub = pool.submit(_build_stub_shared, plat, _stub_dir, _stub_cache_root, _variant, cfg, log,
+                              version_info=_version_info, uac_level=_uac_level)
         payload_path = f_payload.result()
         stub_exe = f_stub.result()
     # stub 从共享缓存**复制**进工程 ✅：拼装/报告仍读得到 ✅，工程目录也保持自描述 ✅。

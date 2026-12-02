@@ -52,7 +52,8 @@ class Platform:
         raise PlatformUnsupported(self.unsupported())
 
     def build_stub(self, build_dir: Path, console: bool = False, icon: Path | None = None,
-                   version_info: dict | None = None) -> Path:
+                   version_info: dict | None = None,
+                   uac_level: str = "asInvoker") -> Path:
         raise PlatformUnsupported(self.unsupported())
 
     # ---------- 2. 系统库 ✅ ----------

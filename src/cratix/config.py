@@ -33,6 +33,8 @@ class Config:
     entry_attr: str
     targets: list[str] = field(default_factory=lambda: ["onefile"])
     console: bool = False
+    # **UAC 级别**（#475）：写进应用清单的 requestedExecutionLevel
+    uac: str = "asInvoker"
     icon: Path | None = None
     # **并发压缩路数** ✅：0 = 自动（CPU 一半、上限 8）✅；1 = 串行（低配机器/CI 限流）✅。
     jobs: int = 0
@@ -180,7 +182,7 @@ def _expect_str_list(value, label: str, example: str = '["onefile"]') -> list:
 # 拼错成 `target`（少个 s）时会一路用默认值构建 ✅，用户以为改了配置 ✅（实测 ✅）。
 _KNOWN_SECTIONS = {
     "project": {"name", "version", "entry"},
-    "build": {"targets", "console", "icon", "root", "jobs"},
+    "build": {"targets", "console", "icon", "root", "jobs", "uac"},
     "compiler": {"backend", "probe", "strict_aot", "strict_aot_allow", "scope", "packages", "skip"},
     "payload": {
         "exclude_modules", "exclude_stdlib", "exclude_stdlib_extensions",
@@ -338,6 +340,15 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
     icon = _validated_icon((path.parent / icon_raw).resolve()) if icon_raw else None
 
     console = _expect_bool(build.get("console"), "[build] console", False)
+    # **UAC 级别**（#475）：`asInvoker`（默认 ✅）/ `admin`（需提权 ✅）/ `highest`（能提就提 ✅）。
+    # 它写在应用清单的 `requestedExecutionLevel` 里 ✅ —— 没清单的程序提权行为全靠猜 ✅。
+    _uac_raw = _expect_str(build.get("uac"), "[build] uac", "asInvoker").strip().lower()
+    _uac_map = {"asinvoker": "asInvoker", "admin": "requireAdministrator", "highest": "highestAvailable"}
+    if _uac_raw not in _uac_map:
+        raise ConfigError(
+            "[build] uac 只支持 asInvoker / admin / highest；收到：" + repr(_uac_raw)
+        )
+    uac = _uac_map[_uac_raw]
     # **并发压缩路数** ✅：`jobs = 0` 自动 ✅、`jobs = 1` 串行 ✅（负数和布尔值都不行 ✅）。
     _jobs_raw = build.get("jobs", 0)
     if isinstance(_jobs_raw, bool) or not isinstance(_jobs_raw, int) or _jobs_raw < 0:
@@ -398,6 +409,7 @@ def load_config(path: Path | None = None, overrides: dict | None = None) -> Conf
         entry_attr=entry_attr,
         targets=targets,
         console=console,
+        uac=uac,
         icon=icon,
         jobs=jobs,
         backend=backend,

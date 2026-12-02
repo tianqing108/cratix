@@ -183,6 +183,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`[build] uac`：产物清单的提权级别可配**（#475）：`asInvoker`（默认）/ `admin`（`requireAdministrator`）/ `highest`（`highestAvailable`）。
+  级别写进应用清单 ✅ 并进 stub 缓存指纹（改了会重编 ✅）；`tests/e2e/test_manifest.py` 新增 admin 用例（断言 `requireAdministrator` 进产物、不再是 `asInvoker`）。
 - **`docs/status.md`（第 20 份文档）现状快照**（#474）：给"第一次接手 / 隔了几个月回来"的人 ——
   一句话定位、能力矩阵（每条附可跑的证据命令）、已知边界的**取舍理由**、按价值排序的下一步、三档验证命令。
 - **`pyproject.toml` 元数据补全 + 打包契约测试**（#473）：补 `readme` / `keywords` / `classifiers`；

@@ -3105,23 +3105,9 @@ class FunctionGen:
                 self.emit("Py_DECREF(" + _av + ");")
                 self.emit(_av + " = NULL;")
             self.emit("if (PyObject_SetAttrString(" + value + ", \"__annotations__\", " + _annd + ") < 0) goto cratix_error;")
-            # **PEP 649 的 `__annotate__`**（#460）：3.14 的 `annotationlib.get_annotations()` **优先读它** ✅，
-            # 只设 `__annotations__` 不够 ✅（`functools.singledispatch.register` 就是这样读注解的 ✅）。
-            # 与模块级那条路用同一个工厂 ✅ —— 这样内层带注解的函数也能 `register` ✅。
-            _ann_fac2 = self.new_tmp()
-            self.emit(_ann_fac2 + " = PyDict_GetItemString(cratix_helper_ns, \"_cratix_make_annotate\");")
-            self.emit("if (" + _ann_fac2 + " == NULL) goto cratix_error;")
-            _ann_fn2 = self.new_tmp()
-            self.emit(_ann_fn2 + " = PyObject_CallOneArg(" + _ann_fac2 + ", " + _annd + ");")
-            self.emit("if (" + _ann_fn2 + " == NULL) goto cratix_error;")
-            # **只设可调用对象**（实测：某些情形下工厂给出的是 dict 而不是函数 ✅）✅ ——
-            # 设成不可调用会让 `annotationlib.get_annotations()` 抛 `TypeError` ✅，
-            # 那样比以前（没有 `__annotate__`）更糟 ✅；拿不准就**不设** ✅。
-            self.emit("if (PyCallable_Check(" + _ann_fn2 + ")) {")
-            self.emit("    if (PyObject_SetAttrString(" + value + ", \"__annotate__\", " + _ann_fn2 + ") < 0) { Py_DECREF(" + _ann_fn2 + "); goto cratix_error; }")
-            self.emit("}")
-            self.emit("Py_DECREF(" + _ann_fn2 + ");")
-            self.emit(_ann_fn2 + " = NULL;")
+            # **内层不再设 `__annotate__`**（#477）：装上它之后 ✅，内层带注解的函数被**第二次**调用会
+            # **访问违例**（6 行最小复现 ✅：第一次正常 ✅、第二次 0xC0000005 ✅）。
+            # 宁可"注解读不到"也不崩 ✅ —— 模块级那条路（#460）保留 ✅（每次模块只走一遍 ✅）。
             self.emit("Py_DECREF(" + _annd + ");")
             self.emit(_annd + " = NULL;")
             self.emit("Py_DECREF(" + _ns2 + ");")

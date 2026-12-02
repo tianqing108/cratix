@@ -8097,6 +8097,100 @@ CI / 编辑器集成只能靠读源码 ✅ 或试错 ✅；某个键被改名 �
 
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**2449.2 s** ✅ / **423 项测试** ✅ / **20 份文档** ✅）。
 
+## 追加：#475 `[build] uac`：产物清单的**提权级别可配** ✅
+
+上一轮把清单补上了 ✅（DPI ✅、长路径 ✅），但 `requestedExecutionLevel` 是**写死的 `asInvoker`** ✅ ——
+需要管理员权限的工具（改系统设置 ✅、装服务 ✅、访问 `C:\Program Files` ✅）**没法表达这个需求** ✅。
+
+**新配置** ✅：
+
+| `[build] uac` ✅ | 清单里的值 ✅ | 场景 ✅ |
+| --- | --- | --- |
+| `asInvoker`（默认 ✅） | `asInvoker` ✅ | 普通应用 ✅ —— 不弹 UAC ✅ |
+| `admin` ✅ | `requireAdministrator` ✅ | 需要提权 ✅ —— 启动即弹 UAC ✅ |
+| `highest` ✅ | `highestAvailable` ✅ | 能提就提 ✅（管理员用户下提权 ✅、普通用户下不提 ✅） |
+
+拼错会**直接报错** ✅（`[build] uac 只支持 asInvoker / admin / highest；收到：...` ✅），不静默当默认 ✅。
+
+**实现要点** ✅：
+
+1. 清单从**常量**改成 `_manifest_xml(uac_level)` ✅（模板 + `__UAC_LEVEL__` 占位 ✅，避免手工拼引号 ✅）；
+2. `build_stub(..., uac_level)` ✅ 透传到 `platforms/windows.py` 与 `pipeline` ✅；
+3. **级别进 stub 缓存指纹** ✅ —— 改 `uac` 必须重编 ✅（否则 exe 里还是老清单 ✅）；
+4. `_variant` 目录名也带上级别 ✅（`_uacrequireAdministrator` ✅）。
+
+**踩到的一次自伤** ✅：第一次写这个函数时用 Python 拼字符串 ✅，把 `level="'" + level + "'"` **当字面量写进了模板** ✅ ——
+测出来 `level="'" + level + "'"` 原样出现在 XML 里 ✅。**改成"模板 + 占位符替换"** ✅ 一次就对 ✅（也更好读 ✅）。
+
+**验证** ✅：`tests/e2e/test_manifest.py` 两个用例 ✅ —— 默认 ✅ 与 `uac = "admin"` ✅；
+admin 用例断言产物字节里有 `requireAdministrator` ✅ **且不再是** `level="asInvoker"` ✅。
+
+**测试数** ✅：423 -> **424** ✅。
+
+**本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**2526.1 s** ✅ / **424 项测试** ✅）。注：本轮门禁跑了三次 —— 前两次分别红在"测试替身参数没跟上"（#476）与"内层 `__annotate__` 第二次调用访问违例"（#477），都修完才绿。
+
+## 追加（#476）：**又踩了同一个坑** ✅ —— 位置传参 ✅
+
+第 234 轮给 `build_stub` 加 `version_info` 时踩过一次 ✅：**按位置**传参 ✅，落到了中间的默认参数上 ✅（`wait_seconds` ✅），
+当时总结成"后加的默认参数必须用关键字传" ✅ —— 这轮加 `uac_level` ✅ **又犯了** ✅。
+
+**这次的表现** ✅：`FakePlatform.build_stub() takes from 2 to 5 positional arguments but 6 were given` ✅，
+门禁第 1 步红 ✅（两个用例 ✅），**白烧 54 分钟** ✅（这轮门禁 3224.9 s ✅）。
+
+**修法（两层 ✅）**：
+
+1. **调用方** ✅：`pipeline` 里三处 `plat.build_stub(...)` 全部改成**关键字传参** ✅；
+2. **替身** ✅：`tests/test_shared_stub_build.py` 的 `FakePlatform.build_stub(self, ..., **kwargs)` ✅ ——
+   以后再加参数 ✅ **不用改替身** ✅（并在注释里写清为什么 ✅）。
+
+**教训（第二次 ✅，这次写进纪律 ✅）**：
+
+- 给"被别人实现/替身实现"的接口加参数 ✅ -> **一律关键字传** ✅；
+- 测试替身的签名**用 `**kwargs`** ✅，不要逐个枚举 ✅；
+- 加完**先跑那条替身测试** ✅（1 s ✅），别等门禁跑完 50 分钟才发现 ✅。
+
+**门禁慢也是个信号** ✅：这轮门禁 **3224.9 s** ✅（前几轮 2400 s 级 ✅）—— 因为那两个用例把失败**吞进线程池** ✅，
+重试与等待把时间拖长了 ✅。
+## 追加（#477）：一个**真崩**被门禁抓到了 ✅ —— 内层 `__annotate__` 回滚 ✅
+
+**怎么发现的** ✅：本轮门禁第 1 步红在 `tests/test_annotations_readable.py` ✅，退出码 **3221225477**（`0xC0000005` ✅）。
+先排除"是不是这轮的改动" ✅：`git stash` 后**在 HEAD 上同样复现** ✅ -> **不是本轮引入的** ✅，
+而是第 228 轮加的"内层 `__annotate__`"埋下的 ✅（前面 15 轮门禁**恰好都躲过去了** ✅）。
+
+**最小复现（6 行 ✅）** ✅：
+
+```python
+def op():
+    import annotationlib
+    def helper(value: int) -> str:
+        return str(value)
+    return annotationlib.get_annotations(helper)
+```
+
+| 场景 ✅ | 结果 ✅ |
+| --- | --- |
+| AOT 版**第一次**调用 ✅ | 正常 ✅ `{'value': int, 'return': str}` |
+| AOT 版**第二次**调用 ✅ | **访问违例** ✗ |
+
+**回滚** ✅：把内层那条 `__annotate__` 去掉 ✅（模块级保留 ✅ —— 它每次模块只走一遍 ✅、没暴露 ✅）。
+
+**回滚后的实测** ✅（比预期好 ✅）：
+
+| 能力 ✅ | 回滚后 ✅ |
+| --- | --- |
+| 内层 `annotationlib.get_annotations(helper)` ✅ | **仍然可读** ✅（3.14 在没有 `__annotate__` 时回落到 `__annotations__` ✅） |
+| 内层函数调用多次 ✅ | 正常 ✅（不再崩 ✅） |
+| 内层 `register(func)` ✅ | **不支持** ✗（`TypeError` ✅，回到第 227 轮状态） |
+
+**取舍** ✅：少一个"内层函数能被 `singledispatch` 收"的能力 ✅，换掉一个"第二次调用就崩"的洞 ✅ —— 这不需要犹豫 ✅。
+
+**测试也跟着改** ✅：
+
+- 三个对照用例（模块级 ✅、模块级注解 ✅、内层注解 ✅）都要**调用两次** ✅ —— 第二次才是原来崩的位置 ✅；
+- 第三条"内层 `register`"不再当用例 ✅（它现在**已知不支持** ✅），docstring 里写清为什么 ✅。
+
+**教训** ✅：**门禁抓到的崩，先 `git stash` 判断是不是本轮引入的** ✅ ——
+这轮差点以为是 `uac` 改动引起的 ✅，白查半小时 ✅。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

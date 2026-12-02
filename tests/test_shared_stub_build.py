@@ -27,8 +27,9 @@ class FakePlatform:
         self.calls: list[Path] = []
         self.lock = threading.Lock()
 
-    def build_stub(self, build_dir: Path, console: bool = False, icon=None, version_info=None) -> Path:
+    def build_stub(self, build_dir: Path, console: bool = False, icon=None, **kwargs) -> Path:
         with self.lock:
+            # **`**kwargs` 而不是逐个参数**：门禁里加新参数时不用再改替身（#476 的教训）。
             self.calls.append(Path(build_dir))
         build_dir = Path(build_dir)
         build_dir.mkdir(parents=True, exist_ok=True)

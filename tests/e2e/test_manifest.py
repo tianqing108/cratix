@@ -63,6 +63,31 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, "带清单的产物起不来：" + (run.stdout or "") + (run.stderr or ""))
             self.assertIn("manifest-ok", (run.stdout or ""), "产物输出不对")
 
+    def test_uac_level_admin(self):
+        """`[build] uac = "admin"` -> 清单里 `requireAdministrator`（#475）。"""
+        with tempfile.TemporaryDirectory(prefix="cratix_uac_") as tmp:
+            root = Path(tmp)
+            pkg = root / "manapp"
+            pkg.mkdir()
+            (pkg / "__init__.py").write_text("", encoding="utf-8")
+            (pkg / "app.py").write_text(APP, encoding="utf-8")
+            cfg = CONFIG.replace("console = true", "console = true\nuac = \"admin\"")
+            (root / "cratix.toml").write_text(cfg, encoding="utf-8")
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
+            env["PYTHONIOENCODING"] = "utf-8"
+            build = subprocess.run(
+                [sys.executable, "-m", "cratix", "build"],
+                cwd=str(root), env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=1800,
+            )
+            self.assertEqual(build.returncode, 0, (build.stdout or "")[-2000:] + (build.stderr or "")[-2000:])
+            exes = sorted((root / "build" / "public").rglob("*.exe"))
+            self.assertTrue(exes, "没找到产物 exe")
+            blob = exes[0].read_bytes()
+            self.assertIn(b"requireAdministrator", blob, "uac=admin 的清单没进产物")
+            self.assertNotIn(b'level=\"asInvoker\"', blob, "uac=admin 时不该还是 asInvoker")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,7 @@
 | traceback 帧 | **AOT 函数的帧不出现在 traceback 里**；异常**每离开一个编译函数**就补一条 `cratix AOT: 模块:函数` 备注（从内到外 ✅）。注意：**即使调用方随后 `try/except` 吃掉** ✅，备注也已经在异常上了 ✅（那是"离开那一帧"时加的 ✅，不是"没人接"才加 ✅） |
 | 闭包函数的 `inspect.signature` | 有 `__signature__`，**形参名与默认值都参与**（#459 ✅）；没有捕获/默认值/装饰器/注解的内层 `def` 是原生 C 函数，**没有签名**（`inspect.signature` 抛 `ValueError` ✅，见下一行 ✅） |
 | 没有捕获、也没有装饰器的内层 `def` | 是原生 C 函数：没有 `__doc__` / `__annotations__` / `__signature__` |
-| `functools.singledispatch.register(func)` | **模块级与被装饰🔹内层**带注解的函数都支持（#460/#463：同时设 `__annotations__` 与 PEP 649 的 `__annotate__`，含返回值注解）。仍不支持：一个 `register` 挂**多个**注解函数且该名字重名时（安装顺序，见 #461），可用 `register(类型)` 形式 |
+| `functools.singledispatch.register(func)` | **模块级**被装饰函数：支持（#460）。**内层**带注解的函数：**不支持**（`TypeError`）—— 让它"能跑"的实现会让内层函数**第二次**调用访问违例，已在 #477 回滚；`register(类型)` 形式仍然可用 |
 本轮已定位（补上 `__annotate__` 后单注册可用），但因内层路径改动引发访问违例、且多注册还牵涉安装顺序，**整体回滚**；目前仍会失败，`register(类型)` 形式可以 |
 | **相等字符串的身份**（`is`） | CPython 会把常量表达式**折叠**成同一个字符串对象 ✅（`('ab' + 'c') is 'abc'` 为 `True`）；
 cratix 在运行时拼接 ✅ -> 新对象 ✅ -> 为 `False` ✅。**字符串身份本来不是语言保证** ✅（只保证 `==` ✅），

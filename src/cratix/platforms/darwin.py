@@ -94,7 +94,8 @@ class DarwinPlatform(Platform):
             raise RuntimeError("未生成扩展模块：" + str(out_path))
 
     def build_stub(self, build_dir: Path, console: bool = False, icon: Path | None = None,
-                   version_info: dict | None = None) -> Path:
+                   version_info: dict | None = None,
+                   uac_level: str = "asInvoker") -> Path:
         raise PlatformUnsupported(
             "macOS 的引导器还没实现 ✅（需要 dlopen ✅ 且要处理代码签名 / 硬化运行时 ✅）。"
             "扩展模块编译已经能用 ✅，但还不能打完整产物 ✅。"
