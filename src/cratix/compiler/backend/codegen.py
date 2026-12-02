@@ -781,6 +781,13 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
         "        wrapper.__signature__ = inspect.Signature(_params)",
         "    return wrapper",
         "",
+        # **PEP 649 的 `__annotate__`**（#460）：3.14 起 `annotationlib.get_annotations()` **优先**读它 ✅，
+        # 只设 `__annotations__` 不够 ✅ —— `functools.singledispatch.register(func)` 正是这样读注解 ✅。
+        "def _cratix_make_annotate(anns):",
+        "    def __annotate__(format=1):",
+        "        return dict(anns)",
+        "    return __annotate__",
+        "",
         "def _cratix_make_closure0(fn, name, doc, argnames):",
         "    def wrapper(*args, **kwargs):",
         "        return fn(*args, **kwargs)",
@@ -954,6 +961,26 @@ def generate_module_single_phase(module_name: str, init_symbol: str, functions: 
             out.append("          if (cratix_doc == NULL) { Py_DECREF(cratix_fn); return -1; }")
             out.append("          if (PyObject_SetAttrString(cratix_fn, \"__doc__\", cratix_doc) < 0) { Py_DECREF(cratix_doc); Py_DECREF(cratix_fn); return -1; }")
             out.append("          Py_DECREF(cratix_doc); }")
+        # **注解 + `__annotate__`**（#460）：且必须在**应用装饰器之前**设好 ✅ ——
+        # `functools.singledispatch.register(func)` 在**装饰时**就要读注解 ✅。模块级作用域求值 ✅。
+        _anns_of_func = ((func_meta or {}).get(func_name) or {}).get("annotations") or []
+        if _anns_of_func:
+            out.append("        { PyObject *cratix_ann = PyDict_New();")
+            out.append("          if (cratix_ann == NULL) { Py_DECREF(cratix_fn); return -1; }")
+            for _pname, _ann_src in _anns_of_func:
+                _av = "cratix_av_" + c_ident(_pname)
+                out.append("          PyObject *" + _av + " = PyRun_String(" + c_string(_ann_src) + ", Py_eval_input, cratix_globals, cratix_globals);")
+                out.append("          if (" + _av + " == NULL) { Py_DECREF(cratix_ann); Py_DECREF(cratix_fn); return -1; }")
+                out.append("          if (PyDict_SetItemString(cratix_ann, " + c_string(_pname) + ", " + _av + ") < 0) { Py_DECREF(" + _av + "); Py_DECREF(cratix_ann); Py_DECREF(cratix_fn); return -1; }")
+                out.append("          Py_DECREF(" + _av + ");")
+            out.append("          if (PyObject_SetAttrString(cratix_fn, \"__annotations__\", cratix_ann) < 0) { Py_DECREF(cratix_ann); Py_DECREF(cratix_fn); return -1; }")
+            out.append("          PyObject *cratix_af = PyDict_GetItemString(cratix_helper_ns, \"_cratix_make_annotate\");")
+            out.append("          if (cratix_af == NULL) { Py_DECREF(cratix_ann); Py_DECREF(cratix_fn); return -1; }")
+            out.append("          PyObject *cratix_anno = PyObject_CallOneArg(cratix_af, cratix_ann);")
+            out.append("          Py_DECREF(cratix_ann);")
+            out.append("          if (cratix_anno == NULL) { Py_DECREF(cratix_fn); return -1; }")
+            out.append("          if (PyObject_SetAttrString(cratix_fn, \"__annotate__\", cratix_anno) < 0) { Py_DECREF(cratix_anno); Py_DECREF(cratix_fn); return -1; }")
+            out.append("          Py_DECREF(cratix_anno); }")
         pass  # cratix_raw 的引用留到工厂调用之后再放
         for segment in reversed([s for s in decorator_sources if s]):
             out.append("        {")

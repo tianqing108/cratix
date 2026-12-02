@@ -7608,6 +7608,41 @@ def op_inner_default(flag):
 
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1671.4 s** ✅ / **408 项测试** ✅；代码改动已回滚 ✅，只留"查清结论 + 下一步" ✅）。
 
+## 追加：#460 **`singledispatch.register(func)` 通了** ✅（只改一条路 ✅）
+
+上一轮查清根因（3.14 的 `annotationlib.get_annotations()` **优先读 `__annotate__`** ✅）但整轮回滚 ✅。
+这轮按"**只改一条路**"的做法把它做成了 ✅。
+
+**改了哪条路** ✅：**模块级被装饰的函数** ✅ —— 在**应用装饰器之前** ✅ 给函数对象设两个属性 ✅：
+
+| 属性 ✅ | 值 ✅ |
+| --- | --- |
+| `__annotations__` ✅ | 注解**求值后的真值** ✅（`PyRun_String(源码, Py_eval_input, globals, globals)` ✅） |
+| `__annotate__` ✅ | `_cratix_make_annotate(anns)` 造出来的可调用 ✅（PEP 649 ✅，`format=1` 返回 dict ✅） |
+
+**顺序是关键** ✅：`singledispatch.register(func)` 在**装饰那一刻**就读注解 ✅ —— 所以设属性的代码必须排在
+`for segment in reversed(decorators)` **之前** ✅（上一轮没意识到这点 ✅）。
+
+**没动的两条路** ✅（写进 `docs/limitations.md` 与下一步 ✅）：
+
+1. **内层带注解的函数** ✅：上一轮在那里改出过访问违例 ✅（`Py_DECREF` 次序没吃透 ✅），这轮**一行没碰** ✅；
+2. **一个 `register` 挂多个注解函数** ✅：`conv` 与"重名 def 按源码顺序 exec"抢顺序 ✅ —— 需要让模块级装饰器安装**早于任何源码回退 exec** ✅。
+
+**验证** ✅（新测试 `tests/test_annotations_readable.py` ✅ 3 组 ✅）：
+
+| 用例 ✅ | 结果 ✅ |
+| --- | --- |
+| `@conv.register` + `conv(1)` / `conv(1.5)` ✅ | `'int'` / `'base'` ✅（**与源码一致** ✅） |
+| `conv.__annotations__` / `annotationlib.get_annotations(conv)` ✅ | 与源码一致 ✅ |
+| 带注解的内层 helper 正常运行 ✅ | 一致 ✅（**注解的读取**仍未支持 ✅） |
+
+**方法论** ✅：上一轮整轮回滚时把"哪条路能走 ✅、哪条路会崩 ✅"写清楚了 ✅ ——
+这轮照着走 ✅，**一次成** ✅，改动面只有"模块级被装饰函数"这一个安装块 ✅。
+
+**测试数** ✅：408 -> **409** ✅。
+
+**本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1633.1 s** ✅ / **409 项测试** ✅）。
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

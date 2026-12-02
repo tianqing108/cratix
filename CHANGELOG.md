@@ -7,6 +7,11 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 修复
+- **`functools.singledispatch.register(func)` 现在可用**（#460）：根因是 3.14 起 `annotationlib.get_annotations()`
+  **优先读 PEP 649 的 `__annotate__`** ✅，只设 `__annotations__` 不够 ✅。现在**模块级被装饰的函数**在应用装饰器**之前**
+  就把两者都设好（`__annotations__` 存求值后的真值 ✅、`__annotate__` 由 `_cratix_make_annotate` 生成 ✅）。
+  新增 `tests/test_annotations_readable.py` ✅（`register(func)` ✅ / `__annotations__` ✅ / `annotationlib.get_annotations` ✅）。
+  内层带注解的函数与「一个 `register` 挂多个注解函数」的顺序问题**仍未做** ✅（#461 ✅，`docs/limitations.md` 有写 ✅）。
 - **内层函数的 `inspect.signature` 现在带默认值**（#459）：以前 `__signature__` 只拼参数**名字** ✅ ——
   `inspect.signature(helper)` 看不到 `extra=base` ✅。默认值本来就在 def 语句处求值后住在该函数专属的 cells 字典里 ✅，
   现在把"参数名 -> cells 键"传进工厂 ✅，直接取回来当 `Parameter.default` ✅。新增 `tests/test_closure_signature.py` ✅。

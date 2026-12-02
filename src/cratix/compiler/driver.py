@@ -1581,6 +1581,13 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         result.func_meta[stmt.name] = {
             "doc": _doc_of(stmt),
             "sig": _text_signature(stmt.args, module_level=True),
+            # **注解源码**（#460）：模块级被装饰的函数也要在函数对象上带 `__annotations__`/`__annotate__` ✅，
+            # 否则 `functools.singledispatch.register(func)` 报 `Invalid first argument to register()` ✅。
+            "annotations": [
+                (arg.arg, ast.unparse(arg.annotation))
+                for arg in list(stmt.args.posonlyargs) + list(stmt.args.args) + list(stmt.args.kwonlyargs)
+                if arg.annotation is not None
+            ],
         }
         for name in list(gen.params.get("names", [])) + list(gen.params.get("kwonly", [])):
             key_names.append(name)
