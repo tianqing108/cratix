@@ -107,6 +107,7 @@ def main() -> int:
     _test_jobs = int(os.environ.get("CRATIX_TEST_JOBS", "0") or 0)
     if _test_jobs <= 0:
         _test_jobs = max(1, min(4, (os.cpu_count() or 4) - 1))
+        os.environ["CRATIX_TEST_JOBS"] = str(_test_jobs)
     steps.append(_run("单元测试", [python, "scripts/run_tests.py", "--top", "15", "--jobs", str(_test_jobs)]))
     # **两个示例都过门** ✅：`hello` 最小 ✅ `stats` 更接近真实 CLI ✅
     # （枚举 ✅ 类 ✅ `try/finally` ✅ `argparse` ✅ `json` ✅ 都覆盖到了 ✅）
