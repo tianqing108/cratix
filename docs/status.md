@@ -19,7 +19,7 @@
 | 零落盘运行 | ✅ | `cratix verify`（零落盘复检） |
 | 严格 AOT（CI 用） | ✅ 失败会**列出函数与原因** | `cratix build --strict-aot` |
 | 差分探针（AOT vs 源码） | ✅ 4 个真实包 **0 差异 / 0 失败** | `python scripts/check.py --full` |
-| 性能 | ✅ 几何平均 **1.50×**（加权 1.38×） | `python tests/bench/bench_aot.py --repeat 5` |
+| 性能 | ✅ 几何平均 **1.50×**（加权 1.39×） | `python tests/bench/bench_aot.py --repeat 5` |
 | 资源嵌入（图标 / 版本 / 清单 / UAC） | ✅ VS_VERSIONINFO + DPI 感知清单 + `[build] uac` | `tests/e2e/test_version_resource.py`、`test_manifest.py` |
 | 环境体检 | ✅ 逐条判定 + 具体路径 | `cratix doctor` |
 | 机器可读输出 | ✅ 8 个命令的 `--json` 契约 | `docs/report-json.md` |
