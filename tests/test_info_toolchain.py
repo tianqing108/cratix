@@ -1,4 +1,4 @@
-"""`cratix info` 的工具链段（报问题时可以直接贴）。
+"""`crft info` 的工具链段（报问题时可以直接贴）。
 
 不依赖 MSVC/网络：只验证输出里包含 Python 版本、平台、以及工具链小标题。
 """
@@ -21,7 +21,7 @@ class InfoToolchainTest(unittest.TestCase):
         env = dict(os.environ)
         env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
         proc = subprocess.run(
-            [sys.executable, '-m', 'cratix', 'info', '--config', 'cratix.toml'],
+            [sys.executable, '-m', 'crft', 'info', '--config', 'crft.toml'],
             cwd=str(EXAMPLE), env=env, capture_output=True, text=True,
             encoding='utf-8', errors='replace', timeout=300,
         )

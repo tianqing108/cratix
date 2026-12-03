@@ -1,4 +1,4 @@
-"""`cratix explain --json` 的结构化输出（给 CI/工具用）。
+"""`crft explain --json` 的结构化输出（给 CI/工具用）。
 
 只依赖 examples/stats（100% AOT），不打包、不编译原生代码。
 """
@@ -22,7 +22,7 @@ class ExplainJsonTest(unittest.TestCase):
         env = dict(os.environ)
         env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
         return subprocess.run(
-            [sys.executable, '-m', 'cratix', 'explain', '--config', 'cratix.toml'] + list(extra),
+            [sys.executable, '-m', 'crft', 'explain', '--config', 'crft.toml'] + list(extra),
             cwd=str(EXAMPLE), env=env, capture_output=True, text=True,
             encoding='utf-8', errors='replace', timeout=600,
         )
@@ -46,14 +46,14 @@ class ExplainJsonTest(unittest.TestCase):
         """模块级回退（例如语法错误）也要在 JSON 里指出**是哪个模块**。"""
         import tempfile
         import textwrap
-        with tempfile.TemporaryDirectory(prefix='cratix_explain_') as tmp:
+        with tempfile.TemporaryDirectory(prefix='crft_explain_') as tmp:
             proj = Path(tmp) / 'proj'
             (proj / 'pkg').mkdir(parents=True)
             (proj / 'pkg' / '__init__.py').write_text('', encoding='utf-8')
             (proj / 'pkg' / 'app.py').write_text(
                 'import pkg.broken\n\n\ndef main():\n    return 0\n', encoding='utf-8')
             (proj / 'pkg' / 'broken.py').write_text('def broken(:\n    return 1\n', encoding='utf-8')
-            (proj / 'cratix.toml').write_text(
+            (proj / 'crft.toml').write_text(
                 textwrap.dedent('''
                     [project]
                     name = "ex"
@@ -66,7 +66,7 @@ class ExplainJsonTest(unittest.TestCase):
             env = dict(os.environ)
             env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
             proc = subprocess.run(
-                [sys.executable, '-m', 'cratix', 'explain', '--config', 'cratix.toml', '--json'],
+                [sys.executable, '-m', 'crft', 'explain', '--config', 'crft.toml', '--json'],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding='utf-8', errors='replace', timeout=300,
             )

@@ -38,12 +38,12 @@ APP = (
 class ExtScopeTest(unittest.TestCase):
 
     def test_closure_scope_keeps_needed_exts_and_drops_tcl(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_extscope_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_extscope_") as tmp:
             root = Path(tmp)
             (root / "app").mkdir(parents=True)
             (root / "app" / "__init__.py").write_text("", encoding="utf-8")
             (root / "app" / "main.py").write_text(APP, encoding="utf-8")
-            (root / "cratix.toml").write_text(
+            (root / "crft.toml").write_text(
                 '[project]\nname = "scope"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
@@ -54,7 +54,7 @@ class ExtScopeTest(unittest.TestCase):
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
             build = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -69,7 +69,7 @@ class ExtScopeTest(unittest.TestCase):
             self.assertIn("re-ok True", run.stdout or "")
             self.assertIn('json-ok {"a": 1}', run.stdout or "")
             probe = subprocess.run(
-                [sys.executable, "-m", "cratix", "payload", "--exe", str(exe), "--json"],
+                [sys.executable, "-m", "crft", "payload", "--exe", str(exe), "--json"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=300,
             )

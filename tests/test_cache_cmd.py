@@ -1,6 +1,6 @@
-"""`cratix cache` —— 共享缓存的体积查看与清理。
+"""`crft cache` —— 共享缓存的体积查看与清理。
 
-测试要点：**绝不动真实缓存**（用 `CRATIX_*_CACHE` 指到临时目录）。
+测试要点：**绝不动真实缓存**（用 `CRFT_*_CACHE` 指到临时目录）。
 """
 from __future__ import annotations
 
@@ -22,11 +22,11 @@ class CacheCommandTest(unittest.TestCase):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         env["PYTHONIOENCODING"] = "utf-8"
-        env["CRATIX_STDLIB_CACHE"] = str(root / "stdlib")
-        env["CRATIX_COMPRESS_CACHE"] = str(root / "compress")
-        env["CRATIX_STUB_CACHE"] = str(root / "stub")
+        env["CRFT_STDLIB_CACHE"] = str(root / "stdlib")
+        env["CRFT_COMPRESS_CACHE"] = str(root / "compress")
+        env["CRFT_STUB_CACHE"] = str(root / "stub")
         return subprocess.run(
-            [sys.executable, "-m", "cratix", "cache", *argv],
+            [sys.executable, "-m", "crft", "cache", *argv],
             cwd=str(ROOT), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=300,
         )
@@ -38,7 +38,7 @@ class CacheCommandTest(unittest.TestCase):
             (target / "blob.bin").write_bytes(b"x" * size)
 
     def test_list_reports_all_three_with_sizes(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_cache_list_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_cache_list_") as tmp:
             root = Path(tmp)
             self._seed(root)
             proc = self._run(root, "list", "--json")
@@ -51,10 +51,10 @@ class CacheCommandTest(unittest.TestCase):
             human = self._run(root, "list")
             self.assertEqual(human.returncode, 0)
             self.assertIn("共享缓存", human.stdout)
-            self.assertIn("cratix cache clear", human.stdout)
+            self.assertIn("crft cache clear", human.stdout)
 
     def test_clear_all_and_single(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_cache_clear_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_cache_clear_") as tmp:
             root = Path(tmp)
             self._seed(root)
             one = self._run(root, "clear", "--name", "compress", "--json")

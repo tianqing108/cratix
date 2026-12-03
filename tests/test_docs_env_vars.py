@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "env-vars.md"
 SRC_DIRS = (ROOT / "src", ROOT / "scripts")
 
-NAME_RE = re.compile(r"`(CRATIX_[A-Z0-9_]+)`")
+NAME_RE = re.compile(r"`(CRFT_[A-Z0-9_]+)`")
 
 
 def _sources() -> str:

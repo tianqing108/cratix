@@ -31,12 +31,12 @@ APP = textwrap.dedent('''
 class UnicodePathTest(unittest.TestCase):
 
     def test_build_and_run_in_path_with_space_and_chinese(self):
-        with tempfile.TemporaryDirectory(prefix='cratix_uni_') as tmp:
+        with tempfile.TemporaryDirectory(prefix='crft_uni_') as tmp:
             proj = Path(tmp) / '路径 测试' / 'proj'
             (proj / 'app').mkdir(parents=True)
             (proj / 'app' / '__init__.py').write_text('\'\'\'app\'\'\'\n', encoding='utf-8')
             (proj / 'app' / 'main.py').write_text(APP, encoding='utf-8')
-            (proj / 'cratix.toml').write_text(
+            (proj / 'crft.toml').write_text(
                 '[project]\nname = "uni"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -45,7 +45,7 @@ class UnicodePathTest(unittest.TestCase):
             env = dict(os.environ)
             env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
             proc = subprocess.run(
-                [sys.executable, '-m', 'cratix', 'build', '--config', 'cratix.toml'],
+                [sys.executable, '-m', 'crft', 'build', '--config', 'crft.toml'],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding='utf-8', errors='replace', timeout=1800,
             )
@@ -63,12 +63,12 @@ class UnicodePathTest(unittest.TestCase):
         这条盯的是另一类路径问题 ✅：AOT 要调 MSVC（命令行里有中文路径 ✅），
         onedir 还要让 stub 从**中文目录**旁置的 payload.zip 里读载荷 ✅。
         """
-        with tempfile.TemporaryDirectory(prefix='cratix_uni_aot_') as tmp:
+        with tempfile.TemporaryDirectory(prefix='crft_uni_aot_') as tmp:
             proj = Path(tmp) / '中文 目录' / 'proj'
             (proj / 'app').mkdir(parents=True)
             (proj / 'app' / '__init__.py').write_text('', encoding='utf-8')
             (proj / 'app' / 'main.py').write_text(APP, encoding='utf-8')
-            (proj / 'cratix.toml').write_text(
+            (proj / 'crft.toml').write_text(
                 '[project]\nname = "uniaot"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onedir"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "aot"\nprobe = "off"\nstrict_aot = true\n\n[payload]\n',
@@ -78,7 +78,7 @@ class UnicodePathTest(unittest.TestCase):
             env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
             env['PYTHONIOENCODING'] = 'utf-8'
             proc = subprocess.run(
-                [sys.executable, '-m', 'cratix', 'build', '--config', 'cratix.toml'],
+                [sys.executable, '-m', 'crft', 'build', '--config', 'crft.toml'],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding='utf-8', errors='replace', timeout=1800,
             )

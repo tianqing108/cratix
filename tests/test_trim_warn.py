@@ -10,7 +10,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.build.pipeline import _excluded_import_hits
+from crft.build.pipeline import _excluded_import_hits
 
 
 class TrimWarnTest(unittest.TestCase):

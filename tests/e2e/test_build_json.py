@@ -1,4 +1,4 @@
-"""`cratix build --json` ✅ —— stdout 只有一份构建结果 JSON ✅，摘要转 stderr ✅。"""
+"""`crft build --json` ✅ —— stdout 只有一份构建结果 JSON ✅，摘要转 stderr ✅。"""
 from __future__ import annotations
 
 import json
@@ -20,7 +20,7 @@ def _have_msvc() -> bool:
 PROJECT = {
     "app/__init__.py": "",
     "app/main.py": "def main():\n    print(\"json-build\")\n    return 0\n",
-    "cratix.toml": (
+    "crft.toml": (
         '[project]\nname = "jsonbuild"\nversion = "0.2.0"\nentry = "app.main:main"\n\n'
         '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
         '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n'
@@ -32,7 +32,7 @@ PROJECT = {
 class BuildJsonTest(unittest.TestCase):
 
     def test_build_json_stdout_is_pure_json(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_bjson_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_bjson_") as tmp:
             root = Path(tmp)
             for rel, text in PROJECT.items():
                 path = root / rel
@@ -41,7 +41,7 @@ class BuildJsonTest(unittest.TestCase):
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml", "--json"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml", "--json"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )

@@ -43,5 +43,5 @@ python tests/bench/bench_aot.py --repeat 3 --json   # CI 用：JSON（cases / to
 1. **单次调用微秒数**：每格是 `iters` 次调用的总时间除以次数，取 `--repeat` 轮里最快的一轮；方括号是最小–最大，**方差大的格子（如 `build_records` 1.27–1.44）别当精确值**。
 2. **`--repeat` 取小了会骗人** ✅：同一份代码 `--repeat 3` 量到 geo **1.47×** ✅、`--repeat 5` 量到 **1.51×** ✅ —— 短用例（`add` 约 60 ns ✅）受频率抖动影响大 ✅，**回报数字一律用 5 轮** ✅。
 3. **为什么不是全面 2×**：AOT 省的是解释器分派与字节码执行；属性访问、方法调用仍要查描述符/建绑定方法，所以那类用例接近 1×。
-4. **优化过的热点**：容器快路径（`list.append`/`sort`/`reverse`/精确下标、`dict.get`/`items`、`enumerate` 循环）、常量池、整数/字符串的「靠 C 值」路径、`cratix_truth` 内联判断。
+4. **优化过的热点**：容器快路径（`list.append`/`sort`/`reverse`/精确下标、`dict.get`/`items`、`enumerate` 循环）、常量池、整数/字符串的「靠 C 值」路径、`crft_truth` 内联判断。
 5. **历史趋势**：`--record` 会把每次结果追加到 `build/bench-history.jsonl`（一行一个 JSON），`--history N` 打印最近 N 次。

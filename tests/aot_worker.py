@@ -16,7 +16,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.compiler import driver, loader
+from crft.compiler import driver, loader
 
 CORPUS = ROOT / "tests" / "corpus"
 
@@ -31,7 +31,7 @@ def _compile(name: str, module_name: str, out_dir: Path):
 
 
 def op_basic(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_basic.py", "cratix_corpus_basic", out_dir)
+    mc, mod = _compile("corpus_basic.py", "crft_corpus_basic", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -43,7 +43,7 @@ def op_basic(out_dir: Path) -> dict:
 
 
 def op_classes(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_classes.py", "cratix_corpus_cls", out_dir)
+    mc, mod = _compile("corpus_classes.py", "crft_corpus_cls", out_dir)
     point = mod.Point(3, 4)
     return {
         "classes": [c["name"] for c in mc.classes],
@@ -60,7 +60,7 @@ def op_classes(out_dir: Path) -> dict:
 
 
 def op_try(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_try.py", "cratix_corpus_try", out_dir)
+    mc, mod = _compile("corpus_try.py", "crft_corpus_try", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "div": mod.safe_div(6, 3),
@@ -72,7 +72,7 @@ def op_try(out_dir: Path) -> dict:
 
 
 def op_try(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_try.py", "cratix_corpus_try", out_dir)
+    mc, mod = _compile("corpus_try.py", "crft_corpus_try", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "div": mod.safe_div(6, 3),
@@ -84,7 +84,7 @@ def op_try(out_dir: Path) -> dict:
 
 
 def op_with(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_with.py", "cratix_corpus_with", out_dir)
+    mc, mod = _compile("corpus_with.py", "crft_corpus_with", out_dir)
 
     def run(name):
         mod.LOG.clear()
@@ -114,7 +114,7 @@ def op_with(out_dir: Path) -> dict:
 
 
 def op_comprehensions(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_comprehensions.py", "cratix_corpus_comp", out_dir)
+    mc, mod = _compile("corpus_comprehensions.py", "crft_corpus_comp", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -133,7 +133,7 @@ def op_comprehensions(out_dir: Path) -> dict:
 
 
 def op_decorators(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_decorators.py", "cratix_corpus_dec", out_dir)
+    mc, mod = _compile("corpus_decorators.py", "crft_corpus_dec", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -147,9 +147,9 @@ def op_statements(out_dir: Path) -> dict:
     """**语句组合 + 类特性差分** ✅。"""
     import importlib.util
 
-    mc, mod = _compile("corpus_statements.py", "cratix_corpus_statements", out_dir)
+    mc, mod = _compile("corpus_statements.py", "crft_corpus_statements", out_dir)
     corpus = Path(__file__).resolve().parent / "corpus" / "corpus_statements.py"
-    spec = importlib.util.spec_from_file_location("cratix_src_statements", corpus)
+    spec = importlib.util.spec_from_file_location("crft_src_statements", corpus)
     source = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(source)
 
@@ -202,11 +202,11 @@ def op_namespace(out_dir: Path) -> dict:
         path = Path(__file__).resolve().parent / "corpus" / corpus
         if not path.is_file():
             continue
-        mc, mod = _compile(corpus, "cratix_ns_" + path.stem, out_dir)
-        # **装饰器跳板**（`_cratix_tb_*` / `_cratix_raw_*`）暂时留在 globals ✅ ——
+        mc, mod = _compile(corpus, "crft_ns_" + path.stem, out_dir)
+        # **装饰器跳板**（`_crft_tb_*` / `_crft_raw_*`）暂时留在 globals ✅ ——
         # 它们是 **Python 函数** ✅，按名字查 `__globals__` ✅（下一轮改成"把函数当参数传"就能搬走 ✅）。
         # **不再有任何豁免** ✅ —— 装饰器跳板也改成"把函数当参数传"了 ✅（#129 收尾 ✅）
-        names = [n for n in mod.__dict__ if n.startswith("cratix_") or n.startswith("_cratix_")]
+        names = [n for n in mod.__dict__ if n.startswith("crft_") or n.startswith("_crft_")]
         if names:
             leaked[corpus] = names[:8]
     return {"leaked": leaked}
@@ -216,9 +216,9 @@ def op_forms(out_dir: Path) -> dict:
     """**常见形态差分** ✅ —— 源码版当基准 ✅ 逐项比 ✅。"""
     import importlib.util
 
-    mc, mod = _compile("corpus_forms.py", "cratix_corpus_forms", out_dir)
+    mc, mod = _compile("corpus_forms.py", "crft_corpus_forms", out_dir)
     corpus = Path(__file__).resolve().parent / "corpus" / "corpus_forms.py"
-    spec = importlib.util.spec_from_file_location("cratix_src_forms", corpus)
+    spec = importlib.util.spec_from_file_location("crft_src_forms", corpus)
     source = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(source)
 
@@ -267,9 +267,9 @@ def op_operators(out_dir: Path) -> dict:
     """**运算符差分** ✅ —— 同一个语料分别用**源码**和 **AOT** 跑 ✅，逐个比 ✅。"""
     import importlib.util
 
-    mc, mod = _compile("corpus_operators.py", "cratix_corpus_operators", out_dir)
+    mc, mod = _compile("corpus_operators.py", "crft_corpus_operators", out_dir)
     corpus = Path(__file__).resolve().parent / "corpus" / "corpus_operators.py"
-    spec = importlib.util.spec_from_file_location("cratix_src_operators", corpus)
+    spec = importlib.util.spec_from_file_location("crft_src_operators", corpus)
     source = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(source)
 
@@ -322,7 +322,7 @@ def op_operators(out_dir: Path) -> dict:
 
 
 def op_attr_branches(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_attr_branches.py", "cratix_corpus_attr_branches", out_dir)
+    mc, mod = _compile("corpus_attr_branches.py", "crft_corpus_attr_branches", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -333,7 +333,7 @@ def op_attr_branches(out_dir: Path) -> dict:
 
 
 def op_membership(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_membership.py", "cratix_corpus_membership", out_dir)
+    mc, mod = _compile("corpus_membership.py", "crft_corpus_membership", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -347,7 +347,7 @@ def op_membership(out_dir: Path) -> dict:
 
 
 def op_local_class(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_local_class.py", "cratix_corpus_local_class", out_dir)
+    mc, mod = _compile("corpus_local_class.py", "crft_corpus_local_class", out_dir)
     return {
         "module_ok": mc.module_ok,
         "supported": sorted(mc.supported_names),
@@ -367,7 +367,7 @@ def _exc_name(fn):
 
 
 def op_match(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_match.py", "cratix_corpus_match", out_dir)
+    mc, mod = _compile("corpus_match.py", "crft_corpus_match", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -437,7 +437,7 @@ def op_match(out_dir: Path) -> dict:
 
 
 def op_module_forms(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_module_forms.py", "cratix_corpus_module_forms", out_dir)
+    mc, mod = _compile("corpus_module_forms.py", "crft_corpus_module_forms", out_dir)
     return {
         "module_ok": mc.module_ok,
         "supported": sorted(mc.supported_names),
@@ -449,7 +449,7 @@ def op_module_forms(out_dir: Path) -> dict:
 
 
 def op_robust(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_robust.py", "cratix_corpus_robust", out_dir)
+    mc, mod = _compile("corpus_robust.py", "crft_corpus_robust", out_dir)
     return {
         "module_ok": mc.module_ok,
         "supported": sorted(mc.supported_names),
@@ -461,7 +461,7 @@ def op_robust(out_dir: Path) -> dict:
 
 
 def op_reraise(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_reraise.py", "cratix_corpus_reraise", out_dir)
+    mc, mod = _compile("corpus_reraise.py", "crft_corpus_reraise", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -473,7 +473,7 @@ def op_reraise(out_dir: Path) -> dict:
 
 
 def op_modern(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_modern.py", "cratix_corpus_modern", out_dir)
+    mc, mod = _compile("corpus_modern.py", "crft_corpus_modern", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -486,7 +486,7 @@ def op_modern(out_dir: Path) -> dict:
 
 
 def op_inherit(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_inherit.py", "cratix_corpus_inherit", out_dir)
+    mc, mod = _compile("corpus_inherit.py", "crft_corpus_inherit", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -499,7 +499,7 @@ def op_inherit(out_dir: Path) -> dict:
 
 
 def op_module_level(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_module_level.py", "cratix_corpus_module_level", out_dir)
+    mc, mod = _compile("corpus_module_level.py", "crft_corpus_module_level", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -515,7 +515,7 @@ def op_module_level(out_dir: Path) -> dict:
 
 
 def op_unpack(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_unpack.py", "cratix_corpus_unpack", out_dir)
+    mc, mod = _compile("corpus_unpack.py", "crft_corpus_unpack", out_dir)
     short = None
     try:
         mod.split_middle([1])
@@ -535,7 +535,7 @@ def op_unpack(out_dir: Path) -> dict:
 
 
 def op_genexp_capture(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_genexp_capture.py", "cratix_corpus_genexp_capture", out_dir)
+    mc, mod = _compile("corpus_genexp_capture.py", "crft_corpus_genexp_capture", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -549,7 +549,7 @@ def op_genexp_capture(out_dir: Path) -> dict:
 
 
 def op_module_decorators(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_module_decorators.py", "cratix_corpus_module_decorators", out_dir)
+    mc, mod = _compile("corpus_module_decorators.py", "crft_corpus_module_decorators", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -561,7 +561,7 @@ def op_module_decorators(out_dir: Path) -> dict:
 
 
 def op_closures(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_closures.py", "cratix_corpus_closures", out_dir)
+    mc, mod = _compile("corpus_closures.py", "crft_corpus_closures", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -575,7 +575,7 @@ def op_closures(out_dir: Path) -> dict:
 
 
 def op_lambda(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_lambda.py", "cratix_corpus_lambda", out_dir)
+    mc, mod = _compile("corpus_lambda.py", "crft_corpus_lambda", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -589,7 +589,7 @@ def op_lambda(out_dir: Path) -> dict:
 
 
 def op_extras(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_extras.py", "cratix_corpus_extras", out_dir)
+    mc, mod = _compile("corpus_extras.py", "crft_corpus_extras", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -604,7 +604,7 @@ def op_extras(out_dir: Path) -> dict:
 
 
 def op_finally(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_finally.py", "cratix_corpus_finally", out_dir)
+    mc, mod = _compile("corpus_finally.py", "crft_corpus_finally", out_dir)
     cases = [
         "simple", "with_exception", "with_return", "with_break", "with_continue",
         "else_runs", "else_skipped", "nested", "value_after",
@@ -617,20 +617,20 @@ def op_finally(out_dir: Path) -> dict:
 
 
 def op_methods(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_methods.py", "cratix_corpus_methods", out_dir)
+    mc, mod = _compile("corpus_methods.py", "crft_corpus_methods", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
         "self_calls": mod.self_calls(10),
         "shadow_calls": mod.shadow_calls(10),
         "attribute_reads": mod.attribute_reads(10),
-        "direct_used": "cratix_fn_v_Machine_step(" in mc.c_source,
-        "shadow_direct": "cratix_fn_v_Shadowed_step(" in mc.c_source,
+        "direct_used": "crft_fn_v_Machine_step(" in mc.c_source,
+        "shadow_direct": "crft_fn_v_Shadowed_step(" in mc.c_source,
     }
 
 
 def op_genexp(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_genexp.py", "cratix_corpus_genexp", out_dir)
+    mc, mod = _compile("corpus_genexp.py", "crft_corpus_genexp", out_dir)
     return {
         "supported": sorted(mc.supported_names),
         "fallback": sorted(mc.fallback_names),
@@ -651,7 +651,7 @@ def op_metadata(out_dir: Path) -> dict:
     import importlib.util
     import inspect
 
-    name = "cratix_meta_cmp"
+    name = "crft_meta_cmp"
     corpus = CORPUS / "corpus_metadata.py"
     spec = importlib.util.spec_from_file_location(name, corpus)
     src_mod = importlib.util.module_from_spec(spec)
@@ -708,7 +708,7 @@ def op_metadata(out_dir: Path) -> dict:
 
 def op_leaks(out_dir: Path) -> dict:
     """**引用释放** ✅ —— 用 getrefcount 直接量泄漏 ✅（确定性 ✅，不靠内存采样 ✅）。"""
-    mc, mod = _compile("corpus_leaks.py", "cratix_corpus_leaks", out_dir)
+    mc, mod = _compile("corpus_leaks.py", "crft_corpus_leaks", out_dir)
     results = {"supported": sorted(mc.supported_names)}
 
     class Sentry:
@@ -734,7 +734,7 @@ def op_leaks(out_dir: Path) -> dict:
 
 
 def op_fallback(out_dir: Path) -> dict:
-    mc, mod = _compile("corpus_unsupported.py", "cratix_corpus_unsup", out_dir)
+    mc, mod = _compile("corpus_unsupported.py", "crft_corpus_unsup", out_dir)
     return {
         "fallback": sorted(mc.fallback_names),
         "embedded": sorted(mc.fallback_code),

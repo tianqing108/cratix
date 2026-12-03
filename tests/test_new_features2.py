@@ -19,7 +19,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.compiler import driver, loader  # noqa: E402
+from crft.compiler import driver, loader  # noqa: E402
 
 
 def _build(tmp: Path, source_text: str, module_name: str):
@@ -35,7 +35,7 @@ class ModuleAnnotationsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="cratix_ann_"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="crft_ann_"))
         cls.mc, cls.mod = _build(cls.tmp, '''
         """模块级注解。"""
 
@@ -55,7 +55,7 @@ class FutureAnnotationsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="cratix_fut_"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="crft_fut_"))
         # `Undefined` 故意不存在 ✅：如果"提前求值注解"就会 ImportError/NameError ✅
         cls.mc, cls.mod = _build(cls.tmp, '''
         """future 注解。"""
@@ -80,7 +80,7 @@ class SubmoduleImportTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="cratix_sub_"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="crft_sub_"))
         pkg = cls.tmp / "subpkg"
         pkg.mkdir()
         (pkg / "__init__.py").write_text('"""包。"""\n', encoding="utf-8")
@@ -108,7 +108,7 @@ class ManyHandlersTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="cratix_h_"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="crft_h_"))
         cls.mc, cls.mod = _build(cls.tmp, '''
         """6 个 handler + 9 层 try 嵌套（旧上限是 4 / 8）。"""
 

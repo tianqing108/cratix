@@ -18,7 +18,7 @@
 
 ## 回退构成：**397 / 436 是设计如此** ✅
 
-> 由 `cratix explain` 的构成拆分（#421）统计 ✅。**生成器与 async 是明确不支持 AOT 的形态** ✅ ——
+> 由 `crft explain` 的构成拆分（#421）统计 ✅。**生成器与 async 是明确不支持 AOT 的形态** ✅ ——
 > 它们**语义完全正确** ✅（走源码执行 ✅），只是没有加速 ✅。别把这类回退当成"编译器坏了" ✅。
 
 | 类别 ✅ | 次数 ✅ | 说明 ✅ |
@@ -30,7 +30,7 @@
 
 也就是说 ✅：**非生成器/async 的函数里 ✅，AOT 覆盖 15011 / 15083 = 99.5%** ✅。
 
-想看你自己项目的构成 ✅：`cratix explain --json` 里的 `generator_fallbacks` / `other_fallbacks` 两个字段 ✅
+想看你自己项目的构成 ✅：`crft explain --json` 里的 `generator_fallbacks` / `other_fallbacks` 两个字段 ✅
 （文本输出也会在合计行下面直接给一句 ✅）。
 
 
@@ -57,10 +57,10 @@
 | --- | --- | --- |
 | 192 | 生成器 | _ast_unparse.buffered<br>_ast_unparse.block<br>_ast_unparse.delimit |
 | 142 | async 方法 | asyncio.base_events.drain<br>asyncio.base_events.restore<br>asyncio.base_events.start_serving |
-| 33 | yield | _py_warnings._cratix_inner_4<br>concurrent.futures._base._cratix_inner_0<br>ctypes.macholib.dyld._cratix_inner_0 |
+| 33 | yield | _py_warnings._crft_inner_4<br>concurrent.futures._base._crft_inner_0<br>ctypes.macholib.dyld._crft_inner_0 |
 | 21 | async 函数 | asyncio.runners.run<br>asyncio.staggered.staggered_race<br>asyncio.streams.open_connection |
 | 11 | 模块级语句回退 | _pyrepl.types.<module stmt TypeAlias><br>_pyrepl.types.<module stmt TypeAlias><br>_pyrepl.types.<module stmt TypeAlias> |
-| 9 | 表达式类型：YieldFrom | glob._cratix_inner_2<br>glob._cratix_inner_3<br>glob._cratix_inner_4 |
+| 9 | 表达式类型：YieldFrom | glob._crft_inner_2<br>glob._crft_inner_3<br>glob._crft_inner_4 |
 
 ## 模块级回退原因（top 12）
 

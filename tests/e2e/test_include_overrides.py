@@ -36,7 +36,7 @@ APP = (
     "\n"
     "def main():\n"
     "    # **非字面量动态导入**：依赖扫描看不见（字面量 import_module 会被扫到）\n"
-    "    name = os.environ.get('CRATIX_TEST_MODNAME', 'pluggy')\n"
+    "    name = os.environ.get('CRFT_TEST_MODNAME', 'pluggy')\n"
     "    m = importlib.import_module(name)\n"
     "    print('dyn=' + m.__name__)\n"
     "    print('data=' + res.files('app').joinpath('extra.txt').read_text(encoding='utf-8').strip())\n"
@@ -49,13 +49,13 @@ APP = (
 class IncludeOverridesTest(unittest.TestCase):
 
     def test_cli_includes_add_module_and_file(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_inc_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_inc_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(APP, encoding="utf-8")
             (proj / "app" / "extra.txt").write_text("from-extra-file\n", encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "inc"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -63,12 +63,12 @@ class IncludeOverridesTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             run_env = dict(env)
             run_env.pop("PYTHONPATH", None)
 
             def build(*extra):
-                args = [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"]
+                args = [sys.executable, "-m", "crft", "build", "--config", "crft.toml"]
                 args.extend(extra)
                 proc = subprocess.run(args, cwd=str(proj), env=env, capture_output=True, text=True,
                                       encoding="utf-8", errors="replace", timeout=1800)

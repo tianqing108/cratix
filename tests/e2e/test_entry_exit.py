@@ -3,9 +3,9 @@
 CPython 顶层语义：
 - 入口返回 int -> 进程退出码；
 - `raise SystemExit(code)` -> None 是 0 / int 是该值 / 其他打印后 1；
-- 其他异常 -> 4（启动失败，GUI 弹窗，自动化用 CRATIX_NO_ERRORBOX 关掉）。
+- 其他异常 -> 4（启动失败，GUI 弹窗，自动化用 CRFT_NO_ERRORBOX 关掉）。
 
-`cratix verify --entry` 就靠这个判成败：入口返回非 0 必须 FAIL。
+`crft verify --entry` 就靠这个判成败：入口返回非 0 必须 FAIL。
 """
 from __future__ import annotations
 
@@ -58,12 +58,12 @@ class EntryExitCodeTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_exit_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_exit_")
         cls.proj = Path(cls._tmp.name) / "proj"
         (cls.proj / "app").mkdir(parents=True)
         (cls.proj / "app" / "__init__.py").write_text("", encoding="utf-8")
         (cls.proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-        (cls.proj / "cratix.toml").write_text(
+        (cls.proj / "crft.toml").write_text(
             '[project]\nname = "exitc"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -73,7 +73,7 @@ class EntryExitCodeTest(unittest.TestCase):
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         cls.env = env
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(cls.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
@@ -89,10 +89,10 @@ class EntryExitCodeTest(unittest.TestCase):
 
     def _run(self, attr):
         env = dict(self.env)
-        env.pop("CRATIX_ENTRY", None)
-        env.pop("CRATIX_DEBUG", None)
-        env["CRATIX_NO_ERRORBOX"] = "1"
-        env["CRATIX_ENTRY"] = "app.main:" + attr
+        env.pop("CRFT_ENTRY", None)
+        env.pop("CRFT_DEBUG", None)
+        env["CRFT_NO_ERRORBOX"] = "1"
+        env["CRFT_ENTRY"] = "app.main:" + attr
         return subprocess.run(
             [str(self.exe)], env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=300,
@@ -135,10 +135,10 @@ class EntryExitCodeTest(unittest.TestCase):
     def test_07_verify_entry_catches_nonzero_return(self):
         # 配置里的入口 main() 返回 3 -> verify --entry 必须 FAIL（退出码 2）
         env = dict(self.env)
-        env.pop("CRATIX_ENTRY", None)
-        env["CRATIX_NO_ERRORBOX"] = "1"
+        env.pop("CRFT_ENTRY", None)
+        env["CRFT_NO_ERRORBOX"] = "1"
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "verify", "--config", "cratix.toml", "--entry"],
+            [sys.executable, "-m", "crft", "verify", "--config", "crft.toml", "--entry"],
             cwd=str(self.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=600,
         )

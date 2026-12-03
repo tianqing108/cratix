@@ -22,7 +22,7 @@ import json, random, sys, tempfile, textwrap
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[2])
-from cratix.compiler import driver, loader
+from crft.compiler import driver, loader
 
 rng = random.Random(20261202)
 
@@ -136,7 +136,7 @@ for i in range(COUNT):
     parts.append("def f%d(items):" % i + chr(10) + _body + chr(10))
 source = chr(10).join(parts) + chr(10)
 
-tmp = Path(tempfile.mkdtemp(prefix="cratix_numfuzz_"))
+tmp = Path(tempfile.mkdtemp(prefix="crft_numfuzz_"))
 src_path = tmp / "numfuzz_mod.py"
 src_path.write_text(source, encoding="utf-8")
 mc = driver.compile_module(src_path, "numfuzz_mod")
@@ -187,7 +187,7 @@ print(json.dumps({"ok": True, "checked": checked, "bad": bad}))
 class NumberFuzzTest(unittest.TestCase):
 
     def test_numeric_operators_match_source(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_numfuzzrun_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_numfuzzrun_") as tmp:
             script = Path(tmp) / "child.py"
             script.write_text(CHILD, encoding="utf-8")
             env = dict(os.environ)

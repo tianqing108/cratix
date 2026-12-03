@@ -7,26 +7,26 @@
 
 | 目标文件 | 来源 | 本地改动 |
 | --- | --- | --- |
-| `src/cratix/packaging/deps.py` | `tools/cypack/deps.py` | 缓存路径参数化 |
-| `src/cratix/packaging/pe.py` | `tools/cypack/pe.py` | 无（仅路径） |
-| `src/cratix/packaging/payload.py` | `tools/cypack/payload.py` | 裁剪表改配置驱动（`defaults.`）、cookie/loader 改名、业务 `PROJECT_TOPS` 移除 |
-| `src/cratix/packaging/assemble.py` | `tools/cypack/assemble.py` | cookie magic `CRTX1` |
-| `src/cratix/packaging/stubbuild.py` | `tools/cypack/stubbuild.py` | stub 源目录改指 `src/cratix/stub` |
-| `src/cratix/packaging/manifest.py` | `tools/cypack/manifest.py` | 无（仅路径） |
-| `src/cratix/packaging/native.py` | `tools/cypack/native.py` | 裁剪表改配置驱动 |
-| `src/cratix/packaging/upstream_trims.py` | `tools/cypack/trims.py` | 改名保留（仅取**通用安全表**：系统 DLL 白名单 / 稳定 ABI 别名） |
-| `src/cratix/stub/**`（除 stub.c） | `tools/cypack/stub/**` | 改名（`cypack`→`cratix`） |
-| `src/cratix/stub/stub.c` | `tools/cypack/stub/stub.c` | **cratix 自有**（见下） |
+| `src/crft/packaging/deps.py` | `tools/cypack/deps.py` | 缓存路径参数化 |
+| `src/crft/packaging/pe.py` | `tools/cypack/pe.py` | 无（仅路径） |
+| `src/crft/packaging/payload.py` | `tools/cypack/payload.py` | 裁剪表改配置驱动（`defaults.`）、cookie/loader 改名、业务 `PROJECT_TOPS` 移除 |
+| `src/crft/packaging/assemble.py` | `tools/cypack/assemble.py` | cookie magic `CRTX1` |
+| `src/crft/packaging/stubbuild.py` | `tools/cypack/stubbuild.py` | stub 源目录改指 `src/crft/stub` |
+| `src/crft/packaging/manifest.py` | `tools/cypack/manifest.py` | 无（仅路径） |
+| `src/crft/packaging/native.py` | `tools/cypack/native.py` | 裁剪表改配置驱动 |
+| `src/crft/packaging/upstream_trims.py` | `tools/cypack/trims.py` | 改名保留（仅取**通用安全表**：系统 DLL 白名单 / 稳定 ABI 别名） |
+| `src/crft/stub/**`（除 stub.c） | `tools/cypack/stub/**` | 改名（`cypack`→`crft`） |
+| `src/crft/stub/stub.c` | `tools/cypack/stub/stub.c` | **crft 自有**（见下） |
 
-## cratix 自有的文件
+## crft 自有的文件
 
 | 文件 | 说明 |
 | --- | --- |
-| `src/cratix/stub/stub.c` | **不随上游覆盖** ✅。改造点：D3 引导模块双路径（原生 `.pyd` 优先 / zip 根 `.pyc` 兜底）、D9 解释器条目版本无关查找（`native/python3*.dll`）。上游变更需手工合并。 |
-| `src/cratix/packaging/defaults.py` | 裁剪表配置驱动（`cratix.toml` 的 `[payload]` 段）；通用安全表从 `upstream_trims.py` 取。 |
-| `src/cratix/packaging/sysdll.py` | 系统 DLL 判定：**上游白名单 ∪ System32 实际存在** ✅（上游白名单漏 `comctl32.dll` ✅ → 构建失败 ✅）。 |
-| `src/cratix/packaging/verify.py` | 由上游 `verify_no_console.py` + `verify_zero_disk.py` 重写为**可导入函数** ✅（上游是独立脚本 ✅）。保留其安全护栏 ✅（临时目录守卫 ✅ / 环境消毒 ✅ / 相对路径比较 ✅）。 |
-| `src/cratix/build/**`、`src/cratix/cli.py`、`src/cratix/config.py`、`src/cratix/runtime/**` | cratix 自研 ✅。 |
+| `src/crft/stub/stub.c` | **不随上游覆盖** ✅。改造点：D3 引导模块双路径（原生 `.pyd` 优先 / zip 根 `.pyc` 兜底）、D9 解释器条目版本无关查找（`native/python3*.dll`）。上游变更需手工合并。 |
+| `src/crft/packaging/defaults.py` | 裁剪表配置驱动（`crft.toml` 的 `[payload]` 段）；通用安全表从 `upstream_trims.py` 取。 |
+| `src/crft/packaging/sysdll.py` | 系统 DLL 判定：**上游白名单 ∪ System32 实际存在** ✅（上游白名单漏 `comctl32.dll` ✅ → 构建失败 ✅）。 |
+| `src/crft/packaging/verify.py` | 由上游 `verify_no_console.py` + `verify_zero_disk.py` 重写为**可导入函数** ✅（上游是独立脚本 ✅）。保留其安全护栏 ✅（临时目录守卫 ✅ / 环境消毒 ✅ / 相对路径比较 ✅）。 |
+| `src/crft/build/**`、`src/crft/cli.py`、`src/crft/config.py`、`src/crft/runtime/**` | crft 自研 ✅。 |
 
 ## 保留的 cypack 不变量（改动时勿破坏）
 

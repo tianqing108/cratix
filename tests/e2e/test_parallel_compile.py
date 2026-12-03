@@ -31,7 +31,7 @@ def _write_project(root: Path) -> None:
     )
     (root / "app" / "one.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
     (root / "app" / "two.py").write_text("def mul(a, b):\n    return a * b\n", encoding="utf-8")
-    (root / "cratix.toml").write_text(
+    (root / "crft.toml").write_text(
         '[project]\nname = "par"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
         '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
         '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n',
@@ -43,7 +43,7 @@ def _build(root: Path, jobs: int) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
     return subprocess.run(
-        [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml", "--jobs", str(jobs)],
+        [sys.executable, "-m", "crft", "build", "--config", "crft.toml", "--jobs", str(jobs)],
         cwd=str(root), env=env, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=1800,
     )
@@ -64,7 +64,7 @@ class ParallelCompileTest(unittest.TestCase):
 
     def test_parallel_matches_serial(self):
         outputs = {}
-        with tempfile.TemporaryDirectory(prefix="cratix_par_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_par_") as tmp:
             for jobs in (1, 4):
                 root = Path(tmp) / ("j" + str(jobs))
                 root.mkdir()

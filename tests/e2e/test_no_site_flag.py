@@ -1,4 +1,4 @@
-"""`CRATIX_NO_SITE=1` ✅ —— 跳过 CPython 的 `site` 导入（启动时间实验开关 ✅）。
+"""`CRFT_NO_SITE=1` ✅ —— 跳过 CPython 的 `site` 导入（启动时间实验开关 ✅）。
 
 省的是启动期扫 site-packages / 跑 sitecustomize 的那几毫秒；默认关闭（行为不变 ✅）。
 """
@@ -34,12 +34,12 @@ class NoSiteFlagTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_nosite_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_nosite_")
         root = Path(cls._tmp.name)
         (root / "app").mkdir(parents=True)
         (root / "app" / "__init__.py").write_text("", encoding="utf-8")
         (root / "app" / "main.py").write_text(APP, encoding="utf-8")
-        (root / "cratix.toml").write_text(
+        (root / "crft.toml").write_text(
             '[project]\nname = "nosite"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -48,7 +48,7 @@ class NoSiteFlagTest(unittest.TestCase):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(root), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
@@ -59,7 +59,7 @@ class NoSiteFlagTest(unittest.TestCase):
             raise unittest.SkipTest("没找到产物")
         cls.env = dict(os.environ)
         cls.env.pop("PYTHONPATH", None)
-        cls.env.pop("CRATIX_NO_SITE", None)
+        cls.env.pop("CRFT_NO_SITE", None)
 
     @classmethod
     def tearDownClass(cls):
@@ -67,7 +67,7 @@ class NoSiteFlagTest(unittest.TestCase):
 
     def _run(self, extra_env=None):
         env = dict(self.env)
-        env.pop("CRATIX_NO_SITE", None)
+        env.pop("CRFT_NO_SITE", None)
         env.update(extra_env or {})
         return subprocess.run([str(self.exe)], env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=120)
@@ -78,9 +78,9 @@ class NoSiteFlagTest(unittest.TestCase):
         self.assertIn("no_site=0", proc.stdout or "", "默认不能动 site（行为不变）")
 
     def test_env_switches_site_off(self):
-        proc = self._run({"CRATIX_NO_SITE": "1"})
+        proc = self._run({"CRFT_NO_SITE": "1"})
         self.assertEqual(proc.returncode, 0, (proc.stdout or "") + (proc.stderr or ""))
-        self.assertIn("no_site=1", proc.stdout or "", "CRATIX_NO_SITE=1 应让 sys.flags.no_site 变 1")
+        self.assertIn("no_site=1", proc.stdout or "", "CRFT_NO_SITE=1 应让 sys.flags.no_site 变 1")
 
 
 if __name__ == "__main__":

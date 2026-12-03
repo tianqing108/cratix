@@ -1,6 +1,6 @@
 """导入语义的差分 e2e（#422）。
 
-同一份多模块项目 ✅ 先**用 CPython 源码跑** ✅、再**用 cratix AOT 产物跑** ✅，逐行比较 stdout ✅。
+同一份多模块项目 ✅ 先**用 CPython 源码跑** ✅、再**用 crft AOT 产物跑** ✅，逐行比较 stdout ✅。
 
 覆盖的导入形态 ✅：
 - 包的 `__all__` + `from .alpha import alpha` 再导出 ✅
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 
 FILES = {
-    "cratix.toml": "[project]\nname = \"import_semantics\"\nversion = \"0.1.0\"\nentry = \"app.main:main\"\n\n[build]\ntargets = [\"onefile\"]\nconsole = true\n\n[compiler]\nbackend = \"aot\"\nprobe = \"off\"\nstrict_aot = false\n\n[payload]\n\n",
+    "crft.toml": "[project]\nname = \"import_semantics\"\nversion = \"0.1.0\"\nentry = \"app.main:main\"\n\n[build]\ntargets = [\"onefile\"]\nconsole = true\n\n[compiler]\nbackend = \"aot\"\nprobe = \"off\"\nstrict_aot = false\n\n[payload]\n\n",
     "app/__init__.py": "\"\"\"包导出：显式 __all__ + 星号导入 + 子模块访问。\"\"\"\n\n__all__ = [\"alpha\", \"describe\"]\n\nfrom .alpha import alpha\nfrom .helpers import describe\n",
     "app/alpha.py": "from . import beta\n\n\ndef alpha():\n    return \"alpha\" + beta.beta_value()\n",
     "app/beta.py": "VALUE = \"beta\"\n\n\ndef beta_value():\n    from . import alpha\n\n    return VALUE + \"+\" + (\"loop\" if getattr(alpha, \"alpha\", None) else \"none\")\n",
@@ -47,7 +47,7 @@ def _write_project(root: Path) -> None:
 class ImportSemanticsTest(unittest.TestCase):
 
     def test_aot_matches_source(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_imports_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_imports_") as tmp:
             root = Path(tmp) / "proj"
             root.mkdir()
             _write_project(root)
@@ -62,7 +62,7 @@ class ImportSemanticsTest(unittest.TestCase):
             self.assertEqual(source.returncode, 0, (source.stdout or "") + (source.stderr or ""))
             source_lines = [line for line in (source.stdout or "").splitlines() if line.strip()]
             build = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1200,
             )

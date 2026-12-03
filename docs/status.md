@@ -12,19 +12,19 @@
 
 | 能力 | 状态 | 证据 |
 | --- | --- | --- |
-| 单文件 / 目录产物 | ✅ | `cratix build`（`examples/hello`），门禁每轮跑「产物冒烟 + 真实入口」 |
+| 单文件 / 目录产物 | ✅ | `crft build`（`examples/hello`），门禁每轮跑「产物冒烟 + 真实入口」 |
 | AOT 编译（函数级） | ✅ 标准库 **15011 / 97.1%**、pip **4218 / 93.3%** | `python scripts/check_coverage.py` |
 | 崩溃 | ✅ **0**（标准库 642 模块 + pip 404 模块） | 同上 |
 | 字节可复现 | ✅ | `tests/e2e/test_reproducible_build.py` |
-| 零落盘运行 | ✅ | `cratix verify`（零落盘复检） |
-| 严格 AOT（CI 用） | ✅ 失败会**列出函数与原因** | `cratix build --strict-aot` |
+| 零落盘运行 | ✅ | `crft verify`（零落盘复检） |
+| 严格 AOT（CI 用） | ✅ 失败会**列出函数与原因** | `crft build --strict-aot` |
 | 资源嵌入 | ✅ 图标 / 版本资源 / DPI 感知清单 / `[build] uac` 提权级别 | `tests/e2e/test_version_resource.py`、`test_manifest.py`、`test_manifest_xml.py` |
-| 测试规模 | ✅ **434 项 / 179 个模块**，并行 4 路约 **17 分钟** | `python scripts/check.py`（`CRATIX_TEST_JOBS=1` 可强制串行） |
+| 测试规模 | ✅ **434 项 / 179 个模块**，并行 4 路约 **17 分钟** | `python scripts/check.py`（`CRFT_TEST_JOBS=1` 可强制串行） |
 | 性能 | ✅ 几何平均 **1.48×**（加权 1.35×） | `python tests/bench/bench_aot.py --repeat 5` |
 | 差分探针（AOT vs 源码） | ✅ 4 个真实包 **0 差异 / 0 失败** | `python scripts/check.py --full` |
 | 性能 | ✅ 几何平均 **1.50×**（加权 1.35×） | `python tests/bench/bench_aot.py --repeat 5` |
 | 资源嵌入（图标 / 版本 / 清单 / UAC） | ✅ VS_VERSIONINFO + DPI 感知清单 + `[build] uac` | `tests/e2e/test_version_resource.py`、`test_manifest.py` |
-| 环境体检 | ✅ 逐条判定 + 具体路径 | `cratix doctor` |
+| 环境体检 | ✅ 逐条判定 + 具体路径 | `crft doctor` |
 | 机器可读输出 | ✅ 8 个命令的 `--json` 契约 | `docs/report-json.md` |
 
 ## 已知边界（都是**有意**的取舍）
@@ -32,7 +32,7 @@
 | 边界 | 说明 |
 | --- | --- |
 | 生成器 / `async` 走源码回退 | 语义正确、无加速；占剩余回退的约 87%。见 [已知限制](limitations.md) |
-| AOT 帧不进 traceback | 异常每离开一个编译函数补一条 `cratix AOT: 模块:函数` 备注，从内到外就是调用链 |
+| AOT 帧不进 traceback | 异常每离开一个编译函数补一条 `crft AOT: 模块:函数` 备注，从内到外就是调用链 |
 | 重名 def + 模块级装饰器 | 整模块回退（#461，语义正确）；9 个模块受影响 |
 | 长路径 > 260 | 构建期**提前报错**（`link.exe` 不支持 `\\?\`） |
 | Linux / macOS | 交叉编译未实现（扩展模块能编、引导器没有） |

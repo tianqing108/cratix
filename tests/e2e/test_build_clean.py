@@ -1,4 +1,4 @@
-"""`cratix build --clean` ✅ —— 清掉构建缓存（build/cratix）后重建 ✅，产物目录不动 ✅。"""
+"""`crft build --clean` ✅ —— 清掉构建缓存（build/crft）后重建 ✅，产物目录不动 ✅。"""
 from __future__ import annotations
 
 import os
@@ -19,7 +19,7 @@ def _have_msvc() -> bool:
 PROJECT = {
     "app/__init__.py": "",
     "app/main.py": "def main():\n    print(\"clean-ok\")\n    return 0\n",
-    "cratix.toml": (
+    "crft.toml": (
         '[project]\nname = "cleanproj"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
         '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
         '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n'
@@ -31,7 +31,7 @@ def _build(root: Path, *extra: str) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
     return subprocess.run(
-        [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml", *extra],
+        [sys.executable, "-m", "crft", "build", "--config", "crft.toml", *extra],
         cwd=str(root), env=env, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=1800,
     )
@@ -41,7 +41,7 @@ def _build(root: Path, *extra: str) -> subprocess.CompletedProcess:
 class CleanBuildTest(unittest.TestCase):
 
     def test_clean_wipes_cache_but_keeps_products(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_clean_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_clean_") as tmp:
             root = Path(tmp)
             for rel, text in PROJECT.items():
                 path = root / rel
@@ -50,7 +50,7 @@ class CleanBuildTest(unittest.TestCase):
             first = _build(root)
             blob = (first.stdout or "") + (first.stderr or "")
             self.assertEqual(first.returncode, 0, blob[-1500:])
-            cache = root / "build" / "cratix"
+            cache = root / "build" / "crft"
             self.assertTrue(cache.is_dir(), "第一次构建应该有缓存目录")
             exe = next((root / "build" / "public").glob("cleanproj_0.1.0.exe"), None)
             self.assertIsNotNone(exe, "第一次构建应该有产物")

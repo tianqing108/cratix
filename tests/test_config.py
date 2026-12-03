@@ -15,12 +15,12 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.config import ConfigError, load_config
+from crft.config import ConfigError, load_config
 
 
 class ConfigTest(unittest.TestCase):
     def _write(self, root: Path, body: str) -> Path:
-        path = root / "cratix.toml"
+        path = root / "crft.toml"
         path.write_text(textwrap.dedent(body), encoding="utf-8")
         return path
 
@@ -291,40 +291,40 @@ class ConfigTest(unittest.TestCase):
 
 
     # **动态导入的显式清单**（`[payload] include_modules`）。
-    # **CRATIX_CONFIG 环境变量**：文档写着优先级最高，但以前构建期会被 cfg.policy 覆盖掉。
-    def test_cratix_config_env_is_honored(self):
+    # **CRFT_CONFIG 环境变量**：文档写着优先级最高，但以前构建期会被 cfg.policy 覆盖掉。
+    def test_crft_config_env_is_honored(self):
         import os
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / 'proj'
             root.mkdir()
             path = self._write(root, '[project]\nname = "envcfg"\nversion = "1.2.3"\nentry = "pkg:main"\n')
-            old = os.environ.get('CRATIX_CONFIG')
-            os.environ['CRATIX_CONFIG'] = str(path)
+            old = os.environ.get('CRFT_CONFIG')
+            os.environ['CRFT_CONFIG'] = str(path)
             try:
-                from cratix.config import find_config
+                from crft.config import find_config
                 self.assertEqual(find_config(), path.resolve())
                 self.assertEqual(load_config().name, 'envcfg')
             finally:
                 if old is None:
-                    os.environ.pop('CRATIX_CONFIG', None)
+                    os.environ.pop('CRFT_CONFIG', None)
                 else:
-                    os.environ['CRATIX_CONFIG'] = old
+                    os.environ['CRFT_CONFIG'] = old
 
-    def test_cratix_config_env_missing_is_error(self):
+    def test_crft_config_env_missing_is_error(self):
         import os
         with TemporaryDirectory() as tmp:
-            old = os.environ.get('CRATIX_CONFIG')
-            os.environ['CRATIX_CONFIG'] = str(Path(tmp) / 'nope.toml')
+            old = os.environ.get('CRFT_CONFIG')
+            os.environ['CRFT_CONFIG'] = str(Path(tmp) / 'nope.toml')
             try:
-                from cratix.config import find_config
+                from crft.config import find_config
                 with self.assertRaises(ConfigError) as ctx:
                     find_config()
-                self.assertIn('CRATIX_CONFIG', str(ctx.exception))
+                self.assertIn('CRFT_CONFIG', str(ctx.exception))
             finally:
                 if old is None:
-                    os.environ.pop('CRATIX_CONFIG', None)
+                    os.environ.pop('CRFT_CONFIG', None)
                 else:
-                    os.environ['CRATIX_CONFIG'] = old
+                    os.environ['CRFT_CONFIG'] = old
 
     def test_include_modules_accepted(self):
         with TemporaryDirectory() as tmp:

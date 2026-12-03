@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _env():
-    """**cratix 没装进环境** ✅ -> 子进程统一走 `src` ✅（否则 `python -m cratix` 找不到模块 ✅）。"""
+    """**crft 没装进环境** ✅ -> 子进程统一走 `src` ✅（否则 `python -m crft` 找不到模块 ✅）。"""
     env = dict(os.environ)
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(ROOT / "src") + ((os.pathsep + existing) if existing else "")
@@ -102,22 +102,22 @@ def main() -> int:
     # **基准放最前面**：它对机器负载最敏感。实测同一份代码，跑在一堆重活后面报 GEO 1.30，
     # 放在最前面报 1.35 —— 差的不是代码而是机器状态（CPU 降频、缓存被挤）。
     # 所以：基准第一、测试其次、探针与克隆自检最后。
-    # **并行跑测试模块**（#480）：默认最多 4 路（按 CPU 核数收敛），`CRATIX_TEST_JOBS=1` 可强制串行。
+    # **并行跑测试模块**（#480）：默认最多 4 路（按 CPU 核数收敛），`CRFT_TEST_JOBS=1` 可强制串行。
     # 实测：176 个模块串行约 42 min -> 4 路约 14 min（全部 0 失败）。
-    _test_jobs = int(os.environ.get("CRATIX_TEST_JOBS", "0") or 0)
+    _test_jobs = int(os.environ.get("CRFT_TEST_JOBS", "0") or 0)
     if _test_jobs <= 0:
         _test_jobs = max(1, min(4, (os.cpu_count() or 4) - 1))
-        os.environ["CRATIX_TEST_JOBS"] = str(_test_jobs)
+        os.environ["CRFT_TEST_JOBS"] = str(_test_jobs)
     steps.append(_run("单元测试", [python, "scripts/run_tests.py", "--top", "15", "--jobs", str(_test_jobs)]))
     # **两个示例都过门** ✅：`hello` 最小 ✅ `stats` 更接近真实 CLI ✅
     # （枚举 ✅ 类 ✅ `try/finally` ✅ `argparse` ✅ `json` ✅ 都覆盖到了 ✅）
     for _name in ("stats", "notes"):
         _ex = ROOT / "examples" / _name
         steps.append(_run("示例工程构建（" + _name + " · 严格 AOT）",
-                          [python, "-m", "cratix", "build", "--config", "cratix.toml",
+                          [python, "-m", "crft", "build", "--config", "crft.toml",
                            "--backend", "aot", "--strict-aot"], cwd=_ex))
     # **仓库自检**：src 下的每个 .py 都必须**被 git 跟踪** ✅（#209 ✅）——
-    # 曾经 `.gitignore` 里的裸 `build/` 把 `src/cratix/build/` 这个**源码包**整个忽略了 ✅，
+    # 曾经 `.gitignore` 里的裸 `build/` 把 `src/crft/build/` 这个**源码包**整个忽略了 ✅，
     # 于是"克隆下来根本构建不了" ✅，而本地一切正常 ✅ -> 必须有自动化守住 ✅。
     def _tracked_sources_ok() -> bool:
         import subprocess as sp
@@ -152,15 +152,15 @@ def main() -> int:
     steps.append(_run("AOT 覆盖率扫描（崩溃 = 0）", [python, "scripts/check_coverage.py"]))
     example = ROOT / "examples" / "hello"
     steps.append(_run("示例工程构建（严格 AOT）",
-                      [python, "-m", "cratix", "build", "--config", "cratix.toml",
+                      [python, "-m", "crft", "build", "--config", "crft.toml",
                        "--backend", "aot", "--strict-aot"], cwd=example))
     exe = example / "build" / "public" / "hello_0.1.0.exe"
     if exe.is_file():
-        steps.append(_run("产物冒烟运行", [python, "-m", "cratix", "verify",
-                                      "--config", "cratix.toml", "--zero-disk"], cwd=example))
+        steps.append(_run("产物冒烟运行", [python, "-m", "crft", "verify",
+                                      "--config", "crft.toml", "--zero-disk"], cwd=example))
         # **真实入口也要能起来**（冒烟入口只验运行时/载荷）——约 1 秒，放门里很划算
-        steps.append(_run("产物真实入口运行", [python, "-m", "cratix", "verify",
-                                        "--config", "cratix.toml", "--entry"], cwd=example))
+        steps.append(_run("产物真实入口运行", [python, "-m", "crft", "verify",
+                                        "--config", "crft.toml", "--entry"], cwd=example))
     # **真实第三方包探针** ✅（可选 ✅ —— 没装 pip 就自动跳过 ✅）——
     # 覆盖率只回答"编了多少" ✅，这一步回答"**编出来的对不对**" ✅
     # （#168~#172 的六个真 bug 全是它抓出来的 ✅）。

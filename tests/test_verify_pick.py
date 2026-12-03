@@ -18,7 +18,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.cli import _pick_exe
+from crft.cli import _pick_exe
 
 
 class PickExeTest(unittest.TestCase):

@@ -26,7 +26,7 @@ _PACKAGE_NAME = "pip"
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from cratix.compiler import driver, loader  # noqa: E402
+from crft.compiler import driver, loader  # noqa: E402
 
 
 def _source_names(path: Path) -> set:
@@ -112,7 +112,7 @@ def main() -> int:
     files = sorted(root.rglob("*.py"), key=lambda item: item.stat().st_size, reverse=True)
     files = [item for item in files if item.name != "__init__.py"][args.skip: args.skip + args.limit]
 
-    workdir = Path(tempfile.mkdtemp(prefix="cratix_pkgprobe_"))
+    workdir = Path(tempfile.mkdtemp(prefix="crft_pkgprobe_"))
     checked = matched = skipped = failed = 0
     diffs = []
     failures = []

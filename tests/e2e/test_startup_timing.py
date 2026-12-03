@@ -1,4 +1,4 @@
-"""启动耗时诊断 ✅：`CRATIX_STARTUP_TIMING=1` 打出各阶段 ✅；不设就安静 ✅。"""
+"""启动耗时诊断 ✅：`CRFT_STARTUP_TIMING=1` 打出各阶段 ✅；不设就安静 ✅。"""
 from __future__ import annotations
 
 import os
@@ -19,7 +19,7 @@ def _have_msvc() -> bool:
 PROJECT = {
     "app/__init__.py": "",
     "app/main.py": "def main():\n    print(\"timing-ok\")\n    return 0\n",
-    "cratix.toml": (
+    "crft.toml": (
         '[project]\nname = "timing"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
         '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
         '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n'
@@ -35,7 +35,7 @@ def _build(root: Path) -> Path:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
     proc = subprocess.run(
-        [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+        [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
         cwd=str(root), env=env, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=1800,
     )
@@ -50,20 +50,20 @@ def _build(root: Path) -> Path:
 class StartupTimingTest(unittest.TestCase):
 
     def test_timing_env_switch(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_timing_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_timing_") as tmp:
             root = Path(tmp)
             exe = _build(root)
             env = dict(os.environ)
             env.pop("PYTHONPATH", None)
             quiet = env.copy()
-            quiet.pop("CRATIX_STARTUP_TIMING", None)
+            quiet.pop("CRFT_STARTUP_TIMING", None)
             run = subprocess.run([str(exe)], env=quiet, capture_output=True, text=True,
                                  encoding="utf-8", errors="replace", timeout=120)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("timing-ok", run.stdout)
-            self.assertNotIn("[cratix] 启动", run.stderr)
+            self.assertNotIn("[crft] 启动", run.stderr)
             loud = env.copy()
-            loud["CRATIX_STARTUP_TIMING"] = "1"
+            loud["CRFT_STARTUP_TIMING"] = "1"
             run2 = subprocess.run([str(exe)], env=loud, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=120)
             self.assertEqual(run2.returncode, 0, run2.stdout + run2.stderr)
@@ -71,7 +71,7 @@ class StartupTimingTest(unittest.TestCase):
             self.assertIn("bootstrap 导入", run2.stderr)
             self.assertIn("引导完成", run2.stderr)
             # **stub 阶段也要在** ✅：这三行是定位"时间花在映射解释器 / 解释器初始化 / Python 层"的关键 ✅，
-            # 旧实现有三个坑让它从来没打印过（g_timing 初值 -1 先 return / 走 cy_log 要 CRATIX_DEBUG / 写 stdout 而不是 stderr）。
+            # 旧实现有三个坑让它从来没打印过（g_timing 初值 -1 先 return / 走 cy_log 要 CRFT_DEBUG / 写 stdout 而不是 stderr）。
             self.assertIn("启动 stub 映射解释器", run2.stderr)
             self.assertIn("启动 stub Py_InitializeEx", run2.stderr)
             self.assertIn("启动 stub 导入入口模块", run2.stderr)

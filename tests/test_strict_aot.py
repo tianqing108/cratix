@@ -16,8 +16,8 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.build.pipeline import build
-from cratix.config import load_config
+from crft.build.pipeline import build
+from crft.config import load_config
 
 TOML = """[project]
 name = "strictdemo"
@@ -62,10 +62,10 @@ def _make_project(root: Path, source: str, strict: bool) -> Path:
     (root / "demo").mkdir(parents=True)
     (root / "demo" / "__init__.py").write_text("", encoding="utf-8")
     (root / "demo" / "main.py").write_text(source, encoding="utf-8")
-    (root / "cratix.toml").write_text(
+    (root / "crft.toml").write_text(
         TOML.format(strict="true" if strict else "false"), encoding="utf-8"
     )
-    return root / "cratix.toml"
+    return root / "crft.toml"
 
 
 def setUpModule():
@@ -81,7 +81,7 @@ def setUpModule():
 def _workdir():
     """**不用 TemporaryDirectory** ✅ —— Windows 上并行压缩的子进程可能还握着目录句柄 ✅，
     清理会抛 OSError ✅（测试就假失败了 ✅）。这里显式 rmtree 且忽略错误 ✅。"""
-    return Path(tempfile.mkdtemp(prefix="cratix-strict-"))
+    return Path(tempfile.mkdtemp(prefix="crft-strict-"))
 
 
 def _cleanup(path: Path) -> None:

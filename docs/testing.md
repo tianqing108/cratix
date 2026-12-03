@@ -16,7 +16,7 @@
 
 **测试默认并行**（`scripts/run_tests.py --jobs N`）：按**模块**起子进程（不是按用例）✅，
 同一模块里的用例常共用工程/缓存，拆开跑会互相踩 ✅。实测 176 个模块 4 路 **0 失败** ✅、
-墙钟从 **约 41 分钟降到约 14 分钟** ✅；`CRATIX_TEST_JOBS=1` 可强制串行 ✅。
+墙钟从 **约 41 分钟降到约 14 分钟** ✅；`CRFT_TEST_JOBS=1` 可强制串行 ✅。
 
 **快档的名单是显式的**（`scripts/run_tests.py` 里的 `FAST_MODULES`）：只有**不编 C** 的模块进名单。
 为什么不在运行时按耗时过滤？实测过：按名字猜（跳过含 `e2e` / `fuzz` / `semantics` 的）会漏掉
@@ -79,5 +79,5 @@ for name in FUNCS:
 | --- | --- |
 | 门禁红了 | `build/check-fail-<步骤>.log`（每步失败都会落盘） |
 | 某个用例慢 | 门禁输出末尾的「最慢的 N 项」 |
-| AOT 覆盖率掉 | `cratix explain --only fallback --top 20`，或跑 `scripts/check_coverage.py` |
-| 产物跑不起来 | `cratix verify <exe>`（零落盘复检）、`cratix explain` |
+| AOT 覆盖率掉 | `crft explain --only fallback --top 20`，或跑 `scripts/check_coverage.py` |
+| 产物跑不起来 | `crft verify <exe>`（零落盘复检）、`crft explain` |

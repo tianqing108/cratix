@@ -95,12 +95,12 @@ MAIN = (
 class ModernFeaturesTest(unittest.TestCase):
 
     def test_modern_features_in_one_product(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_modern_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_modern_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(MAIN, encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "modern"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n',
@@ -108,9 +108,9 @@ class ModernFeaturesTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )

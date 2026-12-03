@@ -1,4 +1,4 @@
-"""`cratix verify --json` ✅ —— 冒烟/零落盘/无句柄复检的机器可读结果 ✅。"""
+"""`crft verify --json` ✅ —— 冒烟/零落盘/无句柄复检的机器可读结果 ✅。"""
 from __future__ import annotations
 
 import json
@@ -20,7 +20,7 @@ def _have_msvc() -> bool:
 PROJECT = {
     "app/__init__.py": "",
     "app/main.py": "def main():\n    print(\"verify-json\")\n    return 0\n",
-    "cratix.toml": (
+    "crft.toml": (
         '[project]\nname = "vjson"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
         '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
         '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n'
@@ -32,7 +32,7 @@ PROJECT = {
 class VerifyJsonTest(unittest.TestCase):
 
     def test_verify_json_reports_checks(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_vjson_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_vjson_") as tmp:
             root = Path(tmp)
             for rel, text in PROJECT.items():
                 path = root / rel
@@ -41,14 +41,14 @@ class VerifyJsonTest(unittest.TestCase):
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             build = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
             self.assertEqual(build.returncode, 0, (build.stdout + build.stderr)[-1500:])
             exe = next((root / "build" / "public").glob("vjson_0.1.0.exe"))
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "verify", "--exe", str(exe), "--entry", "--json"],
+                [sys.executable, "-m", "crft", "verify", "--exe", str(exe), "--entry", "--json"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=600,
             )

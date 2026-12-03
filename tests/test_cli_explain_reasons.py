@@ -1,4 +1,4 @@
-"""`cratix explain` 对回退原因的**构成拆分**（#421）。
+"""`crft explain` 对回退原因的**构成拆分**（#421）。
 
 覆盖率里的"回退"混着两类东西：
 
@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from cratix.cli import _design_fallback_count  # noqa: E402
+from crft.cli import _design_fallback_count  # noqa: E402
 
 
 class DesignFallbackCountTest(unittest.TestCase):

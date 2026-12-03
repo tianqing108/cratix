@@ -33,19 +33,19 @@ def _have_msvc() -> bool:
 class ManifestTest(unittest.TestCase):
 
     def test_manifest_embedded_and_runs(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_man_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_man_") as tmp:
             root = Path(tmp)
             pkg = root / "manapp"
             pkg.mkdir()
             (pkg / "__init__.py").write_text("", encoding="utf-8")
             (pkg / "app.py").write_text(APP, encoding="utf-8")
-            (root / "cratix.toml").write_text(CONFIG, encoding="utf-8")
+            (root / "crft.toml").write_text(CONFIG, encoding="utf-8")
 
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
             build = subprocess.run(
-                [sys.executable, "-m", "cratix", "build"],
+                [sys.executable, "-m", "crft", "build"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -65,19 +65,19 @@ class ManifestTest(unittest.TestCase):
 
     def test_uac_level_admin(self):
         """`[build] uac = "admin"` -> 清单里 `requireAdministrator`（#475）。"""
-        with tempfile.TemporaryDirectory(prefix="cratix_uac_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_uac_") as tmp:
             root = Path(tmp)
             pkg = root / "manapp"
             pkg.mkdir()
             (pkg / "__init__.py").write_text("", encoding="utf-8")
             (pkg / "app.py").write_text(APP, encoding="utf-8")
             cfg = CONFIG.replace("console = true", "console = true\nuac = \"admin\"")
-            (root / "cratix.toml").write_text(cfg, encoding="utf-8")
+            (root / "crft.toml").write_text(cfg, encoding="utf-8")
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
             build = subprocess.run(
-                [sys.executable, "-m", "cratix", "build"],
+                [sys.executable, "-m", "crft", "build"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )

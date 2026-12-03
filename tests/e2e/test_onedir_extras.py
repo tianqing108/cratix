@@ -3,7 +3,7 @@
 onedir 形态里载荷是 exe 旁边的 payload.zip；这里同时验证：
 1. importlib.metadata.version / importlib.resources / entry_points 都从 payload.zip 工作；
 2. 整个 onedir 目录搬到别处（相对路径解析）后照常运行；
-3. cratix verify --exe 能验 onedir 里的 exe。
+3. crft verify --exe 能验 onedir 里的 exe。
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ APP = (
 class OnedirExtrasTest(unittest.TestCase):
 
     def test_onedir_metadata_resources_entrypoints_and_relocation(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_onedir_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_onedir_") as tmp:
             root = Path(tmp)
             site = root / "site"
             (site / "pluginpkg").mkdir(parents=True)
@@ -58,7 +58,7 @@ class OnedirExtrasTest(unittest.TestCase):
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "odx"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onedir"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
@@ -67,10 +67,10 @@ class OnedirExtrasTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env["CRATIX_SITE_PACKAGES"] = str(site)
-            env.pop("CRATIX_ENTRY", None)
+            env["CRFT_SITE_PACKAGES"] = str(site)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -83,7 +83,7 @@ class OnedirExtrasTest(unittest.TestCase):
             # **onedir 也要在 report 里给出自己的体积**（以前只有聚合的 exe_bytes）
             import json as _json
 
-            _rep = _json.loads((proj / "build" / "cratix" / "report.json").read_text(encoding="utf-8"))
+            _rep = _json.loads((proj / "build" / "crft" / "report.json").read_text(encoding="utf-8"))
             _arts = _rep.get("artifacts") or []
             self.assertEqual(len(_arts), 1)
             self.assertEqual(_arts[0]["path"], str(onedir))
@@ -101,7 +101,7 @@ class OnedirExtrasTest(unittest.TestCase):
 
             run_env = dict(env)
             run_env.pop("PYTHONPATH", None)
-            run_env.pop("CRATIX_SITE_PACKAGES", None)
+            run_env.pop("CRFT_SITE_PACKAGES", None)
             moved = root / "moved"
             shutil.copytree(onedir, moved)
             run = subprocess.run([str(moved / "odx.exe")], cwd=str(root), env=run_env,
@@ -115,7 +115,7 @@ class OnedirExtrasTest(unittest.TestCase):
 
             verify = subprocess.run(
                 # **直接给 onedir 目录**（用户/CI 的自然写法）：应自动选目录里的 exe
-                [sys.executable, "-m", "cratix", "verify", "--exe", str(moved)],
+                [sys.executable, "-m", "crft", "verify", "--exe", str(moved)],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=300,
             )

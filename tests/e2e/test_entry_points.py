@@ -37,7 +37,7 @@ APP = (
 class EntryPointsTest(unittest.TestCase):
 
     def test_plugin_entry_point_is_discoverable(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_ep_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_ep_") as tmp:
             root = Path(tmp)
             site = root / "site"
             (site / "pluginpkg").mkdir(parents=True)
@@ -53,7 +53,7 @@ class EntryPointsTest(unittest.TestCase):
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "ep"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
@@ -62,10 +62,10 @@ class EntryPointsTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env["CRATIX_SITE_PACKAGES"] = str(site)
-            env.pop("CRATIX_ENTRY", None)
+            env["CRFT_SITE_PACKAGES"] = str(site)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -75,7 +75,7 @@ class EntryPointsTest(unittest.TestCase):
             self.assertIsNotNone(exe, "没找到产物")
             run_env = dict(env)
             run_env.pop("PYTHONPATH", None)
-            run_env.pop("CRATIX_SITE_PACKAGES", None)
+            run_env.pop("CRFT_SITE_PACKAGES", None)
             run = subprocess.run([str(exe)], env=run_env, capture_output=True, text=True,
                                  encoding="utf-8", errors="replace", timeout=300)
             stdout = run.stdout or ""

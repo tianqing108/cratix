@@ -5,7 +5,7 @@
 2. 超长字符串字面量（MSVC `C2026` ✅）
 3. 同名顶级函数（`if/elif/else` 各定义一个 `open` ✅）
 4. `finally` 体里再套 `try`（标签被复制多份 ✅）
-5. 方法描述符 + 参数不叫 `self`（`cratix_shifted` 声明/清理漂移 ✅）
+5. 方法描述符 + 参数不叫 `self`（`crft_shifted` 声明/清理漂移 ✅）
 6. 类创建函数里用到 interned 属性名（`C2065` ✅）
 
 每个用例都是：**编得过 + 跑得对** ✅（只编得过不算 ✅）。
@@ -23,7 +23,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.compiler import driver, loader  # noqa: E402
+from crft.compiler import driver, loader  # noqa: E402
 
 
 class _Base(unittest.TestCase):
@@ -31,7 +31,7 @@ class _Base(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="cratix_edge_"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="crft_edge_"))
         source = cls.tmp / "edge_mod.py"
         source.write_text(textwrap.dedent(cls.SOURCE), encoding="utf-8")
         cls.mc = driver.compile_module(source, "edge_mod")

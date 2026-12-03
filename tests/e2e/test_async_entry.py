@@ -43,12 +43,12 @@ APP = (
 class AsyncEntryTest(unittest.TestCase):
 
     def test_async_entry_fails_clearly_sync_wrapper_works(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_async_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_async_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "asd"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -56,9 +56,9 @@ class AsyncEntryTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -75,7 +75,7 @@ class AsyncEntryTest(unittest.TestCase):
             self.assertIn("async-work-done", ok.stdout or "")
 
             bad_env = dict(run_env)
-            bad_env["CRATIX_ENTRY"] = "app.main:main_async"
+            bad_env["CRFT_ENTRY"] = "app.main:main_async"
             bad = subprocess.run([str(exe)], env=bad_env, capture_output=True, text=True,
                                  encoding="utf-8", errors="replace", timeout=120)
             blob = (bad.stdout or "") + (bad.stderr or "")

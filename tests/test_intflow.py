@@ -11,8 +11,8 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.compiler.intflow import analyze_int_locals  # noqa: E402
-from cratix.compiler.frontend.scope import analyze_function  # noqa: E402
+from crft.compiler.intflow import analyze_int_locals  # noqa: E402
+from crft.compiler.frontend.scope import analyze_function  # noqa: E402
 
 
 def _safe(source: str):

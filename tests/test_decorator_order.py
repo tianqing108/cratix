@@ -23,7 +23,7 @@ SRC = ROOT / "src"
 SOURCE = "from functools import singledispatch\n\n\n@singledispatch\ndef conv(value):\n    return 'base'\n\n\n@conv.register\ndef _(value: int):\n    return 'int'\n\n\n@conv.register\ndef _(value: str):\n    return 'str'\n\n\ndef op_multi_register():\n    return [conv(1), conv('a'), conv(1.5)]\n\n\ndef op_duplicate_helpers():\n    return [_() for _ in (1, 2)]\n\n\ndef helper():\n    return 'first'\n\n\nBETWEEN = helper()\n\n\ndef helper():\n    return 'second'\n\n\ndef op_duplicate_order():\n    return [BETWEEN, helper()]\n"
 FUNCS = ["op_multi_register", "op_duplicate_order", "op_duplicate_helpers"]
 
-CHILD = "import json, sys, tempfile\nfrom pathlib import Path\n\nsys.path.insert(0, sys.argv[2])\nfrom cratix.compiler import driver, loader\n\nSOURCE = json.loads(sys.argv[3])\nFUNCS = json.loads(sys.argv[4])\n\ntmp = Path(tempfile.mkdtemp(prefix='cratix_multi_'))\nsrc_path = tmp / 'multi_mod.py'\nsrc_path.write_text(SOURCE, encoding='utf-8')\nmc = driver.compile_module(src_path, 'multi_mod')\nns = {'__name__': 'multi_source'}\nexec(compile(SOURCE, str(src_path), 'exec'), ns)\n\nexpected = {}\nfor name in FUNCS:\n    try:\n        expected[name] = ['ok', repr(ns[name]())]\n    except BaseException as exc:\n        expected[name] = ['exc', type(exc).__name__]\n\nmode = 'aot' if mc.module_ok else 'fallback'\nactual = {}\nif mc.module_ok:\n    pyd = driver.build_pyd(mc, tmp)\n    aot = loader.load_compiled_module(pyd, mc.init_symbol)\n    for name in FUNCS:\n        try:\n            actual[name] = ['ok', repr(getattr(aot, name)())]\n        except BaseException as exc:\n            actual[name] = ['exc', type(exc).__name__]\nprint(json.dumps({'ok': True, 'mode': mode, 'reason': (mc.module_reason or '')[:60],\n                  'expected': expected, 'actual': actual}, ensure_ascii=False))"
+CHILD = "import json, sys, tempfile\nfrom pathlib import Path\n\nsys.path.insert(0, sys.argv[2])\nfrom crft.compiler import driver, loader\n\nSOURCE = json.loads(sys.argv[3])\nFUNCS = json.loads(sys.argv[4])\n\ntmp = Path(tempfile.mkdtemp(prefix='crft_multi_'))\nsrc_path = tmp / 'multi_mod.py'\nsrc_path.write_text(SOURCE, encoding='utf-8')\nmc = driver.compile_module(src_path, 'multi_mod')\nns = {'__name__': 'multi_source'}\nexec(compile(SOURCE, str(src_path), 'exec'), ns)\n\nexpected = {}\nfor name in FUNCS:\n    try:\n        expected[name] = ['ok', repr(ns[name]())]\n    except BaseException as exc:\n        expected[name] = ['exc', type(exc).__name__]\n\nmode = 'aot' if mc.module_ok else 'fallback'\nactual = {}\nif mc.module_ok:\n    pyd = driver.build_pyd(mc, tmp)\n    aot = loader.load_compiled_module(pyd, mc.init_symbol)\n    for name in FUNCS:\n        try:\n            actual[name] = ['ok', repr(getattr(aot, name)())]\n        except BaseException as exc:\n            actual[name] = ['exc', type(exc).__name__]\nprint(json.dumps({'ok': True, 'mode': mode, 'reason': (mc.module_reason or '')[:60],\n                  'expected': expected, 'actual': actual}, ensure_ascii=False))"
 
 
 def _have_msvc() -> bool:
@@ -34,7 +34,7 @@ def _have_msvc() -> bool:
 class DecoratorOrderTest(unittest.TestCase):
 
     def test_duplicates_with_decorators(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_multirun_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_multirun_") as tmp:
             script = Path(tmp) / "child.py"
             script.write_text(CHILD, encoding="utf-8")
             env = dict(os.environ)

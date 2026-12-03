@@ -27,7 +27,7 @@ import json, random, sys, tempfile, textwrap
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[2])
-from cratix.compiler import driver, loader
+from crft.compiler import driver, loader
 
 rng = random.Random(20261207)
 
@@ -133,7 +133,7 @@ for i in range(COUNT):
     parts.append("def f%d(v):" % i + chr(10) + body + chr(10))
 source = chr(10).join(parts) + chr(10)
 
-tmp = Path(tempfile.mkdtemp(prefix="cratix_matchfuzz_"))
+tmp = Path(tempfile.mkdtemp(prefix="crft_matchfuzz_"))
 src_path = tmp / "matchfuzz_mod.py"
 src_path.write_text(source, encoding="utf-8")
 mc = driver.compile_module(src_path, "matchfuzz_mod")
@@ -208,7 +208,7 @@ print(json.dumps({"ok": True, "checked": checked, "bad": bad, "fallback": fallba
 class MatchFuzzTest(unittest.TestCase):
 
     def test_match_patterns_match_source(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_matchfuzzrun_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_matchfuzzrun_") as tmp:
             script = Path(tmp) / "child.py"
             script.write_text(CHILD, encoding="utf-8")
             env = dict(os.environ)

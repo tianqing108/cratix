@@ -22,7 +22,7 @@ def _have_msvc() -> bool:
 
 class ScaffoldEndToEndTest(unittest.TestCase):
     def test_01_init_creates_a_buildable_project(self):
-        from cratix.scaffold import scaffold
+        from crft.scaffold import scaffold
 
         target = ROOT / "build" / "scaffold_demo"
         if target.exists():
@@ -30,22 +30,22 @@ class ScaffoldEndToEndTest(unittest.TestCase):
 
             shutil.rmtree(target, ignore_errors=True)
         created, skipped = scaffold(target, "demo", "demoapp")
-        self.assertTrue((target / "cratix.toml").is_file())
+        self.assertTrue((target / "crft.toml").is_file())
         self.assertTrue((target / "demoapp" / "app.py").is_file())
         self.assertEqual(len(created), 4)
         self.assertEqual(skipped, [])
 
     @unittest.skipUnless(_have_msvc(), "需要 MSVC 工具链")
     def test_02_scaffolded_project_builds_and_runs(self):
-        from cratix.scaffold import scaffold
+        from crft.scaffold import scaffold
 
         target = ROOT / "build" / "scaffold_demo"
-        if not (target / "cratix.toml").is_file():
+        if not (target / "crft.toml").is_file():
             scaffold(target, "demo", "demoapp")
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", str(target / "cratix.toml")],
+            [sys.executable, "-m", "crft", "build", "--config", str(target / "crft.toml")],
             cwd=str(target),
             env=env,
             capture_output=True,

@@ -1,4 +1,4 @@
-"""`cratix info` 的“上次构建”段：报问题时先把上一轮结果摆出来。"""
+"""`crft info` 的“上次构建”段：报问题时先把上一轮结果摆出来。"""
 from __future__ import annotations
 
 import json
@@ -16,7 +16,7 @@ SRC = ROOT / "src"
 class InfoSummaryTest(unittest.TestCase):
 
     def _project(self, root: Path) -> Path:
-        cfg_path = root / "cratix.toml"
+        cfg_path = root / "crft.toml"
         cfg_path.write_text(
             '[project]\nname = "inf"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
@@ -29,7 +29,7 @@ class InfoSummaryTest(unittest.TestCase):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "info", "--config", str(cfg_path)],
+            [sys.executable, "-m", "crft", "info", "--config", str(cfg_path)],
             cwd=str(cwd), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=300,
         )
@@ -38,10 +38,10 @@ class InfoSummaryTest(unittest.TestCase):
         return out
 
     def test_shows_last_build_summary(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_info_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_info_") as tmp:
             root = Path(tmp)
             cfg_path = self._project(root)
-            report_dir = root / "build" / "cratix"
+            report_dir = root / "build" / "crft"
             report_dir.mkdir(parents=True)
             report = {
                 "artifacts": [{"path": str(root / "build" / "public" / "inf_0.1.0.exe"), "bytes": 2048}],
@@ -59,7 +59,7 @@ class InfoSummaryTest(unittest.TestCase):
             self.assertIn("空 include_files 模式：app/none-*.txt", out)
             # **会编进 exe 的开关要能直接看到**（#486）：光有 console 不够。            self.assertIn("UAC     ：普通权限（asInvoker）", out)            self.assertIn("图标    ：（默认图标）", out)
     def test_says_no_build_yet(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_info2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_info2_") as tmp:
             root = Path(tmp)
             cfg_path = self._project(root)
             out = self._run(root, cfg_path)

@@ -41,7 +41,7 @@ APP = (
 class ProjectDataTest(unittest.TestCase):
 
     def test_data_files_are_packaged(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_pdata_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_pdata_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
@@ -49,7 +49,7 @@ class ProjectDataTest(unittest.TestCase):
             (proj / "app" / "data.txt").write_text("project-data\n", encoding="utf-8")
             (proj / "app" / "template.json").write_text('{"name": "tpl-ok"}', encoding="utf-8")
             (proj / "app" / "ignored.bin").write_bytes(b"never-packaged")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "pdata"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
@@ -58,15 +58,15 @@ class ProjectDataTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
             out = (proc.stdout or "") + (proc.stderr or "")
             self.assertEqual(proc.returncode, 0, out[-1500:])
-            report = json.loads((proj / "build" / "cratix" / "report.json").read_text(encoding="utf-8"))
+            report = json.loads((proj / "build" / "crft" / "report.json").read_text(encoding="utf-8"))
             self.assertEqual(report.get("project_data_files"), ["app/data.txt", "app/template.json"])
             exe = next((proj / "build").rglob("pdata_0.1.0.exe"), None)
             self.assertIsNotNone(exe, "没找到产物")

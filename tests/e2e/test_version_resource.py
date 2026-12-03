@@ -35,19 +35,19 @@ class VersionResourceTest(unittest.TestCase):
         shell = shutil.which("pwsh") or shutil.which("powershell")
         if shell is None:
             self.skipTest("没有 PowerShell，读不了 PE 版本资源")
-        with tempfile.TemporaryDirectory(prefix="cratix_ver_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_ver_") as tmp:
             root = Path(tmp)
             pkg = root / "verapp"
             pkg.mkdir()
             (pkg / "__init__.py").write_text("", encoding="utf-8")
             (pkg / "app.py").write_text(APP, encoding="utf-8")
-            (root / "cratix.toml").write_text(CONFIG, encoding="utf-8")
+            (root / "crft.toml").write_text(CONFIG, encoding="utf-8")
 
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
             build = subprocess.run(
-                [sys.executable, "-m", "cratix", "build"],
+                [sys.executable, "-m", "crft", "build"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )

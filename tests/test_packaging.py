@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from cratix.packaging import assemble, defaults, pe, sysdll
+from crft.packaging import assemble, defaults, pe, sysdll
 
 
 class SysDllTest(unittest.TestCase):

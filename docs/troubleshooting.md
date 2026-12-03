@@ -14,7 +14,7 @@ include_modules = ["yaml", "myapp.plugins"]
 ```
 
 **怎么确认**：构建时若某个静态 import 的第三方包找不到，会打
-`[cratix] 警告：这些静态 import 的第三方模块没找到（构建继续；运行到才会报错）`，按提示装包或点名。
+`[crft] 警告：这些静态 import 的第三方模块没找到（构建继续；运行到才会报错）`，按提示装包或点名。
 
 ## 2. 数据文件 / 配置 / 模板没进产物
 
@@ -27,25 +27,25 @@ include_files = ["templates/**/*.html", "config/*.json"]
 ```
 
 **怎么确认**：模式一条都没匹配到时构建会警告：
-`[cratix] 警告：这些 include_files 模式没有匹配到文件：...`。
+`[crft] 警告：这些 include_files 模式没有匹配到文件：...`。
 
 ## 3. `--strict-aot` 在 CI 里失败，但看不出该改哪儿
 
 **现在**会直接列出回退的函数与原因（白名单放行的不列）：
 
 ```
-[cratix] AOT 编译：1 个模块成功 / 1 个回退 .pyc
+[crft] AOT 编译：1 个模块成功 / 1 个回退 .pyc
   ⬜ yourapp.core.gen：生成器（yield）
-[cratix] 严格 AOT 失败：1 个函数回退
+[crft] 严格 AOT 失败：1 个函数回退
 ```
 
 **处理**：要么改代码（别用生成器 / `async`），要么按原因白名单放行：
 
 ```bash
-cratix build --strict-aot --strict-aot-allow 生成器
+crft build --strict-aot --strict-aot-allow 生成器
 ```
 
-想看全量：`cratix explain --only fallback`（或 `--json` 给 CI 用）。
+想看全量：`crft explain --only fallback`（或 `--json` 给 CI 用）。
 
 ## 4. `严格 AOT 失败` 里出现一个空包名，提示「没有可 AOT 化的函数」
 
@@ -68,7 +68,7 @@ console = true    # 调试期打开
 console = false   # 发布期关掉（GUI 子系统）
 ```
 
-命令行覆盖：`cratix build --console` / `--no-console`。
+命令行覆盖：`crft build --console` / `--no-console`。
 
 ## 6b. 想改 exe 的"文件版本 / 产品名称" ✅
 
@@ -92,29 +92,29 @@ uac = "admin"   # asInvoker（默认）/ admin / highest
 **根因**：图标和 stub 一起编（共享缓存按图标内容做键）。改了 `.ico` 会**触发 stub 重建**；
 如果只是替换了同名文件但内容**完全相同**，不会重建 —— 那是正确行为。
 
-**处理**：确认 `.ico` 真的有变化（字节级），或 `cratix build --clean`。
+**处理**：确认 `.ico` 真的有变化（字节级），或 `crft build --clean`。
 
 ## 8. 改了代码但跑出来的还是旧行为
 
 **先看缓存**：
 
 ```bash
-cratix cache                 # 标准库 / 压缩 / stub 三处缓存体积
-cratix build --clean         # 清掉 build/cratix 再构建（产物目录不动）
+crft cache                 # 标准库 / 压缩 / stub 三处缓存体积
+crft build --clean         # 清掉 build/crft 再构建（产物目录不动）
 ```
 
 **注意**：AOT 编译按**源码内容**做键，内容没变就命中缓存 —— 时间戳变了不影响。
-如果你怀疑缓存坏了，`cratix cache clear` 之后重建。
+如果你怀疑缓存坏了，`crft cache clear` 之后重建。
 
-## 9. 运行时异常里看到 `cratix AOT: 模块:函数`，但没有 traceback 帧
+## 9. 运行时异常里看到 `crft AOT: 模块:函数`，但没有 traceback 帧
 
 **这是设计**：AOT 函数没有 Python 帧（见 [已知限制](limitations.md)）。
 异常**每离开一个编译函数**就补一条备注，从内到外就是调用链：
 
 ```
 ZeroDivisionError: division by zero
-cratix AOT: yourapp.core:boom
-cratix AOT: yourapp.core:outer
+crft AOT: yourapp.core:boom
+crft AOT: yourapp.core:outer
 ```
 
 **注意**：即使调用方随后 `try/except` 吃掉，备注也在异常上了（那是「离开那一帧」时加的）。
@@ -124,7 +124,7 @@ cratix AOT: yourapp.core:outer
 **看体积从哪来**：
 
 ```bash
-cratix payload               # 哪个条目最占地方
+crft payload               # 哪个条目最占地方
 ```
 
 **常见省法**：
@@ -133,25 +133,25 @@ cratix payload               # 哪个条目最占地方
 - `--stdlib-scope closure`：只收静态 import 能走到的标准库模块（动态导入要配合 `include_modules`）；
 - 构建末尾会提示「载荷里带了 X 但项目闭包里没用到，加 --ext-scope closure 可省」。
 
-## 11. `cratix doctor` 有红项
+## 11. `crft doctor` 有红项
 
 ```bash
-cratix doctor
+crft doctor
 ```
 
 逐条判定能不能构建（Python 版本与头文件、MSVC 生成工具、stub 能否编译、临时目录可写、site-packages 根数），并列出三处共享缓存的体积。
-每行都带着**它查到的实际路径/版本**（实测形如 `MSVC 生成工具 C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat`），通常是要装 VS Build Tools（勾「使用 C++ 的桌面开发」）或修 `CRATIX_SITE_PACKAGES`。
+每行都带着**它查到的实际路径/版本**（实测形如 `MSVC 生成工具 C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat`），通常是要装 VS Build Tools（勾「使用 C++ 的桌面开发」）或修 `CRFT_SITE_PACKAGES`。
 
 ## 11b. 构建报「找不到 rc.exe」 ✅
 
-`rc.exe` 是 Windows SDK 的 **Resource Compiler** ✅ —— 产物要嵌清单与版本资源就得用它 ✅。装 Visual Studio Build Tools 时勾上 **Windows 10/11 SDK** 即可；装好后 `cratix doctor` 会显示它的具体路径 ✅。
+`rc.exe` 是 Windows SDK 的 **Resource Compiler** ✅ —— 产物要嵌清单与版本资源就得用它 ✅。装 Visual Studio Build Tools 时勾上 **Windows 10/11 SDK** 即可；装好后 `crft doctor` 会显示它的具体路径 ✅。
 
 ## 12. 想看 AOT 到底覆盖了多少
 
 ```bash
-cratix explain                     # 逐模块：多少函数 AOT / 多少回退
-cratix explain --only fallback     # 只列回退函数 + 原因
-cratix explain --top 20 --json     # 回退原因 top20，机器可读
+crft explain                     # 逐模块：多少函数 AOT / 多少回退
+crft explain --only fallback     # 只列回退函数 + 原因
+crft explain --top 20 --json     # 回退原因 top20，机器可读
 ```
 
 **口径**：生成器 / `async` 走源码回退（语义正确、无加速），它们占剩余回退的大头 —— 这是设计选择，不是 bug。

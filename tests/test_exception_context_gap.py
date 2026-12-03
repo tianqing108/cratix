@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 sys.path.insert(0, str(SRC))
 
-from cratix.compiler import driver, loader  # noqa: E402
+from crft.compiler import driver, loader  # noqa: E402
 
 SOURCE = """
 def implicit_context():
@@ -66,13 +66,13 @@ class ExceptionContextTest(unittest.TestCase):
 
     def test_implicit_context_matches_source(self):
         reference = self._reference()
-        root = Path(tempfile.mkdtemp(prefix="cratix_ctx_gap_"))
+        root = Path(tempfile.mkdtemp(prefix="crft_ctx_gap_"))
         aot = self._build(root)
         self.assertEqual(aot.implicit_context(), reference["implicit_context"]())
 
     def test_from_none_matches_source(self):
         reference = self._reference()
-        root = Path(tempfile.mkdtemp(prefix="cratix_ctx_gap2_"))
+        root = Path(tempfile.mkdtemp(prefix="crft_ctx_gap2_"))
         aot = self._build(root)
         self.assertEqual(aot.from_none_suppresses(), reference["from_none_suppresses"]())
 

@@ -1,7 +1,7 @@
 """**干净克隆自检** —— 用一份全新的 `git clone` 验证仓库是自洽的。
 
 为什么需要 ✅（#209 ✅）：`.gitignore` 曾经写成裸的 `build/` ✅，
-把 `src/cratix/build/` 这个**源码包**一起忽略了 ✅ —— 本地一切正常 ✅，克隆下来却**根本构建不了** ✅。
+把 `src/crft/build/` 这个**源码包**一起忽略了 ✅ —— 本地一切正常 ✅，克隆下来却**根本构建不了** ✅。
 这类问题只有"换个干净目录真的构建一次"才暴露 ✅。
 
 用法 ✅：
@@ -69,7 +69,7 @@ def main() -> int:
 
     example = work / "examples" / args.example
     print("[clone-check] 构建示例 " + args.example + "（严格 AOT）")
-    proc = _run([sys.executable, "-m", "cratix", "build", "--config", "cratix.toml",
+    proc = _run([sys.executable, "-m", "crft", "build", "--config", "crft.toml",
                  "--backend", "aot", "--strict-aot"], example, env=env)
     ok_build = proc.returncode == 0
     print("[clone-check] 构建：" + ("PASS" if ok_build else "FAIL"))

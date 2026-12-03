@@ -37,13 +37,13 @@ class GuiProductTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_gui_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_gui_")
         cls.root = Path(cls._tmp.name)
         cls.proj = cls.root / "proj"
         (cls.proj / "app").mkdir(parents=True)
         (cls.proj / "app" / "__init__.py").write_text("", encoding="utf-8")
         (cls.proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-        (cls.proj / "cratix.toml").write_text(
+        (cls.proj / "crft.toml").write_text(
             '[project]\nname = "gui"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = false\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -51,9 +51,9 @@ class GuiProductTest(unittest.TestCase):
         )
         cls.env = dict(os.environ)
         cls.env["PYTHONPATH"] = str(SRC) + os.pathsep + cls.env.get("PYTHONPATH", "")
-        cls.env.pop("CRATIX_ENTRY", None)
+        cls.env.pop("CRFT_ENTRY", None)
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(cls.proj), env=cls.env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
@@ -79,7 +79,7 @@ class GuiProductTest(unittest.TestCase):
         self.assertEqual(ok.returncode, 3, (ok.stdout or "") + (ok.stderr or ""))
         self.assertIn("gui-print", ok.stdout or "")
 
-        boom = self._run({"CRATIX_ENTRY": "app.main:boom", "CRATIX_NO_ERRORBOX": "1"})
+        boom = self._run({"CRFT_ENTRY": "app.main:boom", "CRFT_NO_ERRORBOX": "1"})
         blob = (boom.stdout or "") + (boom.stderr or "")
         self.assertEqual(boom.returncode, 4, blob[-800:])
         self.assertIn("ValueError: gui-boom", blob)
@@ -88,7 +88,7 @@ class GuiProductTest(unittest.TestCase):
         self.assertIn("gui-boom", log.read_text(encoding="utf-8", errors="replace"))
 
         verify = subprocess.run(
-            [sys.executable, "-m", "cratix", "verify", "--exe", str(self.exe), "--no-console"],
+            [sys.executable, "-m", "crft", "verify", "--exe", str(self.exe), "--no-console"],
             cwd=str(self.proj), env=self.env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=300,
         )
@@ -99,21 +99,21 @@ class GuiProductTest(unittest.TestCase):
         self.assertIsNotNone(self.exe, "没找到产物")
         exe_dir = self.exe.parent
         log = exe_dir / "stub_error.log"
-        idle = Path(tempfile.gettempdir()) / "cratix_gui_stub_error.log"
+        idle = Path(tempfile.gettempdir()) / "crft_gui_stub_error.log"
         shutil.rmtree(idle, ignore_errors=True)
         # **模拟只读 exe 目录**：让 stub_error.log 是个目录（打开必然失败），不碰 ACL。
         if log.is_file():
             log.unlink()
         log.mkdir(parents=True, exist_ok=True)
         try:
-            boom = self._run({"CRATIX_ENTRY": "app.main:boom", "CRATIX_NO_ERRORBOX": "1"})
+            boom = self._run({"CRFT_ENTRY": "app.main:boom", "CRFT_NO_ERRORBOX": "1"})
             self.assertEqual(boom.returncode, 4, (boom.stdout or "") + (boom.stderr or ""))
-            fallback = Path(tempfile.gettempdir()) / "cratix_gui_0.1.0_stub_error.log"
+            fallback = Path(tempfile.gettempdir()) / "crft_gui_0.1.0_stub_error.log"
             self.assertTrue(fallback.is_file(), "exe 目录不可写时应回退到 %TEMP%")
             self.assertIn("gui-boom", fallback.read_text(encoding="utf-8", errors="replace"))
         finally:
             shutil.rmtree(log, ignore_errors=True)
-            fallback = Path(tempfile.gettempdir()) / "cratix_gui_0.1.0_stub_error.log"
+            fallback = Path(tempfile.gettempdir()) / "crft_gui_0.1.0_stub_error.log"
             fallback.unlink(missing_ok=True)
 
 

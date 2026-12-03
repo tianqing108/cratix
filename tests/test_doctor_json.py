@@ -1,4 +1,4 @@
-"""`cratix doctor --json` ✅ —— 体检结果的机器可读输出 ✅。"""
+"""`crft doctor --json` ✅ —— 体检结果的机器可读输出 ✅。"""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ class DoctorJsonTest(unittest.TestCase):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "doctor", "--json"],
+            [sys.executable, "-m", "crft", "doctor", "--json"],
             cwd=str(ROOT), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=600,
         )

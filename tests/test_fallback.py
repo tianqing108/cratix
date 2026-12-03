@@ -520,7 +520,7 @@ class FunctionFallbackTest(unittest.TestCase):
         self.assertGreaterEqual(data["compared"], 17)
 
     def test_32_namespace_clean(self):
-        """**AOT 模块不该泄漏 `cratix_*` / `_cratix_*` 内部名字** ✅（#129 ✅）。"""
+        """**AOT 模块不该泄漏 `crft_*` / `_crft_*` 内部名字** ✅（#129 ✅）。"""
         data = run_worker("namespace")
         self.assertEqual(data["leaked"], {}, "AOT 模块的命名空间里还有编译器内部名字")
 

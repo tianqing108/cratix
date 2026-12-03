@@ -118,7 +118,7 @@ def build_source() -> tuple[str, list[str]]:
     return chr(10) + chr(10) + chr(10).join(parts) + chr(10), names
 
 
-CHILD = "import json, sys, tempfile\nfrom pathlib import Path\n\nsys.path.insert(0, sys.argv[2])\nfrom cratix.compiler import driver, loader\n\nSOURCE = open(sys.argv[3], encoding='utf-8').read()\nFUNCS = json.loads(sys.argv[4])\n\ntmp = Path(tempfile.mkdtemp(prefix='cratix_cfuzz_'))\nsrc_path = tmp / 'cfuzz_mod.py'\nsrc_path.write_text(SOURCE, encoding='utf-8')\nmc = driver.compile_module(src_path, 'cfuzz_mod')\nif not mc.module_ok:\n    print(json.dumps({'ok': False, 'why': 'module_ok', 'reason': mc.module_reason}))\n    sys.exit(0)\npyd = driver.build_pyd(mc, tmp)\naot = loader.load_compiled_module(pyd, mc.init_symbol)\nns = {'__name__': 'cfuzz_source'}\nexec(compile(SOURCE, str(src_path), 'exec'), ns)\n\nbad = []\nfor name in FUNCS:\n    try:\n        expected = ['ok', repr(ns[name]())]\n    except BaseException as exc:\n        expected = ['exc', type(exc).__name__, str(exc)[:120]]\n    try:\n        actual = ['ok', repr(getattr(aot, name)())]\n    except BaseException as exc:\n        actual = ['exc', type(exc).__name__, str(exc)[:120]]\n    if expected != actual:\n        bad.append({'op': name, 'expected': expected, 'actual': actual})\n\nprint(json.dumps({'ok': True, 'checked': len(FUNCS), 'bad': bad, 'fallback': sorted(mc.fallback_names)}, ensure_ascii=False))"
+CHILD = "import json, sys, tempfile\nfrom pathlib import Path\n\nsys.path.insert(0, sys.argv[2])\nfrom crft.compiler import driver, loader\n\nSOURCE = open(sys.argv[3], encoding='utf-8').read()\nFUNCS = json.loads(sys.argv[4])\n\ntmp = Path(tempfile.mkdtemp(prefix='crft_cfuzz_'))\nsrc_path = tmp / 'cfuzz_mod.py'\nsrc_path.write_text(SOURCE, encoding='utf-8')\nmc = driver.compile_module(src_path, 'cfuzz_mod')\nif not mc.module_ok:\n    print(json.dumps({'ok': False, 'why': 'module_ok', 'reason': mc.module_reason}))\n    sys.exit(0)\npyd = driver.build_pyd(mc, tmp)\naot = loader.load_compiled_module(pyd, mc.init_symbol)\nns = {'__name__': 'cfuzz_source'}\nexec(compile(SOURCE, str(src_path), 'exec'), ns)\n\nbad = []\nfor name in FUNCS:\n    try:\n        expected = ['ok', repr(ns[name]())]\n    except BaseException as exc:\n        expected = ['exc', type(exc).__name__, str(exc)[:120]]\n    try:\n        actual = ['ok', repr(getattr(aot, name)())]\n    except BaseException as exc:\n        actual = ['exc', type(exc).__name__, str(exc)[:120]]\n    if expected != actual:\n        bad.append({'op': name, 'expected': expected, 'actual': actual})\n\nprint(json.dumps({'ok': True, 'checked': len(FUNCS), 'bad': bad, 'fallback': sorted(mc.fallback_names)}, ensure_ascii=False))"
 
 
 @unittest.skipUnless(_have_msvc(), "需要 MSVC 工具链")
@@ -126,7 +126,7 @@ class RandomContainerFuzzTest(unittest.TestCase):
 
     def test_random_container_programs(self):
         source, funcs = build_source()
-        with tempfile.TemporaryDirectory(prefix="cratix_cfuzzrun_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_cfuzzrun_") as tmp:
             src_path = Path(tmp) / "cfuzz_source.py"
             src_path.write_text(source, encoding="utf-8")
             script = Path(tmp) / "child.py"

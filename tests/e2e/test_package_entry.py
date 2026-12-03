@@ -31,11 +31,11 @@ INIT = textwrap.dedent('''
 class PackageEntryTest(unittest.TestCase):
 
     def test_entry_in_package_init(self):
-        with tempfile.TemporaryDirectory(prefix='cratix_pkgentry_') as tmp:
+        with tempfile.TemporaryDirectory(prefix='crft_pkgentry_') as tmp:
             proj = Path(tmp) / 'proj'
             (proj / 'app').mkdir(parents=True)
             (proj / 'app' / '__init__.py').write_text(INIT, encoding='utf-8')
-            (proj / 'cratix.toml').write_text(
+            (proj / 'crft.toml').write_text(
                 '[project]\nname = "pe"\nversion = "0.1.0"\nentry = "app:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -44,7 +44,7 @@ class PackageEntryTest(unittest.TestCase):
             env = dict(os.environ)
             env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
             build = subprocess.run(
-                [sys.executable, '-m', 'cratix', 'build', '--config', 'cratix.toml'],
+                [sys.executable, '-m', 'crft', 'build', '--config', 'crft.toml'],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding='utf-8', errors='replace', timeout=1800,
             )

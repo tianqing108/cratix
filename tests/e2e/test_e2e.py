@@ -18,7 +18,7 @@ EXAMPLE = ROOT / "examples" / "hello"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.packaging import verify
+from crft.packaging import verify
 
 
 def _have_msvc() -> bool:
@@ -34,7 +34,7 @@ class EndToEndTest(unittest.TestCase):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", str(EXAMPLE / "cratix.toml")],
+            [sys.executable, "-m", "crft", "build", "--config", str(EXAMPLE / "crft.toml")],
             cwd=str(EXAMPLE),
             env=env,
             capture_output=True,
@@ -62,7 +62,7 @@ class EndToEndTest(unittest.TestCase):
             timeout=180,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("hello from cratix", proc.stdout)
+        self.assertIn("hello from crft", proc.stdout)
 
     def test_02_zero_disk(self):
         result = verify.zero_disk_check(self.exe)
@@ -94,7 +94,7 @@ class EndToEndTest(unittest.TestCase):
             timeout=180,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("hello from cratix", proc.stdout)
+        self.assertIn("hello from crft", proc.stdout)
 
     def test_06_onedir_zero_disk(self):
         exe = EXAMPLE / "build" / "public" / "hello_0.1.0" / "hello.exe"

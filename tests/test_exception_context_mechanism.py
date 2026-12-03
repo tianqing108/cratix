@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from cratix import platforms  # noqa: E402
+from crft import platforms  # noqa: E402
 
 
 def _have_msvc() -> bool:
@@ -33,7 +33,7 @@ C_SOURCE = "#include <Python.h>\n\nstatic PyObject *observe(PyObject *exc)\n{\n 
 class ExceptionContextMechanismTest(unittest.TestCase):
 
     def test_c_level_mechanics(self):
-        root = Path(tempfile.mkdtemp(prefix="cratix_ctxmech_"))
+        root = Path(tempfile.mkdtemp(prefix="crft_ctxmech_"))
         c_path = root / "ctxprobe.c"
         c_path.write_text(C_SOURCE, encoding="utf-8")
         pyd_path = root / ("ctxprobe" + platforms.current().extension_suffix)

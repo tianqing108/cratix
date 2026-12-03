@@ -10,7 +10,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.build.pipeline import _human_bytes, _print_summary
+from crft.build.pipeline import _human_bytes, _print_summary
 
 
 class HumanBytesTest(unittest.TestCase):

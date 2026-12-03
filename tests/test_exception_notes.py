@@ -1,7 +1,7 @@
-"""AOT 异常位置提示（`cratix AOT: 模块:函数`）的回归测试（#205 / #312）。
+"""AOT 异常位置提示（`crft AOT: 模块:函数`）的回归测试（#205 / #312）。
 
 AOT 函数的栈帧**不在** traceback 里 ✅ —— 这是 `docs/limitations.md` 写明的限制 ✅。
-弥补手段是：异常**未被捕获**地穿过编译函数时 ✅，给异常 `add_note("cratix AOT: 模块:函数")` ✅，
+弥补手段是：异常**未被捕获**地穿过编译函数时 ✅，给异常 `add_note("crft AOT: 模块:函数")` ✅，
 于是用户能看到一条**从内到外的调用链** ✅（虽然不是真 traceback ✅）。
 
 这份测试钉住三条口径 ✅：
@@ -26,7 +26,7 @@ SRC = ROOT / "src"
 
 SOURCE = "def boom(value):\n    return 1 / value\n\n\ndef ok():\n    return boom(2)\n\n\ndef caught():\n    try:\n        return boom(0)\n    except ZeroDivisionError as exc:\n        return [type(exc).__name__, list(getattr(exc, '__notes__', []))]\n\n\ndef uncaught():\n    return boom(0)\n"
 
-CHILD = "import json, sys, tempfile\nfrom pathlib import Path\n\nsys.path.insert(0, sys.argv[2])\nfrom cratix.compiler import driver, loader\n\nSOURCE = json.loads(sys.argv[3])\n\ntmp = Path(tempfile.mkdtemp(prefix='cratix_notes_'))\nsrc_path = tmp / 'notes_mod.py'\nsrc_path.write_text(SOURCE, encoding='utf-8')\nmc = driver.compile_module(src_path, 'notes_mod')\nif not mc.module_ok:\n    print(json.dumps({'ok': False, 'reason': mc.module_reason}))\n    sys.exit(0)\npyd = driver.build_pyd(mc, tmp)\naot = loader.load_compiled_module(pyd, mc.init_symbol)\nns = {'__name__': 'notes_source'}\nexec(compile(SOURCE, str(src_path), 'exec'), ns)\n\nout = {}\nout['ok_value'] = aot.ok() == ns['ok']()\nout['caught_aot'] = aot.caught()\nout['caught_src'] = ns['caught']()\ntry:\n    aot.uncaught()\n    out['aot_notes'] = ['<no exception>']\nexcept ZeroDivisionError as exc:\n    out['aot_notes'] = list(getattr(exc, '__notes__', []))\ntry:\n    ns['uncaught']()\n    out['src_notes'] = ['<no exception>']\nexcept ZeroDivisionError as exc:\n    out['src_notes'] = list(getattr(exc, '__notes__', []))\nprint(json.dumps({'ok': True, 'data': out}, ensure_ascii=False))"
+CHILD = "import json, sys, tempfile\nfrom pathlib import Path\n\nsys.path.insert(0, sys.argv[2])\nfrom crft.compiler import driver, loader\n\nSOURCE = json.loads(sys.argv[3])\n\ntmp = Path(tempfile.mkdtemp(prefix='crft_notes_'))\nsrc_path = tmp / 'notes_mod.py'\nsrc_path.write_text(SOURCE, encoding='utf-8')\nmc = driver.compile_module(src_path, 'notes_mod')\nif not mc.module_ok:\n    print(json.dumps({'ok': False, 'reason': mc.module_reason}))\n    sys.exit(0)\npyd = driver.build_pyd(mc, tmp)\naot = loader.load_compiled_module(pyd, mc.init_symbol)\nns = {'__name__': 'notes_source'}\nexec(compile(SOURCE, str(src_path), 'exec'), ns)\n\nout = {}\nout['ok_value'] = aot.ok() == ns['ok']()\nout['caught_aot'] = aot.caught()\nout['caught_src'] = ns['caught']()\ntry:\n    aot.uncaught()\n    out['aot_notes'] = ['<no exception>']\nexcept ZeroDivisionError as exc:\n    out['aot_notes'] = list(getattr(exc, '__notes__', []))\ntry:\n    ns['uncaught']()\n    out['src_notes'] = ['<no exception>']\nexcept ZeroDivisionError as exc:\n    out['src_notes'] = list(getattr(exc, '__notes__', []))\nprint(json.dumps({'ok': True, 'data': out}, ensure_ascii=False))"
 
 
 def _have_msvc() -> bool:
@@ -37,7 +37,7 @@ def _have_msvc() -> bool:
 class ExceptionNotesTest(unittest.TestCase):
 
     def test_notes(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_notesrun_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_notesrun_") as tmp:
             script = Path(tmp) / "child.py"
             script.write_text(CHILD, encoding="utf-8")
             env = dict(os.environ)
@@ -57,14 +57,14 @@ class ExceptionNotesTest(unittest.TestCase):
             self.assertEqual(d["caught_src"], ["ZeroDivisionError", []], "源码侧不该有 note")
             self.assertEqual(
                 d["caught_aot"],
-                ["ZeroDivisionError", ["cratix AOT: notes_mod:boom"]],
+                ["ZeroDivisionError", ["crft AOT: notes_mod:boom"]],
                 "已捕获的异常也带着离开那一帧的 note：" + repr(d["caught_aot"]),
             )
             # 3) 未捕获：AOT 带内->外两条 note，源码没有
             self.assertEqual(d["src_notes"], [], "源码侧不该有 note")
             self.assertEqual(
                 d["aot_notes"],
-                ["cratix AOT: notes_mod:boom", "cratix AOT: notes_mod:uncaught"],
+                ["crft AOT: notes_mod:boom", "crft AOT: notes_mod:uncaught"],
                 "未捕获异常应带内->外的 AOT 位置提示：" + repr(d["aot_notes"]),
             )
 

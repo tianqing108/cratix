@@ -26,7 +26,7 @@ def _have_msvc() -> bool:
 class ProjectTopsTest(unittest.TestCase):
 
     def test_project_top_shadows_site_package(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_tops_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_tops_") as tmp:
             root = Path(tmp)
             site = root / "site"
             (site / "depmod").mkdir(parents=True)
@@ -44,7 +44,7 @@ class ProjectTopsTest(unittest.TestCase):
                 "import depmod\n\n\ndef main():\n    print('value=' + depmod.VALUE)\n    return 0\n",
                 encoding="utf-8",
             )
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "tops"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -52,10 +52,10 @@ class ProjectTopsTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env["CRATIX_SITE_PACKAGES"] = str(site)
-            env.pop("CRATIX_ENTRY", None)
+            env["CRFT_SITE_PACKAGES"] = str(site)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -69,7 +69,7 @@ class ProjectTopsTest(unittest.TestCase):
             self.assertIn("depmod/__init__.pyc", names)
 
             run_env = dict(env)
-            for key in ("PYTHONPATH", "CRATIX_SITE_PACKAGES"):
+            for key in ("PYTHONPATH", "CRFT_SITE_PACKAGES"):
                 run_env.pop(key, None)
             run = subprocess.run([str(exe)], env=run_env, capture_output=True, text=True,
                                  encoding="utf-8", errors="replace", timeout=120)

@@ -1,4 +1,4 @@
-"""`cratix deps --json` 的结构化输出。
+"""`crft deps --json` 的结构化输出。
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ class DepsJsonTest(unittest.TestCase):
         env = dict(os.environ)
         env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
         proc = subprocess.run(
-            [sys.executable, '-m', 'cratix', 'deps', '--config', 'cratix.toml', '--json'],
+            [sys.executable, '-m', 'crft', 'deps', '--config', 'crft.toml', '--json'],
             cwd=str(EXAMPLE), env=env, capture_output=True, text=True,
             encoding='utf-8', errors='replace', timeout=300,
         )

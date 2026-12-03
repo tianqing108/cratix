@@ -18,13 +18,13 @@ SRC = ROOT / "src"
 def _env() -> dict:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-    env.pop("CRATIX_ENTRY", None)
+    env.pop("CRFT_ENTRY", None)
     return env
 
 
 def _run(cwd: Path, *args: str):
     return subprocess.run(
-        [sys.executable, "-m", "cratix", *args],
+        [sys.executable, "-m", "crft", *args],
         cwd=str(cwd), env=_env(), capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=120,
     )
@@ -33,7 +33,7 @@ def _run(cwd: Path, *args: str):
 class ConfigGateTest(unittest.TestCase):
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(prefix="cratix_gate_")
+        self._tmp = tempfile.TemporaryDirectory(prefix="crft_gate_")
         self.proj = Path(self._tmp.name) / "proj"
         (self.proj / "pkg").mkdir(parents=True)
         (self.proj / "pkg" / "__init__.py").write_text("", encoding="utf-8")
@@ -43,7 +43,7 @@ class ConfigGateTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def _config(self, body: str) -> None:
-        (self.proj / "cratix.toml").write_text(body, encoding="utf-8")
+        (self.proj / "crft.toml").write_text(body, encoding="utf-8")
 
     def test_strict_aot_with_pyc_backend_is_usage_error(self):
         self._config(
@@ -51,7 +51,7 @@ class ConfigGateTest(unittest.TestCase):
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n'
         )
-        proc = _run(self.proj, "build", "--config", "cratix.toml", "--strict-aot")
+        proc = _run(self.proj, "build", "--config", "crft.toml", "--strict-aot")
         out = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 3, out[-800:])
         self.assertIn("--backend aot", out)
@@ -62,22 +62,22 @@ class ConfigGateTest(unittest.TestCase):
             '[project]\nname = "g"\nversion = "0.1.0"\nentry = "pkg.app:main"\n\n'
             '[build]\ntarget = ["onedir"]\n'
         )
-        proc = _run(self.proj, "info", "--config", "cratix.toml")
+        proc = _run(self.proj, "info", "--config", "crft.toml")
         out = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 3, out[-800:])
         self.assertIn("你是不是想写", out)
         self.assertIn("targets", out)
 
-    def test_cratix_config_env_works_from_any_cwd(self):
+    def test_crft_config_env_works_from_any_cwd(self):
         self._config(
             '[project]\nname = "envg"\nversion = "0.1.0"\nentry = "pkg.app:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n'
         )
         env = _env()
-        env['CRATIX_CONFIG'] = str(self.proj / 'cratix.toml')
-        with tempfile.TemporaryDirectory(prefix='cratix_elsewhere_') as tmp:
+        env['CRFT_CONFIG'] = str(self.proj / 'crft.toml')
+        with tempfile.TemporaryDirectory(prefix='crft_elsewhere_') as tmp:
             proc = subprocess.run(
-                [sys.executable, '-m', 'cratix', 'info'],
+                [sys.executable, '-m', 'crft', 'info'],
                 cwd=tmp, env=env, capture_output=True, text=True,
                 encoding='utf-8', errors='replace', timeout=300,
             )
@@ -93,7 +93,7 @@ class ConfigGateTest(unittest.TestCase):
             '[payload]\ninclude_files = ["app/*.txt"]\n'
         )
         proc = subprocess.run(
-            [sys.executable, '-m', 'cratix', 'info'],
+            [sys.executable, '-m', 'crft', 'info'],
             cwd=str(self.proj), env=_env(), capture_output=True, text=True,
             encoding='utf-8', errors='replace', timeout=300,
         )
@@ -107,7 +107,7 @@ class ConfigGateTest(unittest.TestCase):
         self._config(
             '[project]\nname = "g"\nversion = "0.1.0"\ndescription = "hello"\nentry = "pkg.app:main"\n'
         )
-        proc = _run(self.proj, "info", "--config", "cratix.toml")
+        proc = _run(self.proj, "info", "--config", "crft.toml")
         out = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 0, out[-800:])
         self.assertIn("description", out)

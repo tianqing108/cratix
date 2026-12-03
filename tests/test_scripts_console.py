@@ -21,7 +21,7 @@ class ScriptsConsoleTest(unittest.TestCase):
     def test_gate_child_env_forces_utf8(self):
         """check.py 给子进程的环境必须带 PYTHONIOENCODING=utf-8。"""
         path = ROOT / "scripts" / "check.py"
-        spec = importlib.util.spec_from_file_location("cratix_check_script", path)
+        spec = importlib.util.spec_from_file_location("crft_check_script", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(module._env().get("PYTHONIOENCODING"), "utf-8")

@@ -35,10 +35,10 @@ class AotEndToEndTest(unittest.TestCase):
             [
                 sys.executable,
                 "-m",
-                "cratix",
+                "crft",
                 "build",
                 "--config",
-                str(EXAMPLE / "cratix.toml"),
+                str(EXAMPLE / "crft.toml"),
                 "--backend",
                 "aot",
             ],
@@ -55,27 +55,27 @@ class AotEndToEndTest(unittest.TestCase):
 
     def test_01_aot_module_in_payload_and_manifest(self):
         self._build()
-        payload = EXAMPLE / "build" / "cratix" / "payload.zip"
+        payload = EXAMPLE / "build" / "crft" / "payload.zip"
         self.assertTrue(payload.is_file(), "载荷不存在")
         with zipfile.ZipFile(payload) as zf:
             names = zf.namelist()
             meta = json.loads(zf.read("meta.json").decode("utf-8"))
-        aot_entries = [n for n in names if n.startswith("ext/cratix_")]
+        aot_entries = [n for n in names if n.startswith("ext/crft_")]
         self.assertTrue(aot_entries, "载荷里没有 AOT 编译产物")
         records = [r for r in meta.get("extensions", []) if r.get("entry") in aot_entries]
         self.assertTrue(records, "meta.json 里没有 AOT 扩展记录")
         for rec in records:
-            self.assertTrue(rec["init"].startswith("PyInit_cratix_"))
+            self.assertTrue(rec["init"].startswith("PyInit_crft_"))
             self.assertTrue(rec.get("exec_done"), "应标记 exec_done（避免引导模块重跑模块体）")
 
     def test_02_aot_module_used_at_runtime(self):
         self._build()
         exe = EXAMPLE / "build" / "public" / "hello_0.1.0.exe"
         env = dict(os.environ)
-        env["CRATIX_NO_ERRORBOX"] = "1"
+        env["CRFT_NO_ERRORBOX"] = "1"
         # **不覆盖入口** ✅ —— 用真实入口 hello.app:main ✅（AOT 模块 ✅）
-        env["CRATIX_CODE"] = (
-            "import hello.app as m; print('CRATIX_DICT', sorted(m.__dict__.keys()))"
+        env["CRFT_CODE"] = (
+            "import hello.app as m; print('CRFT_DICT', sorted(m.__dict__.keys()))"
         )
         proc = subprocess.run(
             [str(exe)],
@@ -87,14 +87,14 @@ class AotEndToEndTest(unittest.TestCase):
             timeout=180,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("hello from cratix", proc.stdout)
+        self.assertIn("hello from crft", proc.stdout)
         # AOT 模块的模块体应已执行 ✅（import sys ✅ -> 模块字典里有 sys ✅）
         self.assertIn("'sys'", proc.stdout)
 
     def test_03_report_classifies_modules(self):
         self._build()
         report = json.loads(
-            (EXAMPLE / "build" / "cratix" / "report.json").read_text(encoding="utf-8")
+            (EXAMPLE / "build" / "crft" / "report.json").read_text(encoding="utf-8")
         )
         self.assertGreaterEqual(report["aot"]["compiled"], 1)
         self.assertIn("hello.app", report["aot_modules"])

@@ -23,12 +23,12 @@ APP = "def main():\n    print(\"hint-ok\")\n    return 0\n"
 class PayloadHintTest(unittest.TestCase):
 
     def test_hint_when_unused_extensions_and_silent_with_closure(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_hint_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_hint_") as tmp:
             root = Path(tmp)
             (root / "app").mkdir(parents=True)
             (root / "app" / "__init__.py").write_text("", encoding="utf-8")
             (root / "app" / "main.py").write_text(APP, encoding="utf-8")
-            (root / "cratix.toml").write_text(
+            (root / "crft.toml").write_text(
                 '[project]\nname = "hint"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -40,7 +40,7 @@ class PayloadHintTest(unittest.TestCase):
 
             def build(*extra):
                 return subprocess.run(
-                    [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml", *extra],
+                    [sys.executable, "-m", "crft", "build", "--config", "crft.toml", *extra],
                     cwd=str(root), env=env, capture_output=True, text=True,
                     encoding="utf-8", errors="replace", timeout=1800,
                 )

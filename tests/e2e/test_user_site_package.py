@@ -45,7 +45,7 @@ APP = textwrap.dedent("""
         wb = openpyxl.Workbook()
         ws = wb.active
         ws['A1'] = 'hello-xlsx'
-        out = Path(tempfile.gettempdir()) / ('cratix_xlsx_' + str(__import__('os').getpid()) + '.xlsx')
+        out = Path(tempfile.gettempdir()) / ('crft_xlsx_' + str(__import__('os').getpid()) + '.xlsx')
         wb.save(out)
         wb2 = openpyxl.load_workbook(out)
         value = wb2.active['A1'].value
@@ -62,12 +62,12 @@ class UserSitePackageTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_usersite_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_usersite_")
         cls.proj = Path(cls._tmp.name) / "proj"
         (cls.proj / "app").mkdir(parents=True)
         (cls.proj / "app" / "__init__.py").write_text("", encoding="utf-8")
         (cls.proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-        (cls.proj / "cratix.toml").write_text(
+        (cls.proj / "crft.toml").write_text(
             '[project]\nname = "usite"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -75,10 +75,10 @@ class UserSitePackageTest(unittest.TestCase):
         )
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-        env.pop("CRATIX_ENTRY", None)
+        env.pop("CRFT_ENTRY", None)
         cls.env = env
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(cls.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
@@ -91,7 +91,7 @@ class UserSitePackageTest(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_01_report_lists_openpyxl(self):
-        report = json.loads((self.proj / "build" / "cratix" / "report.json").read_text(encoding="utf-8"))
+        report = json.loads((self.proj / "build" / "crft" / "report.json").read_text(encoding="utf-8"))
         tops = report.get("third_party_tops") or []
         self.assertIn("openpyxl", tops, "third_party_tops=" + repr(tops))
 
@@ -108,7 +108,7 @@ class UserSitePackageTest(unittest.TestCase):
         env = dict(self.env)
         env["PYTHONNOUSERSITE"] = "1"   # 关掉宿主的用户 site —— 只能靠载荷
         env.pop("PYTHONPATH", None)
-        env.pop("CRATIX_ENTRY", None)
+        env.pop("CRFT_ENTRY", None)
         proc = subprocess.run([str(exe)], env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=600)
         out = (proc.stdout or "") + (proc.stderr or "")

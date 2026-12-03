@@ -28,7 +28,7 @@ import json, random, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[2])
-from cratix.compiler import driver, loader
+from crft.compiler import driver, loader
 
 rng = random.Random(20261129)
 ATOMS = ["a", "b", "c", "n", "len(text)", "text[0]", "text[1:3]", "nums[0]", "nums[-1]",
@@ -56,7 +56,7 @@ COUNT = 120
 funcs = ["def f%d(a, b, c, n, text, nums):" % i + chr(10) + "    return " + expr(3) for i in range(COUNT)]
 source = chr(10).join(funcs) + chr(10)
 
-tmp = Path(tempfile.mkdtemp(prefix="cratix_fuzz_"))
+tmp = Path(tempfile.mkdtemp(prefix="crft_fuzz_"))
 src_path = tmp / "fuzz_mod.py"
 src_path.write_text(source, encoding="utf-8")
 
@@ -109,7 +109,7 @@ print(json.dumps({"ok": True, "checked": checked, "bad": bad}))
 class DifferentialFuzzTest(unittest.TestCase):
 
     def test_random_expressions_match_source(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_fuzzrun_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_fuzzrun_") as tmp:
             script = Path(tmp) / "child.py"
             script.write_text(CHILD, encoding="utf-8")
             env = dict(__import__("os").environ)

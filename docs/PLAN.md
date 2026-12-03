@@ -1,16 +1,16 @@
-# cratix —— 自研 Python 打包工具实施计划
+# crft —— 自研 Python 打包工具实施计划
 
 > 决策来源（已确认）：**编译部分自研 Python→C (AOT)**（不依赖 Cython/mypyc 等外部编译器）· **onefile + onedir 双模式** · **打包半边 vendor 自 `C:/project/sports-server/tools/cypack`** · **Windows 先行，接口预留跨平台**。
-> 环境已核验：CPython 3.14.7（`C:/Program Files/Python314`，含 `include/Python.h`、`libs/python314.lib`）、MSVC 18 Community（cl 14.50.35717 / ml64）、`compression.zstd` 可用；`C:/project/cratix` 为空 git 仓库。
+> 环境已核验：CPython 3.14.7（`C:/Program Files/Python314`，含 `include/Python.h`、`libs/python314.lib`）、MSVC 18 Community（cl 14.50.35717 / ml64）、`compression.zstd` 可用；`C:/project/crft` 为空 git 仓库。
 
 ---
 
 ## 0. 目标与成功标准
 
-**目标**：交付自研 Python 打包工具 `cratix`：自研 AOT 编译器把 Python 模块编译成原生扩展；打包半边复用 cypack 已验证的单文件技术栈；产出 **onefile（单 exe、运行期零落盘）** 与 **onedir（目录发行版）**。
+**目标**：交付自研 Python 打包工具 `crft`：自研 AOT 编译器把 Python 模块编译成原生扩展；打包半边复用 cypack 已验证的单文件技术栈；产出 **onefile（单 exe、运行期零落盘）** 与 **onedir（目录发行版）**。
 
 **成功标准（v1 交付口径）**
-1. `python -m cratix build` 产出 onefile 与 onedir 两个产物，均可独立运行、退出码 0。
+1. `python -m crft build` 产出 onefile 与 onedir 两个产物，均可独立运行、退出码 0。
 2. onefile 运行期 **零落盘**（TEMP 与 %LOCALAPPDATA% 前后无新增文件，校验文件名集合 + 内容哈希）。
 3. 构建链 **不依赖任何第三方 Python 编译器**（Cython / mypyc / mypy / PyPy 等），构建期只需 CPython + MSVC。
 4. AOT 产物与源码版行为等价（差分探针 0 差异），性能优于 .pyc 形态（基准 ≥1.2×）。
@@ -27,19 +27,19 @@
 3. 打包目标平台 **Windows x64**；Linux/macOS 本期只做接口预留（M6）。
 4. **第三方原生扩展**（`ext3rd/`、`extstd/`）在 onefile 走 memdl 内存加载；cypack 已记录“手工映射的 C/Rust 扩展可能因静态 TLS 崩溃”，故提供 `--native-mode=mem|disk` 开关，并在文档给出支持矩阵。
 5. **v1 不支持 Qt/PySide6**：vendor 时剥离 cypack 中 PySide6/shiboken6 的特判逻辑；如后续需要，另立里程碑按 cypack 结论重做。
-6. **不携带 sports-server 业务裁剪**；裁剪表由 `cratix.toml` 驱动、默认空。
+6. **不携带 sports-server 业务裁剪**；裁剪表由 `crft.toml` 驱动、默认空。
 7. **许可与分发**：保留 zstd（BSD-3-Clause）LICENSE 与 LZMA SDK（**公有领域**）；MSVC runtime 走官方 redistributable（打包器不自动附带，由使用方承担再分发义务）。
-8. cratix 与 sports-server **无运行时耦合**；`docs/vendor-sources.md` 记录逐文件来源与本地改动。
+8. crft 与 sports-server **无运行时耦合**；`docs/vendor-sources.md` 记录逐文件来源与本地改动。
 
 ---
 
 ## 2. 目标架构与仓库布局
 
 ```
-C:/project/cratix/
+C:/project/crft/
 ├─ pyproject.toml            # setuptools 后端, src 布局, 无第三方构建依赖
 ├─ README.md  docs/          # architecture / aot-compiler / payload-format / roadmap / vendor-sources
-├─ src/cratix/
+├─ src/crft/
 │  ├─ __init__.py  __main__.py  cli.py  config.py  paths.py  errors.py
 │  ├─ packaging/             # ★ vendor 自 cypack（改名/泛化/剥离）
 │  │   ├─ deps.py  pe.py  payload.py  assemble.py  stubbuild.py  verify.py
@@ -50,8 +50,8 @@ C:/project/cratix/
 │  │   ├─ golden/    irvm.py        # O2b：IR 黄金模型（先解释执行，后生成 C）
 │  │   ├─ driver.py  pyc.py  probe.py
 │  ├─ build/         pipeline.py  report.py
-│  └─ runtime/       cratix_bootstrap.py     # ★ 引导模块源码（Python 单一来源）
-├─ src/cratix/stub/          # ★ vendor 自 cypack 的 C 源码（改造）
+│  └─ runtime/       crft_bootstrap.py     # ★ 引导模块源码（Python 单一来源）
+├─ src/crft/stub/          # ★ vendor 自 cypack 的 C 源码（改造）
 │  ├─ stub.c memdl.c/.h zipread.c/.h vfs.c/.h tlsfix.c/.h tlsfix.asm diag.c/.h
 │  └─ zstd/…                 # （删除 xz/LzmaDec）
 ├─ examples/hello/
@@ -69,13 +69,13 @@ class StubBuilder(Protocol):
     def build(self, build_dir: Path, opts: BuildOptions) -> Path: ...
 class RuntimeBootstrap(Protocol):
     def source(self) -> Path: ...
-    def entry(self) -> str: ...          # cratix_bootstrap
+    def entry(self) -> str: ...          # crft_bootstrap
 ```
 Windows 先实现；Linux/macOS 留占位（M6）。
 
 ---
 
-## 3. 子系统 A｜vendor 打包半边（cypack → cratix）
+## 3. 子系统 A｜vendor 打包半边（cypack → crft）
 
 **拷贝来源**：`sports-server/tools/cypack/{deps.py, pe.py, payload.py, assemble.py, stubbuild.py, trims.py, manifest.py, native.py, verify_no_console.py, verify_zero_disk.py}` 与 `stub/**`（C 源码 + zstd）。
 
@@ -86,14 +86,14 @@ Windows 先实现；Linux/macOS 留占位（M6）。
 | `pe.py` | **保留**（PE 导入/导出解析，边界夹紧逻辑必须保留） |
 | `payload.py` | **保留骨架**，**删除** PySide6/shiboken6 特判、删 `PROJECT_TOPS` 业务列表；保留 `collect_stdlib`/`collect_stdlib_extensions`/`collect_project`/`collect_native`/`native_dependencies`/`precompress_*`/`apply_solid_groups`/`write_payload` 的全部安全与可复现逻辑 |
 | `assemble.py` | **保留**，cookie magic `CYPK1`→`CRTX1`；onefile 内嵌追加，onedir 走旁置写出 |
-| `stubbuild.py` | **保留**，源码目录改指 `src/cratix/stub`；指纹（相对路径+mtime_ns+size+sha256+vcvars 身份+图标）保留 |
-| `trims.py` | **删除**，改为 `cratix.toml` 驱动（默认空） |
+| `stubbuild.py` | **保留**，源码目录改指 `src/crft/stub`；指纹（相对路径+mtime_ns+size+sha256+vcvars 身份+图标）保留 |
+| `trims.py` | **删除**，改为 `crft.toml` 驱动（默认空） |
 | `manifest.py` | **保留**，REQUIRED/FORBIDDEN 改配置驱动，缺省不检查 |
 | `native.py` | **保留**，DLL 清单改配置驱动 |
 | `verify_no_console.py` / `verify_zero_disk.py` | **保留 + 改名** `verify` 子命令；zero-disk 加严为“文件名集合 + 内容哈希 + %LOCALAPPDATA% 检查” |
 | `stub/**` | **保留全部 C 源码**（memdl/vfs/tlsfix/zipread/diag/zstd/xz-LZMA）；**仅做** §6 的 D1–D8 改造 |
 
-**统一改名**：`cypack_loader`→`cratix_loader`、cookie `CYPK1`→`CRTX1`、环境变量 `CYPACK_*`→`CRATIX_*`、构建目录 `build/cypack`→`build/cratix`。
+**统一改名**：`cypack_loader`→`crft_loader`、cookie `CYPK1`→`CRTX1`、环境变量 `CYPACK_*`→`CRFT_*`、构建目录 `build/cypack`→`build/crft`。
 
 **必须保留的 cypack 不变量**（写入 `docs/aot-pitfalls.md` 并在代码注释标注来源 —— 架构说明并入该文件与 README，不再单独维护 `architecture.md`）
 1. 仓库源码零改动（改写只发生在暂存副本）；2. 每个包的 `__init__.pyc` 必须进 zip；3. **回退清单在探针前算好**，探针失败也进回退；4. zstd 缓存复用前提是 `/Brepro`；5. `zipfile` 只认 STORED/DEFLATE → `.pyc` 用 DEFLATE、二进制走预压缩 zstd 直通；6. 构建结束必须输出总耗时 + 各阶段耗时 + 逐模块分类。
@@ -115,11 +115,11 @@ Windows 先实现；Linux/macOS 留占位（M6）。
 2. 前端 + 变换（`frontend/rewrite.py`）：常量折叠、`if True/False` 分支消除、死代码删除、`__all__` 归一。
 3. IR 构建。
 4. 后端（`backend/codegen.py` + `backend/runtime.h/.c`）：
-   - 每模块一个 `.c`：`PyModuleDef`（`m_size>0` 承载只读全局缓存）+ 导出 `PyInit_cratix_<sha1(module)[:10]>`；
+   - 每模块一个 `.c`：`PyModuleDef`（`m_size>0` 承载只读全局缓存）+ 导出 `PyInit_crft_<sha1(module)[:10]>`；
    - 每顶层函数一个 `static PyObject *fn_xxx(PyObject*, PyObject *args, PyObject *kwargs)`；
    - 每类一个静态 `PyTypeObject`（`tp_new`/`tp_init`/getset/方法表），类名/`__module__`/`__qualname__` 与源码一致；
    - 局部变量一律 `PyObject*` C 局部；全局以模块 `__dict__` 为唯一真相源，**只读全局**额外缓存进 module state；
-   - 异常用 `CRATIX_TRY/CATCH/FINALLY` 宏 + `goto` 清理；`with` 调用 `__enter__/__exit__`；
+   - 异常用 `CRFT_TRY/CATCH/FINALLY` 宏 + `goto` 清理；`with` 调用 `__enter__/__exit__`；
    - **行号保真**：每函数生成 `static const int32_t fn_lines[]`，运行时维护 thread-local 当前行，异常逃逸时用 `PyException_AddNote()`（3.11+ 公共 API）附 `src/app.py:42`。
 5. **函数级回退（O1）**：模块内**不支持的函数**不必让整个模块回退——构建期用标准库 `compile()` 生成该函数的 code object、marshal 后**内嵌进 .pyd 的静态数据**；运行期该函数由 `PyEval_EvalCode` 执行（真 frame、真 traceback、语义 100% 等同源码）。同一模块可同时包含 AOT 函数与解释执行的回退函数。回退粒度：函数级；**类整体回退**（不做方法级混搭）。
 6. **分组链接（O4）**：多个模块的 `.c` 可链接进**同一个 `.pyd`**（各自导出唯一 init 符号，天然不冲突）。v1 默认每模块一个 `.pyd`，但构建器从第一天就支持分组（避免上百个 DLL 的 memdl 映射与内存开销）。
@@ -167,10 +167,10 @@ __code__.co_varnames/co_argcount/co_kwonlyargcount/co_flags/co_name/co_filename
 | 路线 | 启动开销 | 可维护性 | 与 cypack stub 契合度 | 结论 |
 | --- | --- | --- | --- | --- |
 | (a) 手写 C 引导模块 | 最快（~20 ms） | **最差**：meta.json 解析、finder/path-hook 类、resources reader、缓存释放与锁全部要手写 `PyTypeObject`（≈2000–3000 行 C） | 完全一致 | **不采用** |
-| (b) 纯 Python 引导模块（`.pyc` 进 zip 根） | 较慢（~80–160 ms） | 最好 | 需改 stub：改为 `PyImport_ImportModule("cratix_bootstrap")` | **兜底路径**（M1） |
+| (b) 纯 Python 引导模块（`.pyc` 进 zip 根） | 较慢（~80–160 ms） | 最好 | 需改 stub：改为 `PyImport_ImportModule("crft_bootstrap")` | **兜底路径**（M1） |
 | (c) **Python 源码 → 自研 AOT 编译器 → 原生 `.pyd`** | **快（目标 ≤40 ms）** | **好**（Python 单一源码） | **与 stub 完全一致** | **主路径**（M2） |
 
-**决定**：(c) 主路径、(b) 兜底。引导模块源码只有一份（`src/cratix/runtime/cratix_bootstrap.py`），由**我们自己的编译器**编译成 C 与 `.pyd`——同时完成 dogfooding。真正必须留在 C 的部分（memdl 映射、PEP 489 `PyModule_FromDefAndSpec2`/`PyModule_ExecDef`、capsule 指针解析）本就在 stub 里，即 `cratix_loader` 桥。
+**决定**：(c) 主路径、(b) 兜底。引导模块源码只有一份（`src/crft/runtime/crft_bootstrap.py`），由**我们自己的编译器**编译成 C 与 `.pyd`——同时完成 dogfooding。真正必须留在 C 的部分（memdl 映射、PEP 489 `PyModule_FromDefAndSpec2`/`PyModule_ExecDef`、capsule 指针解析）本就在 stub 里，即 `crft_loader` 桥。
 
 ### 5.2 引导模块源码约束（为落在 v1 子集内）
 - **不使用 ABC 继承**：`sys.meta_path`/`sys.path_hooks` 只要求鸭子类型的 `find_spec`/`create_module`/`exec_module`，**不继承 `importlib.abc.*`**。
@@ -179,11 +179,11 @@ __code__.co_varnames/co_argcount/co_kwonlyargcount/co_flags/co_name/co_filename
 - 编译器子集若临时不支持某个构造，构建期自动降级到 (b) 并在 `report.json` 标注 `bootstrap_backend: "pyc"`。
 
 ### 5.3 引导模块职责
-- `_AotFinder`：置于 `sys.meta_path` 头部，按 `meta.json` 的 `extensions[]` 加载 `ext/*.pyd`：`cratix_loader.load(entry, init, spec)` → 在 `exec_module` 中设置 `__file__`/`__path__`（**包必须给虚拟 `__path__` 前缀**）→ `cratix_loader.exec_def(module)` 执行模块体（**不得在 `create_module` 里执行**，否则包 `__init__` 自我导入导致无限递归）。
+- `_AotFinder`：置于 `sys.meta_path` 头部，按 `meta.json` 的 `extensions[]` 加载 `ext/*.pyd`：`crft_loader.load(entry, init, spec)` → 在 `exec_module` 中设置 `__file__`/`__path__`（**包必须给虚拟 `__path__` 前缀**）→ `crft_loader.exec_def(module)` 执行模块体（**不得在 `create_module` 里执行**，否则包 `__init__` 自我导入导致无限递归）。
 - `_VirtualPycLoader`/`_VirtualZipFinder`/`_VirtualTopFinder`/`_virtual_path_hook`：执行 zip 内 `.pyc`（`__init__.pyc` 优先于模块形式），提供 `importlib.resources` reader/path 与 `pkgutil.iter_modules`。
-- 兼容层注入：`sys.frozen=True`、`sys._cratix={kind,version,product,build_hash,exe_path,virtual_root,payload_path,mode}`、`__compiled__` 标记。
-- 磁盘形态（onedir）：原生模块与解释器直接由**目录**提供，不写 %LOCALAPPDATA%；onefile 若 `--native-mode=disk`，则释放到 `%LOCALAPPDATA%/cratix/rt/b<crc>_<size>/`（`.cratix_inuse` 字节锁、7 天过期清理、拒绝 junction/symlink/hardlink、CRC 校验）。
-- 标准流兜底、`CRATIX_ENTRY`/`CRATIX_CODE`/`CRATIX_LOG`/`CRATIX_DEBUG` 诊断开关。
+- 兼容层注入：`sys.frozen=True`、`sys._crft={kind,version,product,build_hash,exe_path,virtual_root,payload_path,mode}`、`__compiled__` 标记。
+- 磁盘形态（onedir）：原生模块与解释器直接由**目录**提供，不写 %LOCALAPPDATA%；onefile 若 `--native-mode=disk`，则释放到 `%LOCALAPPDATA%/crft/rt/b<crc>_<size>/`（`.crft_inuse` 字节锁、7 天过期清理、拒绝 junction/symlink/hardlink、CRC 校验）。
+- 标准流兜底、`CRFT_ENTRY`/`CRFT_CODE`/`CRFT_LOG`/`CRFT_DEBUG` 诊断开关。
 - **不实现**：mypyc 分组/capsule 路径。
 
 ---
@@ -193,12 +193,12 @@ __code__.co_varnames/co_argcount/co_kwonlyargcount/co_flags/co_name/co_filename
 | --- | --- | --- |
 | D1 | **载荷来源二选一** | 尾部 cookie `CRTX1` → 内嵌（onefile）；否则 `<exe_dir>/payload.zip` → 旁置（onedir） |
 | D2 | `PYTHONPATH` 分支 | 内嵌 → `<exe>`（exe 即 zip，zipimport 直读）；旁置 → `<payload.zip 绝对路径>` |
-| D3 | **引导模块双路径** | 优先：载荷含 `runtime/cratix_bootstrap.pyd` → memdl + `PyInit_cratix_bootstrap`；否则 `PyImport_ImportModule("cratix_bootstrap")`（zip 根 `.pyc` 兜底） |
-| D4 | 改名 | `cypack_loader` → `cratix_loader` |
+| D3 | **引导模块双路径** | 优先：载荷含 `runtime/crft_bootstrap.pyd` → memdl + `PyInit_crft_bootstrap`；否则 `PyImport_ImportModule("crft_bootstrap")`（zip 根 `.pyc` 兜底） |
+| D4 | 改名 | `cypack_loader` → `crft_loader` |
 | D5 | 解释器来源 | onefile → memdl 内存加载（零落盘）；onedir → 优先 `<exe_dir>/python314.dll` 由 OS 加载，否则回退 memdl |
 | D6 | 保留 LZMA 解码器 | `xz/LzmaDec.*`（公有领域）**保留**——`stub.c` 无条件引用 `LzmaDec_*`，剔除会导致链接失败；载荷不产生 ZIP_LZMA 条目，故不影响产物行为 |
-| D7 | 保留不动 | memdl/VFS/TLS 修补/CRC 校验/错误弹窗 + `cratix_error.log`/GUI-CONSOLE 子系统切换 |
-| D8 | 新增开关 | `CRATIX_MODE=onfile|onedir`、`CRATIX_LOG`、`CRATIX_NATIVE_MODE=mem|disk` |
+| D7 | 保留不动 | memdl/VFS/TLS 修补/CRC 校验/错误弹窗 + `crft_error.log`/GUI-CONSOLE 子系统切换 |
+| D8 | 新增开关 | `CRFT_MODE=onfile|onedir`、`CRFT_LOG`、`CRFT_NATIVE_MODE=mem|disk` |
 
 **变更纪律（O11）**：stub/memdl/vfs/tlsfix 属安全敏感的手工内存代码，**只允许 D1–D8 的枚举改动**；任何 C 改动必须通过回归套件（memdl 映射、TLS 槽位、VFS 路径归一、CRC 校验、GUI 无句柄启动）。
 
@@ -208,35 +208,35 @@ __code__.co_varnames/co_argcount/co_kwonlyargcount/co_flags/co_name/co_filename
 
 ## 7. 子系统 E｜构建编排 / CLI / 配置 / 报告
 
-**CLI（`python -m cratix`）与退出码约定（O13）**
+**CLI（`python -m crft`）与退出码约定（O13）**
 ```
-cratix build   [--config cratix.toml] [--target onefile|onedir,both] [--probe on|off|strict]
+crft build   [--config crft.toml] [--target onefile|onedir,both] [--probe on|off|strict]
                 [--closure ast|runtime] [--native-mode mem|disk] [--console] [--icon path]
                 [--entry mod:attr] [--jobs N] [--no-cache] [--explain]
-cratix deps    [--entry mod:attr] [--closure ast|runtime]
-cratix compile <module> [--emit-c]
-cratix probe   [--module ...]
-cratix verify  [--no-console] [--zero-disk] [--exe path]
+crft deps    [--entry mod:attr] [--closure ast|runtime]
+crft compile <module> [--emit-c]
+crft probe   [--module ...]
+crft verify  [--no-console] [--zero-disk] [--exe path]
 ```
 退出码：**0** 成功；**1** 构建失败；**2** 产物运行期校验失败；**3** 用法错误。`--explain` 打印每个模块的判定理由（AOT / 函数级回退 / 模块级回退 + 原因）。
 
 **依赖闭包双模式（O5）**：`--closure ast`（默认，vendor 的 AST 静态分析）；`--closure runtime`（构建期隔离环境真实 import 入口并收集 `sys.modules`，补齐动态依赖；代价是可能有副作用 → 显式开关 + 超时保护）。
 
 **构建阶段（对齐 cypack `cmd_build`）**
-0. 前置校验：解释器前缀/site-packages、配置合法、entry 格式、图标、目标目录为普通目录（非 junction/symlink）、构建锁（`build/cratix/.build.lock`）、Job Object、**源码零改动基线（O12：记录构建前 `git status`，构建后比对，差异即失败）**。
+0. 前置校验：解释器前缀/site-packages、配置合法、entry 格式、图标、目标目录为普通目录（非 junction/symlink）、构建锁（`build/crft/.build.lock`）、Job Object、**源码零改动基线（O12：记录构建前 `git status`，构建后比对，差异即失败）**。
 1. 依赖闭包 + 边界检查。
 2. 收集（3 线程并行）：标准库 `.pyc`、项目 `.pyc`、第三方 `.pyc`+包数据。
 3. 原生二进制收集 + PE 导入闭包校验（缺非系统 DLL → 构建失败）。
-4. **AOT 编译 + 差分探针**（独立线程，与 2 并行；产出 `ext/*.pyd` + 回退集合；**同时编译引导模块** → `runtime/cratix_bootstrap.pyd`，失败降级为 zip 根 `.pyc`）。
+4. **AOT 编译 + 差分探针**（独立线程，与 2 并行；产出 `ext/*.pyd` + 回退集合；**同时编译引导模块** → `runtime/crft_bootstrap.pyd`，失败降级为 zip 根 `.pyc`）。
 5. 清单构建（`meta.json`）+ 冒烟模块。
 6. 载荷写出（zstd/deflate 预压缩缓存）+ stub 编译（并行）。
 7. 拼装：onefile → `[stub][zip][cookie32]`；onedir → `<product>.exe` + `payload.zip` + `python314.dll`。
 
-**`meta.json`（兼容 cypack schema + 扩展）**：保留 `product/version/entry/modules/third_party_tops/entry_count/extensions[]/native_deps/profile`；`extensions[]` = `{module, entry, init, kind, virtual, virtual_dir, aot: {functions, fallback_functions}}`，`init` **必须是唯一的 `PyInit_cratix_<hash>`**；新增 `"cratix": {"version","compiler","mode","build_hash","bootstrap":{"entry","init"}}`。**运行期契约带版本号**，stub/引导模块校验不匹配即报错退出。
+**`meta.json`（兼容 cypack schema + 扩展）**：保留 `product/version/entry/modules/third_party_tops/entry_count/extensions[]/native_deps/profile`；`extensions[]` = `{module, entry, init, kind, virtual, virtual_dir, aot: {functions, fallback_functions}}`，`init` **必须是唯一的 `PyInit_crft_<hash>`**；新增 `"crft": {"version","compiler","mode","build_hash","bootstrap":{"entry","init"}}`。**运行期契约带版本号**，stub/引导模块校验不匹配即报错退出。
 
 **`report.json`**：`version/product/exe/exe_bytes/exe_sha256/targets/planned_modules/compiled_modules/fallback_modules/compiler_class{aot,pyc}/aot_modules[]/pyc_modules[]/module_tree[]/compile_failures{}/probe_failures{}/aot{compiled,functions_aot,functions_fallback,failures_by_reason,timings}/timings{}/total_seconds/entry_count/third_party_tops[]/native_deps_missing[]/bootstrap_backend`。
 
-**配置 `cratix.toml`（`tomllib`）**
+**配置 `crft.toml`（`tomllib`）**
 ```toml
 [project]
 name = "hello"; version = "0.1.0"; entry = "hello.app:main"
@@ -260,7 +260,7 @@ exclude_modules = []; exclude_stdlib = []; exclude_packages = []; native_in_pack
 | --- | --- | --- | --- |
 | **M0** 骨架 + vendor | 仓库结构、vendor 并按清单改造、CLI `deps/build`、改名 | 示例工程产出 onefile exe 并运行成功；两次构建 sha256 一致；构建链无第三方编译器 | 1 周 |
 | **M1** 运行期 + 双形态 | 引导模块 **.pyc 兜底路径**；stub 改造 D1–D8；onedir 目录版语义 | onefile 零落盘；onedir 可用且原生模块从目录加载；`verify --no-console` 通过 | 1.5 周 |
-| **M2** AOT 内核 + 引导模块自举 | IR + IR 黄金模型 + C 后端（模块级函数/常量/简单类）+ 函数级回退 + 分组链接 + 探针双进程 | 引导模块由自研编译器产出 `runtime/cratix_bootstrap.pyd` 并被 stub 加载（引导 ≤40 ms）；≥1 个业务模块 AOT 化且探针 0 差异；基准 ≥1.2× | 4 周 |
+| **M2** AOT 内核 + 引导模块自举 | IR + IR 黄金模型 + C 后端（模块级函数/常量/简单类）+ 函数级回退 + 分组链接 + 探针双进程 | 引导模块由自研编译器产出 `runtime/crft_bootstrap.pyd` 并被 stub 加载（引导 ≤40 ms）；≥1 个业务模块 AOT 化且探针 0 差异；基准 ≥1.2× | 4 周 |
 | **M3** 子集扩展与语义对齐 | 类/控制流/异常/推导式/装饰器/property/元数据保真 | `tests/corpus` 全绿；无静默语义偏差 | 3 周 |
 | **M4** 增量 / 缓存 / 可复现 / 报告 | 增量缓存、report.json、可复现性检查表 | 热构建 ≤5 s；连续两次构建 sha256 一致（PYTHONHASHSEED 变化亦然） | 1.5 周 |
 | **M5** 性能与覆盖率 | 闭包 cell、slot 化属性、只读全局缓存、常量池、覆盖率提升 | 基准 ≥1.5×；`aot_coverage` 提升至目标线；启动不劣化 >15% | 2–3 周 |
@@ -313,4 +313,4 @@ exclude_modules = []; exclude_stdlib = []; exclude_packages = []; native_in_pack
 
 ## 12. v1 明确不做（留待后续）
 
-生成器/async 的 AOT 化、元类/描述符/dataclass 的 AOT 化、字节码级混淆与符号保护、Qt/PySide6 支持、跨平台原生加载器（ELF/Mach-O）、自举（用 AOT 编译 cratix 自身）、手写 C 引导模块。
+生成器/async 的 AOT 化、元类/描述符/dataclass 的 AOT 化、字节码级混淆与符号保护、Qt/PySide6 支持、跨平台原生加载器（ELF/Mach-O）、自举（用 AOT 编译 crft 自身）、手写 C 引导模块。

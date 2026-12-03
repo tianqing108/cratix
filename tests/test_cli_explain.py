@@ -1,4 +1,4 @@
-"""`cratix explain` ✅ —— 开发者工具：解释 AOT 覆盖率 ✅。"""
+"""`crft explain` ✅ —— 开发者工具：解释 AOT 覆盖率 ✅。"""
 from __future__ import annotations
 
 import contextlib
@@ -14,7 +14,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix import cli
+from crft import cli
 
 TOML = """[project]
 name = "explaindemo"
@@ -45,11 +45,11 @@ def generatorish(values):
 
 class ExplainTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="cratix_explain_"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="crft_explain_"))
         (self.tmp / "demo").mkdir()
         (self.tmp / "demo" / "__init__.py").write_text("", encoding="utf-8")
         (self.tmp / "demo" / "main.py").write_text(MAIN, encoding="utf-8")
-        (self.tmp / "cratix.toml").write_text(TOML, encoding="utf-8")
+        (self.tmp / "crft.toml").write_text(TOML, encoding="utf-8")
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

@@ -1,4 +1,4 @@
-"""`cratix doctor` 的环境体检。
+"""`crft doctor` 的环境体检。
 
 只验证输出结构与退出码语义；不假设某台机器上工具链齐全。
 """
@@ -20,7 +20,7 @@ class DoctorTest(unittest.TestCase):
         env = dict(os.environ)
         env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
         proc = subprocess.run(
-            [sys.executable, '-m', 'cratix', 'doctor'],
+            [sys.executable, '-m', 'crft', 'doctor'],
             cwd=str(ROOT), env=env, capture_output=True, text=True,
             encoding='utf-8', errors='replace', timeout=300,
         )
@@ -38,7 +38,7 @@ class DoctorTest(unittest.TestCase):
         (root / "app").mkdir(parents=True)
         (root / "app" / "__init__.py").write_text("", encoding="utf-8")
         (root / "app" / "main.py").write_text("def main():\n    return 0\n", encoding="utf-8")
-        cfg_path = root / "cratix.toml"
+        cfg_path = root / "crft.toml"
         cfg_path.write_text(
             '[project]\nname = "doc"\nversion = "0.1.0"\nentry = "' + entry + '"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
@@ -53,7 +53,7 @@ class DoctorTest(unittest.TestCase):
         env = dict(os.environ)
         env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
         proc = subprocess.run(
-            [sys.executable, '-m', 'cratix', 'doctor', '--config', str(cfg_path)],
+            [sys.executable, '-m', 'crft', 'doctor', '--config', str(cfg_path)],
             cwd=str(cwd), env=env, capture_output=True, text=True,
             encoding='utf-8', errors='replace', timeout=300,
         )
@@ -62,7 +62,7 @@ class DoctorTest(unittest.TestCase):
     def test_project_checks_pass_for_healthy_project(self):
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix='cratix_doc_') as tmp:
+        with tempfile.TemporaryDirectory(prefix='crft_doc_') as tmp:
             root = Path(tmp) / 'proj'
             root.mkdir()
             cfg_path = self._project(root)
@@ -76,7 +76,7 @@ class DoctorTest(unittest.TestCase):
     def test_unmatched_include_files_is_advisory_only(self):
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix='cratix_doc3_') as tmp:
+        with tempfile.TemporaryDirectory(prefix='crft_doc3_') as tmp:
             root = Path(tmp) / 'proj'
             root.mkdir()
             cfg_path = self._project(root)
@@ -92,7 +92,7 @@ class DoctorTest(unittest.TestCase):
     def test_include_modules_missing_is_flagged(self):
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix='cratix_doc4_') as tmp:
+        with tempfile.TemporaryDirectory(prefix='crft_doc4_') as tmp:
             root = Path(tmp) / 'proj'
             root.mkdir()
             cfg_path = self._project(root)
@@ -108,7 +108,7 @@ class DoctorTest(unittest.TestCase):
     def test_project_checks_flag_bad_entry_attr(self):
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix='cratix_doc2_') as tmp:
+        with tempfile.TemporaryDirectory(prefix='crft_doc2_') as tmp:
             root = Path(tmp) / 'proj'
             root.mkdir()
             cfg_path = self._project(root, entry="app.main:missing_attr")

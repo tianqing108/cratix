@@ -36,7 +36,7 @@ class FastGateTest(unittest.TestCase):
         # **快档必须真的快**（本地 27 s；给 CI 留 3 倍余量）
         # **并行跑测试时不能卡 180 s**（#489）：这条测试自己会跑一遍快档，而并行时它在和 3 个兄弟抢 CPU，
         # 实测 199 s（串行 25 s）—— 耗时没有可比性。并行时只校验"通过"，上限放宽到 900 s（防挂死）。
-        _jobs = int(os.environ.get("CRATIX_TEST_JOBS", "0") or 0)
+        _jobs = int(os.environ.get("CRFT_TEST_JOBS", "0") or 0)
         _limit = 900.0 if _jobs > 1 else 180.0
         self.assertLess(elapsed, _limit, "快档耗时 %.1f s，超过 %.0f s 上限（并行 %d 路）" % (elapsed, _limit, max(1, _jobs)))
         # **必须包含快档的两项秒级检查**（防止过滤把步骤都跳过还报 PASS）

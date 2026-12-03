@@ -12,7 +12,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.build.pipeline import _validate_entry_attr
+from crft.build.pipeline import _validate_entry_attr
 
 
 def _cfg(attr: str):

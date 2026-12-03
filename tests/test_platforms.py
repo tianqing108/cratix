@@ -17,8 +17,8 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix import platforms
-from cratix.platforms.base import Platform, PlatformUnsupported
+from crft import platforms
+from crft.platforms.base import Platform, PlatformUnsupported
 
 #: 接口方法 -> 一个"随便什么参数"的调用 ✅（占位平台必须都抛 PlatformUnsupported ✅）
 INTERFACE_CALLS = {
@@ -105,7 +105,7 @@ class LinuxPlatformTest(unittest.TestCase):
         """**不真编译** ✅ —— 只检查命令形状 ✅（Windows 上也能验证 ✅）。"""
         captured = {}
         self.plat.find_toolchain = lambda: __import__(
-            "cratix.platforms.base", fromlist=["Toolchain"]
+            "crft.platforms.base", fromlist=["Toolchain"]
         ).Toolchain(name="gcc", identity="gcc 13", runner="/usr/bin/gcc")
 
         def fake_run(command, cwd=None):
@@ -153,7 +153,7 @@ class DarwinPlatformTest(unittest.TestCase):
         self.assertIn("代码签名", str(ctx.exception))
 
     def test_build_extension_command(self):
-        from cratix.platforms.base import Toolchain
+        from crft.platforms.base import Toolchain
 
         captured = {}
         self.plat.find_toolchain = lambda: Toolchain(name="clang", identity="clang 16", runner="/usr/bin/clang")
@@ -190,7 +190,7 @@ class PlaceholderPlatformTest(unittest.TestCase):
 
 class InterfaceCompletenessTest(unittest.TestCase):
     def test_windows_implements_whole_interface(self):
-        from cratix.platforms.windows import WindowsPlatform
+        from crft.platforms.windows import WindowsPlatform
 
         for name, _call in INTERFACE_CALLS.items():
             self.assertTrue(hasattr(WindowsPlatform, name), name + " 未实现")
@@ -202,7 +202,7 @@ class InterfaceCompletenessTest(unittest.TestCase):
         """**验收线** ✅：Windows 实现完全走抽象接口 ✅（调用方不再直接依赖）✅。"""
         forbidden = ("stubbuild", "sysdll", "verify.")
         for relative in ("build/pipeline.py", "cli.py", "compiler/driver.py"):
-            text = (SRC / "cratix" / relative).read_text(encoding="utf-8")
+            text = (SRC / "crft" / relative).read_text(encoding="utf-8")
             for token in forbidden:
                 self.assertNotIn(
                     "from ..packaging import" + " " + token,

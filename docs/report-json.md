@@ -9,7 +9,7 @@ CI / 编辑器集成只需要看这里：**每个命令的 `--json` 契约**，�
 - 失败时**仍输出 JSON**（`ok: false` + `error`），退出码非零 —— 不要只靠退出码判断细节。
 - 字段**只增不减**：新字段可能出现在任何版本，解析请按名字取、不要按下标。
 
-## `cratix build --json`
+## `crft build --json`
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ CI / 编辑器集成只需要看这里：**每个命令的 `--json` 契约**，�
 | `report` | string | 对应 `report.json` 的路径 |
 | `artifacts` | object[] | 产物明细 |
 
-## `cratix explain --json`
+## `crft explain --json`
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ CI / 编辑器集成只需要看这里：**每个命令的 `--json` 契约**，�
 | `reasons` / `top_reasons` | object / object[] | 回退原因分布 |
 | `generator_fallbacks` / `other_fallbacks` | int | 设计性回退（生成器/async）与真缺口 |
 
-## `cratix doctor --json`
+## `crft doctor --json`
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
@@ -54,32 +54,32 @@ CI / 编辑器集成只需要看这里：**每个命令的 `--json` 契约**，�
 | `toolchain` | object | 工具链摘要 |
 | `caches` | object[] | 三处共享缓存 `{name, path, bytes}` |
 
-## `cratix info --json`
+## `crft info --json`
 
 输出**生效配置**（含命令行/环境变量覆盖后的值）：`config`、`project_root`、`product`、`entry`、`targets`、
 `console`、`backend`、`probe`、`strict_aot`、`stdlib_scope`、`ext_scope`、`include_modules`、`include_files`、
 `jobs`、`policy`、`site_roots`、`toolchain`、`last_build`、`warnings`。
 
-## `cratix payload --json`
+## `crft payload --json`
 
 `payload`（总字节） / `total_uncompressed` / `total_compressed` / `entry_count` /
 `by_category` / `by_top` / `top_entries`（占地方的条目）。
 
-## `cratix deps --json`
+## `crft deps --json`
 
 `modules` / `module_count` / `file_count` / `unresolved` / `include_modules`。
 
-## `cratix cache --json`
+## `crft cache --json`
 
 `caches`（`{name, path, bytes}` 数组） + `total_bytes`。
 
-## `cratix verify --json`
+## `crft verify --json`
 
 `ok` / `exe` / `checks`（逐项 `{name, ok, ...}`，含零落盘、真实入口运行）。
 
 ## `report.json`（磁盘）
 
-路径：`<项目>/build/cratix/report.json`（构建产物目录随 `[build] out`）。**严格 AOT 失败时也会写**，
+路径：`<项目>/build/crft/report.json`（构建产物目录随 `[build] out`）。**严格 AOT 失败时也会写**，
 所以 CI 拿不到 `ok: true` 也能读到明细。
 
 | 字段 | 含义 |

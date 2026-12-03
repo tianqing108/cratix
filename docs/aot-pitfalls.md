@@ -7,7 +7,7 @@
 | --- | --- | --- | --- |
 | 1 | `SystemError: execution of module ... failed without setting an exception` | **exec 槽位的调用约定是 `int (*)(PyObject *)`** ✅ —— CPython 按 int 解释返回值 ✅；我们返回了 `PyObject*` ✅ → 指针被当作非零 int ✅ → "失败但没设异常" ✅ | exec 函数改成 `static int` ✅ 返回 0/-1 ✅ |
 | 2 | `SystemError: module ...: m_size may not be negative for multi-phase initialization` | 多阶段初始化要求 `m_size >= 0` ✅（`-1` 是单阶段约定 ✅） | `m_size` 设为 0 ✅ |
-| 3 | `ImportError: dynamic module does not define module export function` | 标准加载器按**模块名末段**找 `PyInit_<末段>` ✅ —— 我们用哈希符号 ✅ → 名字不匹配 ✅ | 开发期额外导出**别名符号** ✅（打包后由 `cratix_loader` 按 meta.json 显式调用 ✅ 不需要别名 ✅） |
+| 3 | `ImportError: dynamic module does not define module export function` | 标准加载器按**模块名末段**找 `PyInit_<末段>` ✅ —— 我们用哈希符号 ✅ → 名字不匹配 ✅ | 开发期额外导出**别名符号** ✅（打包后由 `crft_loader` 按 meta.json 显式调用 ✅ 不需要别名 ✅） |
 | 4 | 扩展模块能加载但一调用就**访问违例**（0xC0000005） | 生成的声明 `PyObject *t0, *t1, ..., *t25 = NULL;` ✅ —— **只有最后一个被初始化** ✅ 其余是**野指针** ✅ → 清理时 `Py_XDECREF(野指针)` → 崩 ✅ | 每个临时变量**单独一行声明并初始化** ✅ |
 | 5 | 偶发崩溃（用到 `**kwargs` 的函数） | `PyDict_GetItemWithError` 返回**借用引用** ✅ —— 我们对它做了 DECREF ✅ → 提前释放 ✅ → use-after-free ✅ | 借用引用**绝不 DECREF** ✅（要持有就显式 INCREF ✅） |
 | 6 | 复合赋值 `t += x` 结果错误 | 生成的是 `var = rhs` ✅（把**右操作数**赋给了目标 ✅）而不是和 ✅；同时**泄漏**了和对象 ✅ | 结果落临时变量 ✅ 再 `Py_XSETREF` ✅（InPlaceAdd 可能原地返回同一对象 ✅） |
@@ -37,11 +37,11 @@
 **因此我们的模块模型定为**：
 
 ```c
-PyMODINIT_FUNC PyInit_cratix_<hash>(void) {
+PyMODINIT_FUNC PyInit_crft_<hash>(void) {
     PyObject *m = PyModule_New("hello.app");        /* m_size = -1 ✅ */
-    PyModule_AddFunctions(m, cratix_methods);
+    PyModule_AddFunctions(m, crft_methods);
     /* 模块体在这里执行 ✅（import / 常量 ✅）*/
-    cratix_run_body(m);
+    crft_run_body(m);
     return m;                                      /* 返回**模块对象** ✅ */
 }
 ```
@@ -71,21 +71,21 @@ PyMODINIT_FUNC PyInit_cratix_<hash>(void) {
 
 - 类 = `PyType_FromSpec` ✅（`Py_tp_new` ✅ + `Py_TPFLAGS_MANAGED_DICT` ✅ → 实例有 `__dict__` ✅）；
 - 方法 = **原生函数** ✅（放在模块字典的私有名下 ✅）+ 一个**解释执行的薄跳板** ✅
-  （`def m(self, *args, **kwargs): return _cratix_m(self, *args, **kwargs)` ✅）——
+  （`def m(self, *args, **kwargs): return _crft_m(self, *args, **kwargs)` ✅）——
   普通 `PyCFunction` ✅ 在类型字典里**不会绑定 self** ✅，跳板负责传 ✅ ✅；
 - 类属性 ✅ → 建类后 `setattr` ✅；
 - 不支持：继承非 object ✅ / 元类 ✅ / `__slots__` ✅ / 装饰器 ✅ / `super()` ✅。
 ## 追加：引导模块原生化（dogfooding）✅
 
-**成果** ✅：`cratix_bootstrap.py` ✅ 被**自研编译器**编译成 `runtime/cratix_bootstrap.pyd` ✅（11 个函数 AOT 化 ✅），
-stub 通过**加载桥**装载 ✅（`cratix_loader.load(entry, init, spec)` ✅ —— 标准扩展加载器不适用 ✅，见下 ✅）。
+**成果** ✅：`crft_bootstrap.py` ✅ 被**自研编译器**编译成 `runtime/crft_bootstrap.pyd` ✅（11 个函数 AOT 化 ✅），
+stub 通过**加载桥**装载 ✅（`crft_loader.load(entry, init, spec)` ✅ —— 标准扩展加载器不适用 ✅，见下 ✅）。
 
 | # | 现象 | 根因 | 现状 |
 | --- | --- | --- | --- |
 | 21 | 别名 init 分支丢掉类与回退函数 ✅ | `build_pyd` 重新生成 C 时**漏传** `fallback_code` / `classes` ✅ | 已修 ✅（按关键字传参 ✅）✅ |
 | 22 | 两个类的 `__init__` 私有名互相覆盖 ✅ | 私有名没带类名 ✅ | 已修 ✅（类名限定 ✅）✅ |
 | 23 | `PyType_FromSpec` 报错 ✅ | 3.14 的 `PyType_Spec` **没有 dict 成员** ✅ | 改回 `type(name, (object,), ns)` ✅ ✅ |
-| 24 | **原生引导模块在 memdl 映射的解释器里崩溃** ✅（0xC0000005 ✅） | 未定位 ✅（原生应用模块 ✅ + .pyc 引导 ✅ 组合正常 ✅ ✅） | **原生引导改为可选** ✅（`CRATIX_BOOTSTRAP=native` ✅ 默认 `pyc` ✅）✅ |
+| 24 | **原生引导模块在 memdl 映射的解释器里崩溃** ✅（0xC0000005 ✅） | 未定位 ✅（原生应用模块 ✅ + .pyc 引导 ✅ 组合正常 ✅ ✅） | **原生引导改为可选** ✅（`CRFT_BOOTSTRAP=native` ✅ 默认 `pyc` ✅）✅ |
 
 **已知问题 #24 的隔离结论** ✅：
 
@@ -101,7 +101,7 @@ stub 通过**加载桥**装载 ✅（`cratix_loader.load(entry, init, spec)` ✅
 **实现机制** ✅（C 没有异常 ✅ → 需要自己搭 ✅ ✅）：
 
 1. 每个 try 块**压栈** ✅（记录编号 ✅ 与 handler 类型 ✅）；
-2. 函数体出错 ✅ → 跳到 `cratix_error` ✅ → 取栈顶 ✅ → **switch 分派** ✅；
+2. 函数体出错 ✅ → 跳到 `crft_error` ✅ → 取栈顶 ✅ → **switch 分派** ✅；
 3. handler 体**内联**在分派里 ✅ —— 这样能看见外层局部变量 ✅ ✅；
 4. handler 跑完 ✅ → 跳到该 try 的结束标签 ✅ → 继续执行 ✅；
 5. 没有 handler 匹配 ✅ → 弹栈 ✅ → 继续外层 try ✅ → 都没有 ✅ → 真错误 ✅。
@@ -116,20 +116,20 @@ stub 通过**加载桥**装载 ✅（`cratix_loader.load(entry, init, spec)` ✅
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 28 | 带分支的函数编译报 `error C2065: cratix_an_v_name: 未声明的标识符` ✅ | interned 属性名的 `static PyObject *... = NULL;` 写在**首次使用的分支里** ✅ → 块作用域 ✅ → 别的分支看不见 ✅ | 声明**提升到函数顶部** ✅（`declared_attrs` 统一发声明 ✅） |
-| 29 | `try` 包 `with` 时异常**跳过外层 try** ✅（一路冒到函数外 ✅） | `with` 帧不抑制时先 `break` ✅ → 落到统一 no-match 分支 ✅ → **又弹了一次栈** ✅ → 把外层 try 帧也弹掉 ✅ | 不抑制时**直接** `PyErr_Restore` + `goto cratix_error` ✅（帧已经弹过 ✅） |
+| 28 | 带分支的函数编译报 `error C2065: crft_an_v_name: 未声明的标识符` ✅ | interned 属性名的 `static PyObject *... = NULL;` 写在**首次使用的分支里** ✅ → 块作用域 ✅ → 别的分支看不见 ✅ | 声明**提升到函数顶部** ✅（`declared_attrs` 统一发声明 ✅） |
+| 29 | `try` 包 `with` 时异常**跳过外层 try** ✅（一路冒到函数外 ✅） | `with` 帧不抑制时先 `break` ✅ → 落到统一 no-match 分支 ✅ → **又弹了一次栈** ✅ → 把外层 try 帧也弹掉 ✅ | 不抑制时**直接** `PyErr_Restore` + `goto crft_error` ✅（帧已经弹过 ✅） |
 | 30 | `__exit__` 调用报 `SystemError: NULL object passed to Py_BuildValue` ✅ | `PyObject_CallMethod(..., "OOO", t, v, tb)` 里 **traceback 常常是 NULL** ✅ → `Py_BuildValue` 不收 NULL ✅ | 传参前把 NULL 换成 `Py_None` ✅ |
-| 31 | 同一函数里**第二次进 try** 行为异常 ✅（栈越积越多 ✅） | handler **命中后没弹栈** ✅（只在 no-match 分支弹 ✅）→ 栈顶一直是旧帧 ✅ | 命中即 `cratix_try_n--` ✅ + 释放 handler 类型 ✅ |
+| 31 | 同一函数里**第二次进 try** 行为异常 ✅（栈越积越多 ✅） | handler **命中后没弹栈** ✅（只在 no-match 分支弹 ✅）→ 栈顶一直是旧帧 ✅ | 命中即 `crft_try_n--` ✅ + 释放 handler 类型 ✅ |
 | 32 | `for ... else` 在 break 后**仍执行 else** ✅ | 生成的是"循环后直接跟 else 体" ✅ —— 少了一个 break 标志 ✅ | 每个循环一个 `broke` 标志 ✅ + 循环后 `if (!broke) { else 体 }` ✅ |
 
 **with 的实现方式** ✅（与 try 共用一套栈 ✅）：
 
-- **统一帧栈** ✅：try 帧编号 `0..N` ✅、with 帧编号 `>= 1000` ✅ —— 共用 `cratix_try_n` / `cratix_try_idx` ✅；
+- **统一帧栈** ✅：try 帧编号 `0..N` ✅、with 帧编号 `>= 1000` ✅ —— 共用 `crft_try_n` / `crft_try_idx` ✅；
 - **进入** ✅：求值上下文 → `__enter__()` → 绑定 `as` 目标 → 压 with 帧（记管理器对象 ✅）；
 - **正常退出** ✅：弹帧 → `__exit__(None, None, None)` ✅（返回值忽略 ✅ —— 与 CPython 一致 ✅）；
 - **异常路径** ✅：错误分派处按**栈顶类型**分派 ✅ —— with 帧调 `__exit__(t, v, tb)` ✅：
   返回真 → **抑制** ✅ → 跳到 with 结束标签**继续执行** ✅；返回假 → 异常**继续向外** ✅；
-- **return / break / continue** ✅：先走**退栈段**（`cratix_unwind`）✅ 把 with 的 `__exit__(None, None, None)` 跑完 ✅；
+- **return / break / continue** ✅：先走**退栈段**（`crft_unwind`）✅ 把 with 的 `__exit__(None, None, None)` 跑完 ✅；
 - 多管理器 `with A as a, B as b` ✅：按**嵌套**生成（A 在外 ✅）→ 退出顺序 B → A ✅（与 CPython 实测一致 ✅）。
 
 ## 追加：装饰器 + property ✅
@@ -155,10 +155,10 @@ stub 通过**加载桥**装载 ✅（`cratix_loader.load(entry, init, spec)` ✅
 
 ## 追加：#139 **命名空间污染**：改了一半就回退 ✅ + 顺手删掉 96 行死代码 ✅
 
-**目标（#129 ✅）** ✅：把 `cratix_*` / `_cratix_*` 这些**编译器内部辅助**从模块 globals
+**目标（#129 ✅）** ✅：把 `crft_*` / `_crft_*` 这些**编译器内部辅助**从模块 globals
 挪进专用命名空间 ✅ —— 用户 `dir(mod)` 就不该看到它们 ✅。
 
-**第一次尝试** ✅：加 `cratix_helper_ns` ✅，把**类工厂 ✅ / 生成器表达式辅助 ✅ / 跳板**的定义与取用改过去 ✅
+**第一次尝试** ✅：加 `crft_helper_ns` ✅，把**类工厂 ✅ / 生成器表达式辅助 ✅ / 跳板**的定义与取用改过去 ✅
 -> **8 个测试失败** ✅（lambda ✅ 闭包 ✅ 生成表达式 ✅ 局部类 ✅）。
 
 **为什么** ✅：`codegen.py` 里**有两份"生成整个模块"的实现** ✅ ——
@@ -173,12 +173,12 @@ stub 通过**加载桥**装载 ✅（`cratix_loader.load(entry, init, spec)` ✅
 
 **第二轮（已修好 ✅）** ✅：删掉死代码后只剩一份生成器 ✅，于是**一次改干净** ✅：
 
-1. `cratix_methods[]` 里**只放公开函数** ✅；内部辅助（`_cratix_inner_*` ✅ `_cratix_lambda_*` ✅）虽然
-   仍然由 `PyModule_AddFunctions` 注册 ✅，但在 `run_body` 里**立刻搬进 `cratix_helper_ns` 并删掉全局名** ✅；
-2. 类工厂 ✅ / 生成器表达式辅助 ✅ / 装饰方法跳板 ✅ 的**定义与取用**统一走 `cratix_helper_ns` ✅
+1. `crft_methods[]` 里**只放公开函数** ✅；内部辅助（`_crft_inner_*` ✅ `_crft_lambda_*` ✅）虽然
+   仍然由 `PyModule_AddFunctions` 注册 ✅，但在 `run_body` 里**立刻搬进 `crft_helper_ns` 并删掉全局名** ✅；
+2. 类工厂 ✅ / 生成器表达式辅助 ✅ / 装饰方法跳板 ✅ 的**定义与取用**统一走 `crft_helper_ns` ✅
    （`PyRun_String(..., globals, helper_ns)` ✅ —— 函数的 `__globals__` 仍是模块字典 ✅，所以它们照样看得见模块全局 ✅）；
 3. **回归测试** ✅：`test_32_namespace_clean` 检查 5 个语料的 AOT 模块 ✅
-   `dir(mod)` 里**一个 `cratix_*` / `_cratix_*` 都不许有** ✅。
+   `dir(mod)` 里**一个 `crft_*` / `_crft_*` 都不许有** ✅。
 
 **实测** ✅：closures ✅ / genexp ✅ / lambda ✅ / 局部类 ✅ / 普通类 5 个语料 **泄漏 0** ✅；
 全量标准库仍是 **0 崩溃** ✅、AOT **36139**（0.954 ✅）；`examples/notes` 冻结 exe `probe_frozen` **6/6** ✅。
@@ -191,20 +191,20 @@ stub 通过**加载桥**装载 ✅（`cratix_loader.load(entry, init, spec)` ✅
 **改法** ✅：生成一个**工厂** ✅：
 
 ```python
-def _cratix_mk_<名字>(_cratix_fn):
-    def _cratix_tb_<名字>(<真实签名>):
-        return _cratix_fn(<按位置转发>)
-    return _cratix_tb_<名字>
+def _crft_mk_<名字>(_crft_fn):
+    def _crft_tb_<名字>(<真实签名>):
+        return _crft_fn(<按位置转发>)
+    return _crft_tb_<名字>
 ```
 
 C 侧只做 `PyObject_CallOneArg(工厂, 被装饰函数对象)` ✅ —— **不再有名字查找** ✅，
-于是 `_cratix_raw_*` ✅ `_cratix_tb_*` ✅ `_cratix_<类>_<方法>` ✅ **全部搬进 `cratix_helper_ns`** ✅。
+于是 `_crft_raw_*` ✅ `_crft_tb_*` ✅ `_crft_<类>_<方法>` ✅ **全部搬进 `crft_helper_ns`** ✅。
 
 **实测** ✅：`corpus_decorators`（含 `@property` ✅ `@classmethod` ✅ `@staticmethod` ✅ 自定义装饰器 ✅）
 **泄漏 0** ✅；`test_32_namespace_clean` 的**豁免全部删掉** ✅，5 个语料仍然全绿 ✅；
 91 项测试全绿 ✅、全量标准库 0 崩溃 ✅、AOT 36139 ✅、`probe_frozen` 6/6 ✅。
 
-**收尾** ✅：差分探针里那段"忽略 `cratix_*` 前缀"的代码**删掉了** ✅ ——
+**收尾** ✅：差分探针里那段"忽略 `crft_*` 前缀"的代码**删掉了** ✅ ——
 现在 AOT 模块多出**任何一个**内部名字都会被当场报出来 ✅（`--strict-aot` 会直接失败 ✅）。
 `examples/notes` 与 `examples/hello` 干净构建都通过 ✅。
 
@@ -215,7 +215,7 @@ C 侧只做 `PyObject_CallOneArg(工厂, 被装饰函数对象)` ✅ —— **�
 **根因** ✅：`fingerprint_for` 里的 `COMPILER_VERSION` 是**手写常量** ✅ —— 改代码忘了改它 ✅
 缓存就永远命中最旧的那份产物 ✅。
 
-**修法** ✅：加 **`COMPILER_SOURCE_DIGEST`** ✅ —— 对 `src/cratix/compiler/` 下所有 `.py` 取摘要 ✅
+**修法** ✅：加 **`COMPILER_SOURCE_DIGEST`** ✅ —— 对 `src/crft/compiler/` 下所有 `.py` 取摘要 ✅
 （含相对路径 ✅ 排序后拼接 ✅），算进 `fingerprint_for` ✅。
 **实测** ✅：改一个字节的注释 ✅ -> 指纹变 ✅ -> 重编 ✅；
 不改 ✅ -> 第二次构建 **28.26s -> 2.66s** ✅（增量真的生效 ✅）。
@@ -246,7 +246,7 @@ C 侧只做 `PyObject_CallOneArg(工厂, 被装饰函数对象)` ✅ —— **�
 （实测：一次性加载几十个 `.pyd` 会**累积**到崩 ✅；单个/5 个都正常 ✅）。
 
 **已修（#188 ✅）** ✅：给生成的模块加 **`m_free`** ✅ ——
-`cratix_globals` / `cratix_helper_ns` / `cratix_builtins` 都是**借用的静态指针** ✅，
+`crft_globals` / `crft_helper_ns` / `crft_builtins` 都是**借用的静态指针** ✅，
 模块释放后它们指向**已释放对象** ✅；关停阶段如果还有**跳板函数 / 回退函数**被 GC 调到 ✅
 就会 deref 野指针 ✅ -> `Garbage-collecting` 里的访问违例 ✅。
 `m_free` 里把四个静态指针**置 NULL** ✅（注意要**前置声明** ✅，否则 `C2099 初始值设定项不是常量` ✅）。
@@ -256,7 +256,7 @@ C 侧只做 `PyObject_CallOneArg(工厂, 被装饰函数对象)` ✅ —— **�
 
 **下一步** ✅：
 1. 用 `python -X faulthandler` 只看退出阶段的栈 ✅；
-2. 检查我们生成的模块是否在 `m_free` / `Py_CLEAR(cratix_helper_ns)` 一类静态对象上**重复释放** ✅；
+2. 检查我们生成的模块是否在 `m_free` / `Py_CLEAR(crft_helper_ns)` 一类静态对象上**重复释放** ✅；
 3. 修好后 80 模块整批探针才能跑完 ✅。
 
 ## 追加：#186 **元类定义也走源码 exec** ✅
@@ -287,7 +287,7 @@ C 侧只做 `PyObject_CallOneArg(工厂, 被装饰函数对象)` ✅ —— **�
 **现象**：控制台应用入口导入失败后，进程不退出、还锁着构建目录 —— 下一次构建报
   `拼装 onefile 产物 失败（文件被占用）：[WinError 5]`，看起来像磁盘问题。
 
-**根因**：`cratix_errorbox_enabled()` 只看 `CRATIX_NO_ERRORBOX` 环境变量，
+**根因**：`crft_errorbox_enabled()` 只看 `CRFT_NO_ERRORBOX` 环境变量，
   不管进程有没有控制台 —— 于是终端里跑也弹 MessageBox，而没人点它。
 
 **修法**：有控制台（`GetConsoleWindow() != NULL`）就不弹窗，stderr 已经打了完整 traceback；
@@ -320,20 +320,20 @@ C 侧只做 `PyObject_CallOneArg(工厂, 被装饰函数对象)` ✅ —— **�
 **根因**：CPython 的 __build_class__ 会在**跑类体之前**把 __module__ / __qualname__ 放进命名空间；
 我们只在**建类之后** SetAttr —— 于是任何"建类时就读 ns[__module__]"的库（typing 的若干构造等）都会炸。
 
-**修法**：建类调用**之前**往 cratix_ns 写一份 __module__（用 PyObject_SetItem，尊重命名空间对象的 __setitem__，与 #195 同理）。
+**修法**：建类调用**之前**往 crft_ns 写一份 __module__（用 PyObject_SetItem，尊重命名空间对象的 __setitem__，与 #195 同理）。
 
 **实测**：pip._internal.metadata.base -> LOAD OK；131 项测试全绿（该改动影响**所有类**，风险不低）。
 
 **教训**：模拟 __build_class__ 时，它做的"前置填充"都要照做 ——
 __module__ / __qualname__ / __classcell__（闭包用）都是**建类前**的事，不能放到建类后。
 
-## 追加：#209 **裸 `build/` 规则吃掉了 `src/cratix/build/` 源码包** ✅（最危险的一类 ✅）
+## 追加：#209 **裸 `build/` 规则吃掉了 `src/crft/build/` 源码包** ✅（最危险的一类 ✅）
 
-**现象** ✅：改完 `src/cratix/build/pipeline.py` 后 `git commit` 报 **nothing to commit** ✅ ——
-一查 `git ls-files src/cratix/build` **空的** ✅：**整个构建流水线从未进过仓库** ✅。
+**现象** ✅：改完 `src/crft/build/pipeline.py` 后 `git commit` 报 **nothing to commit** ✅ ——
+一查 `git ls-files src/crft/build` **空的** ✅：**整个构建流水线从未进过仓库** ✅。
 
 **根因** ✅：`.gitignore` 第 2 行是**裸的 `build/`** ✅ —— 它匹配**任意层级**的 `build` 目录 ✅，
-于是 `src/cratix/build/`（源码包 ✅ 不是产物 ✅）被一起忽略 ✅。
+于是 `src/crft/build/`（源码包 ✅ 不是产物 ✅）被一起忽略 ✅。
 **本地一切正常** ✅（文件就在磁盘上 ✅）-> 只有 `git clone` 之后才炸 ✅。
 
 **修法** ✅：改成**锚定**规则 ✅ —— `/build/` ✅ `/examples/*/build/` ✅；再把三个源文件补进仓库 ✅。
@@ -352,47 +352,47 @@ __module__ / __qualname__ / __classcell__（闭包用）都是**建类前**的�
 **实测** ✅：打包一个"入口立刻抛异常"的小应用 ✅：
 - **退出码 4** ✅（脚本/CI 能正确判失败 ✅ —— 顺便纠正我自己的一次误判 ✅：
   之前用管道量到 `EXIT=0` ✅ 那是 `tail` 的退出码 ✅，不是程序的 ✅）；
-- 输出 ✅：`[cratix] 启动失败：入口执行抛异常` ✅ + `RuntimeError: ...` ✅；
+- 输出 ✅：`[crft] 启动失败：入口执行抛异常` ✅ + `RuntimeError: ...` ✅；
 - **没有调用栈** ✅ —— 因为入口函数是 **AOT 编译的 C 代码** ✅，**没有 Python 帧** ✅，
   异常对象里也就没有 `tb` ✅ -> `PyErr_Print` 只能打"类型: 消息" ✅。
 
 **取舍** ✅：要打完整栈得**手工构造 Python 帧**（`PyFrame_New` + 行号表 ✅）✅ ——
-成本高 ✅ 收益低（用户真正需要的是"哪里错了" ✅，现在 `CRATIX_DEBUG=1` 的日志 + 错误日志文件已经够用 ✅）。
+成本高 ✅ 收益低（用户真正需要的是"哪里错了" ✅，现在 `CRFT_DEBUG=1` 的日志 + 错误日志文件已经够用 ✅）。
 
 **写法建议（写进文档 ✅）**：AOT 下**自己 `raise ... from ...` 或把上下文拼进消息** ✅，
 比指望 traceback 更实际 ✅。
 
 ## 追加：#204 **打包产物默认应该"安静"** ✅
 
-**现象** ✅：用 cratix 打的 exe 每次运行都会往 stdout 刷一堆
+**现象** ✅：用 crft 打的 exe 每次运行都会往 stdout 刷一堆
 `[+109ms] [stub] argv: 2 项` ✅ `[+203ms] [stub] bootstrap ok` ✅ …… ——
 对**开发调试**有用 ✅，对**最终用户**是纯噪音 ✅（实测：一个小 CLI 的真实输出被埋在里面 ✅）。
 
-**修法** ✅：`cy_log` 默认**静默** ✅（只有 `CRATIX_DEBUG=1` 才输出 ✅）；
+**修法** ✅：`cy_log` 默认**静默** ✅（只有 `CRFT_DEBUG=1` 才输出 ✅）；
 真正要让用户看见的失败信息改走新的 `cy_warn` ✅（不受开关影响 ✅，
-文案也从 `[stub] FAIL:` 改成 `[cratix] 启动失败：` ✅）。
+文案也从 `[stub] FAIL:` 改成 `[crft] 启动失败：` ✅）。
 
-**实测** ✅：`demo.exe .` 现在输出**只有业务结果** ✅；`CRATIX_DEBUG=1` 时日志照旧齐全 ✅。
+**实测** ✅：`demo.exe .` 现在输出**只有业务结果** ✅；`CRFT_DEBUG=1` 时日志照旧齐全 ✅。
 
 **教训** ✅：**"调试输出"和"用户输出"必须分两个通道** ✅ ——
 不然要么用户被噪音淹没 ✅，要么出事时什么都看不到 ✅。
 
 ## 追加：#201 **标签重写的正则漏了"两段名字"** ✅（并查清 finally 里 try 为何不能只重写标签 ✅）
 
-**现象** ✅：实现了 `inline_finally` 标签重写 ✅，但同一份 C 里仍有**三段** `cratix_try_end_0` ✅。
+**现象** ✅：实现了 `inline_finally` 标签重写 ✅，但同一份 C 里仍有**三段** `crft_try_end_0` ✅。
 
-**根因** ✅：正则写成 `cratix_([A-Za-z]+)_(\d+)` ✅ —— 只认**单段**名字 ✅；
-而我们的标签是 `cratix_try_end_0` ✅（**两段** ✅）-> **一个都没匹配上** ✅ -> 等于没重写 ✅。
-改成 `cratix_([A-Za-z_]+?)_(\d+)\b` 后 ✅：重复标签**清零** ✅。
+**根因** ✅：正则写成 `crft_([A-Za-z]+)_(\d+)` ✅ —— 只认**单段**名字 ✅；
+而我们的标签是 `crft_try_end_0` ✅（**两段** ✅）-> **一个都没匹配上** ✅ -> 等于没重写 ✅。
+改成 `crft_([A-Za-z_]+?)_(\d+)\b` 后 ✅：重复标签**清零** ✅。
 
 **接着暴露的真问题（这才是原守卫的真正原因 ✅）** ✅：
 `finally` 体里的 `try` ✅ —— 标签能随副本重写 ✅，但它的**分派表（`case` 块）只生成一份** ✅，
-分派里的 `goto cratix_try_end_<label>` 仍然指向**原编号** ✅ -> 标签已被改写 ✅ -> **未定义标签** ✅。
+分派里的 `goto crft_try_end_<label>` 仍然指向**原编号** ✅ -> 标签已被改写 ✅ -> **未定义标签** ✅。
 
 **结论** ✅：`finally` 里含 `try` **不是"复制标签"能解决的** ✅，得让**分派表也按副本复制** ✅
 （结构性改造 ✅）。所以守卫**继续保留** ✅，但注释已改成**真实原因** ✅。
 
-**方法论收获** ✅：**先量出"改完还有几处"** ✅（这次是靠 C 里数 `^\s*cratix_\w+_\d+:` 的重复 ✅），
+**方法论收获** ✅：**先量出"改完还有几处"** ✅（这次是靠 C 里数 `^\s*crft_\w+_\d+:` 的重复 ✅），
 比只看"改完有没有报错"更能定位 ✅ —— 因为"不报错"也可能是**根本没生效** ✅。
 
 ## 追加：#200 **陈旧 `__pycache__` 会骗人** ✅（以及由此解锁的限制调大 ✅）
@@ -424,7 +424,7 @@ __module__ / __qualname__ / __classcell__（闭包用）都是**建类前**的�
 **已确认的真实进展（#197）** ✅：
 - `inline_finally` 标签重写 ✅ + 3 处内联点 ✅；
 - **修掉一个真 bug** ✅：handler 分派原来用**分派编号**当标签 ✅（嵌套 try 会跳错 ✅）；
-- 仍剩一处：`C2045 cratix_try_end_0` 里那个标签**没有副本前缀** ✅ -> 说明还有**第四处**在复制
+- 仍剩一处：`C2045 crft_try_end_0` 里那个标签**没有副本前缀** ✅ -> 说明还有**第四处**在复制
   生成好的行 ✅（候选：`handler_bodies` ✅ `with` 体 ✅ 或 `finally_all` 的分派 ✅）。
   下轮用"打印所有 `self.emit(...)` 里回放已生成行的位置"一次找全 ✅。
 
@@ -449,7 +449,7 @@ __module__ / __qualname__ / __classcell__（闭包用）都是**建类前**的�
 而标签在生成时就是固定文本 ✅ -> 复制几份就有几个同名标签 ✅ -> `C2045` ✅。
 
 **已实现且验证有效的部分** ✅：`inline_finally(lines, seq)` —— 内联时用正则把
-`cratix_<name>_<n>` 改写成 `cratix_<name>_<seq>_<n>` ✅（4 处内联点都接上了 ✅）。
+`crft_<name>_<n>` 改写成 `crft_<name>_<seq>_<n>` ✅（4 处内联点都接上了 ✅）。
 单函数用例（`finally` 里套 `try` + `return`）**能编能跑** ✅。
 
 **还差什么** ✅：带 `for` + `continue` + 嵌套 `finally` 的组合仍会漏掉某处内联
@@ -480,13 +480,13 @@ __module__ / __qualname__ / __classcell__（闭包用）都是**建类前**的�
 
 **根因（两层 ✅）**：
 1. Enum 靠**命名空间里的赋值**认成员 ✅；我们是"建类后再 `SetAttr`" ✅ -> 它当然看不见 ✅；
-2. 改成"建类前塞进 `cratix_ns`"后**仍然** `has no members` ✅ —— 因为
+2. 改成"建类前塞进 `crft_ns`"后**仍然** `has no members` ✅ —— 因为
    **`PyDict_SetItemString` 会绕过命名空间对象的 Python 层 `__setitem__`** ✅，
    而 `enum.EnumDict` 正是在那里记 `_member_names` ✅ -> 绕过去就等于"没赋值" ✅。
 
 **修法** ✅：
 - 枚举类（基类名在 Enum 系列里 ✅）的类体赋值**不进 `attrs`** ✅，改放 `ns_attrs` ✅；
-- 生成代码时在**建类调用之前**用 `PyObject_SetItem(cratix_ns, key, value)` 写进去 ✅
+- 生成代码时在**建类调用之前**用 `PyObject_SetItem(crft_ns, key, value)` 写进去 ✅
   （**尊重 Python 层重写** ✅，这是通用规则：命名空间可能不是普通 dict ✅）。
 
 **实测** ✅：`class Color(enum.Enum): RED=1 GREEN=2` -> `__members__ == ['RED','GREEN']` ✅、
@@ -496,7 +496,7 @@ __module__ / __qualname__ / __classcell__（闭包用）都是**建类前**的�
 
 **这次做全了** ✅：方法表 flags ✅ + 函数签名 ✅ + 直调点传**参数数组** ✅（不再建元组 ✅）。
 
-**生成代码已核实** ✅：`cratix_fn_v_Machine_step` 是新签名 ✅、直调点确实是 `(recv, cratix_vargs, n, NULL)` ✅、
+**生成代码已核实** ✅：`crft_fn_v_Machine_step` 是新签名 ✅、直调点确实是 `(recv, crft_vargs, n, NULL)` ✅、
 运行结果正确 ✅（`run(4)=10` ✅ `step(3)=5` ✅）。
 
 **但基准** ✅：`self_calls` **0.70×** ✗（三次尝试：1.08 ✅ 0.56 ✅ 0.65 ✅ 0.70 ✅）。
@@ -516,7 +516,7 @@ __module__ / __qualname__ / __classcell__（闭包用）都是**建类前**的�
 **动机** ✅：直调目前只认 `self.method(...)` ✅；真实代码里 `p = Point(); p.add(x)` 同样常见 ✅。
 
 **做法** ✅：用 `local_types` 推断接收者类型 ✅ -> 发
-`if (Py_TYPE(recv) == &cratix_type_X) { 直调 } else { PyObject_CallMethodObjArgs(...) }` ✅。
+`if (Py_TYPE(recv) == &crft_type_X) { 直调 } else { PyObject_CallMethodObjArgs(...) }` ✅。
 
 **实测** ✅（新增基准用例 `local_calls` ✅）：**0.88×** ✗ —— 比通用 vectorcall **还慢** ✅。
 
@@ -555,7 +555,7 @@ __module__ / __qualname__ / __classcell__（闭包用）都是**建类前**的�
 - **慢路径** ✅：把 FASTCALL 协议**还原成 `args`/`kwargs`** ✅，复用同一套绑定代码 ✅（关键字语义不变 ✅）。
 
 **踩的坑（都是"第二次调用才崩" ✅）**：
-1. `cratix_kw`/`cratix_kwv` 的**声明在绑定块里** ✅ —— 快路径 `goto` **跳过声明** ✅ ->
+1. `crft_kw`/`crft_kwv` 的**声明在绑定块里** ✅ —— 快路径 `goto` **跳过声明** ✅ ->
    变量未初始化 ✅ -> 出口 `Py_XDECREF(野指针)` ✅ -> **第二次调用必崩** ✅。
    修法 ✅：这两个声明**提到序言** ✅，绑定块在 FASTCALL 下不再声明 ✅；
 2. `gen.fastcall` 必须在 `emit_binding()` **之前**定 ✅ —— 定晚了 ✅ 绑定块还是按老规则发声明 ✅ -> `C2374` ✅；
@@ -591,10 +591,10 @@ C **25948 -> 18846 行** ✅、构建 **卡死 -> 45.9 秒** ✅；
 
 **根因（已定位 ✅）**：
 - `generate_function` 里会给**每个函数**发一份 `emit_try_handlers()`（错误处按 try 栈分派 ✅，见 codegen:490 ✅）；
-- 但**模块体**（`cratix_run_body`）**没有发** ✅ -> 模块级 try 注册的帧没人分派 ✅ ->
+- 但**模块体**（`crft_run_body`）**没有发** ✅ -> 模块级 try 注册的帧没人分派 ✅ ->
   异常一路冒到模块导入失败 ✅。
 
-**修法** ✅：在模块 init 的 `cratix_error:` 标签后面补
+**修法** ✅：在模块 init 的 `crft_error:` 标签后面补
 `out.extend(module_gen.emit_try_handlers())` ✅（放**正常路径**里会每句都跑一遍分派 ✅）。
 
 **实测** ✅：`try: import attr except ImportError: ok = False` -> **加载成功 ✅ ok = False** ✅；
@@ -679,7 +679,7 @@ Python 的"基类"位置允许放**非类型对象** ✅（靠 `__mro_entries__`
 
 ## 追加：#175 **回退函数不该再套一层装饰器跳板** ✅
 
-**现象** ✅：`pip._vendor.distlib.util` 加载时抛 `cratix: decorated function missing` ✅。
+**现象** ✅：`pip._vendor.distlib.util` 加载时抛 `crft: decorated function missing` ✅。
 
 **根因** ✅：`@contextmanager def tempdir()` 是**生成器** ✅ -> 走**源码回退** ✅，
 但它在 `decorated_functions` 名单里 ✅ -> 模块 init 仍然给它造**跳板** ✅：
@@ -753,7 +753,7 @@ AOT 模块里的相对导入就能解析 ✅）。
 
 ## 追加：#171 **`finally` 体里再出现 `try`** ✅（`C2045 标签重定义` ✅）
 
-**现象** ✅：某个真实包模块报 `C2045: cratix_try_end_0 标签重定义` ✅。
+**现象** ✅：某个真实包模块报 `C2045: crft_try_end_0 标签重定义` ✅。
 
 **根因** ✅：`finally` 体会被**内联多份** ✅（正常路径一份 ✅ + 每个 `return`/`break`/`continue` 各一份 ✅），
 当 finally 体里**自己还有 `try`** 时 ✅，里面的**标签**就跟着被复制 ✅ -> 同一个标签定义多次 ✅。
@@ -780,9 +780,9 @@ AOT 模块里的相对导入就能解析 ✅）。
 
 ## 追加：#170 **「声明」和「清理」必须用同一个判据** ✅
 
-**现象** ✅：`pip._vendor.pygments.lexers.python` 报 `C2065: cratix_shifted 未声明` ✅。
+**现象** ✅：`pip._vendor.pygments.lexers.python` 报 `C2065: crft_shifted 未声明` ✅。
 
-**根因** ✅：`cratix_shifted` 只在 `emit_binding` 的 `if base:` 里**声明** ✅
+**根因** ✅：`crft_shifted` 只在 `emit_binding` 的 `if base:` 里**声明** ✅
 （`base` = "方法描述符模式且首个参数叫 self" ✅），
 但函数出口的**清理段**按 `method_mode` 判 ✅ —— 两者**不是同一个条件** ✅ ->
 方法模式但参数不叫 `self` 的函数 ✅ **不声明却清理** ✅ -> 未声明标识符 ✅。
@@ -790,7 +790,7 @@ AOT 模块里的相对导入就能解析 ✅）。
 **修法** ✅：声明处设一个 `used_shifted = True` ✅，清理段用**这个标记** ✅ ——
 **声明与清理永远成对** ✅。
 
-**探针又报一个新问题（下一轮修 ✅）** ✅：`C2045: cratix_try_end_0 标签重定义` ✅ ——
+**探针又报一个新问题（下一轮修 ✅）** ✅：`C2045: crft_try_end_0 标签重定义` ✅ ——
 某个真实包模块里，**try 的结束标签被定义了两次** ✅（同一函数里两处生成器用了同一个编号 ✅，
 或类体 exec 与函数体共享了计数器 ✅）。
 
@@ -807,7 +807,7 @@ AOT 模块里的相对导入就能解析 ✅）。
 **② 超长字符串字面量** ✅ -> `C2026: 字符串太大` ✅（MSVC 对单个字面量有上限 ✅）。
 修法 ✅：`c_string` / `py_str_expr` 按 **4KB 切段** ✅ —— C 的**相邻字面量自动拼接** ✅，语义不变 ✅。
 
-**③ 类创建函数里的 interned 属性名没声明** ✅ -> `C2065 cratix_an_v_local 未声明` ✅。
+**③ 类创建函数里的 interned 属性名没声明** ✅ -> `C2065 crft_an_v_local 未声明` ✅。
 `static` 是**函数内**变量 ✅ —— 声明在模块 init 里，类创建函数看不见 ✅。
 修法 ✅：在 maker 头部按**实际使用**补 `static` ✅（初始化仍是"用前检查" ✅ 幂等 ✅）。
 
@@ -970,16 +970,16 @@ dunder 走的是**普通属性查找** ✅ -> **单独回退完全有效** ✅�
 if (kwargs == NULL && PyTuple_GET_SIZE(args) == 2) {
     v_a = PyTuple_GET_ITEM(args, 0); Py_INCREF(v_a);
     v_b = PyTuple_GET_ITEM(args, 1); Py_INCREF(v_b);
-    goto cratix_bound_3;
+    goto crft_bound_3;
 }
 <原来的通用绑定>
-cratix_bound_3: ;
+crft_bound_3: ;
 ```
 
 **踩了两个坑（都是崩溃 ✅ 实测 ✅）** ✅：
 
 1. 快路径**放在了局部声明之前** ✅ -> `goto` **跳过带初始化的声明** ✅ ->
-   `cratix_kw` 是**未初始化**的野指针 ✅ -> 后面一判 `cratix_kw != NULL` 就崩 ✅ ✅
+   `crft_kw` 是**未初始化**的野指针 ✅ -> 后面一判 `crft_kw != NULL` 就崩 ✅ ✅
    （修法 ✅：快路径必须放在**所有局部声明之后** ✅）；
 2. **方法描述符（`base=1`）不能用快路径** ✅ —— `self` 的绑定在另一段代码里 ✅，
    跳过它 `v_self` 一直是 NULL ✅ -> 方法体一访问属性就崩 ✅。
@@ -1061,11 +1061,11 @@ cratix_bound_3: ;
 **修法** ✅：把这类条目的**源码**记下来 ✅，建类时**借一个临时类体 exec 一次** ✅：
 
 ```python
-class _CratixAnnTmp:
+class _CrftAnnTmp:
     x: int
 ```
 
-然后 `cls.__annotations__ = _CratixAnnTmp.__annotations__` ✅。
+然后 `cls.__annotations__ = _CrftAnnTmp.__annotations__` ✅。
 
 **踩到的坑** ✅：直接 `exec("x: int", globals, ns)` ✅ ——
 **模块级**注解会写进**模块的** `__annotations__` ✅（不是 `ns` ✅）✅ -> 必须借类体 ✅。
@@ -1083,7 +1083,7 @@ AOT 函数 **56416 -> 56791** ✅（+375 ✅）、比例 **0.960 -> 0.961** ✅�
 （`嵌套定义 170` ✅）—— 想让**外层函数**不再整函数回退 ✅。
 
 **思路** ✅：与类工厂同一招 ✅ —— 合成
-`def _cratix_fn_factory_0(_cratix_cells): <def 源码（捕获名改写成 _cratix_cells[...]）>; return middle` ✅，
+`def _crft_fn_factory_0(_crft_cells): <def 源码（捕获名改写成 _crft_cells[...]）>; return middle` ✅，
 调用点把 cell 字典传进去 ✅ -> 中间层变成**真闭包** ✅（跑 Python ✅，但外层能 AOT ✅）。
 
 **结果** ✅：**基本用例全对** ✅（`use(5) = 35` ✅、`outer(2)(3) = 23` ✅），
@@ -1100,7 +1100,7 @@ AOT 函数 **56416 -> 56791** ✅（+375 ✅）、比例 **0.960 -> 0.961** ✅�
 
 上一轮加的"模块级控制流里的 def" ✅ 只把**它自己**编成模块级原生函数 ✅ ——
 如果它的体里**再嵌套一层 def** ✅（`if x: def outer(): def inner(): ...` ✅），
-那层就没人登记 ✅ -> `嵌套定义（未登记）` ✅（实测 `_cratix_mdef_*` 命中 ✅）。
+那层就没人登记 ✅ -> `嵌套定义（未登记）` ✅（实测 `_crft_mdef_*` 命中 ✅）。
 
 **修法** ✅：把"**谁里面可能有嵌套 def**"列成一张表 ✅ —— 顶层函数 ✅ 类方法 ✅
 **以及模块级控制流里的 def** ✅ —— 然后统一扫 ✅。
@@ -1150,7 +1150,7 @@ AOT 比例 **0.955 -> 0.959** ✅、模块级回退 **80 -> 25** ✅、崩溃 **
 
 **修法** ✅（与模块级 lambda 同一个套路 ✅）：
 
-1. 扫描 `module_stmts` 里的 `FunctionDef` ✅ -> 编成**模块级原生函数** ✅（内部名 `_cratix_mdef_<n>` ✅）；
+1. 扫描 `module_stmts` 里的 `FunctionDef` ✅ -> 编成**模块级原生函数** ✅（内部名 `_crft_mdef_<n>` ✅）；
 2. 在 `def` 语句的位置 ✅ 把**公开名**绑到模块字典 ✅（`PYDICT_SetItem(globals, "run", fn)` ✅）——
    条件分支要不要执行由 C 结构决定 ✅（`if` 不成立就不绑 ✅，与源码一致 ✅）。
 
@@ -1195,19 +1195,19 @@ AOT 比例 **0.952 -> 0.955** ✅、崩溃 **0** ✅。
 
 ## 追加：#141 **`try/finally` 的 handler 里 `break`/`continue`**（从"明确回退"改成真支持 ✅）
 
-**以前** ✅：这形状会生成**非法 C** ✅（`continue` 落在 loop 外 ✅ / `cratix_ldepth_*` 未声明 ✅），
+**以前** ✅：这形状会生成**非法 C** ✅（`continue` 落在 loop 外 ✅ / `crft_ldepth_*` 未声明 ✅），
 所以只能**整函数回退** ✅（#136 的权宜之计 ✅）。
 
 **根因（两条）** ✅：
 
 1. `break`/`continue` 以前直接发 **C 的 `break;` / `continue;`** ✅ ——
    但 **handler 体是函数级生成的** ✅（它要看见外层局部 ✅），那里写 `continue` 是非法的 ✅；
-2. `cratix_ldepth_<n>` / `cratix_lbroke_<n>` 以前声明在**循环块里** ✅ ——
+2. `crft_ldepth_<n>` / `crft_lbroke_<n>` 以前声明在**循环块里** ✅ ——
    handler 体在那个块外 ✅ -> 看不见 ✅。
 
 **修法** ✅：
 
-- 每个循环两个标签 ✅：`cratix_lp_<n>_cont` ✅（每轮末尾 ✅）与 `cratix_lp_<n>_brk` ✅（循环体之后 ✅）——
+- 每个循环两个标签 ✅：`crft_lp_<n>_cont` ✅（每轮末尾 ✅）与 `crft_lp_<n>_brk` ✅（循环体之后 ✅）——
   `break`/`continue` 一律 **`goto`** ✅，于是**在 handler 体里也合法** ✅；
 - 深度/标志变量**提到函数顶部**声明 ✅（handler 体也看得见 ✅）；
 - 标签名**存在循环帧里** ✅ —— 第一版用 `loop_index - 1` 推算 ✅ -> 推导式等路径上**标签重定义**（C2045 ✅）✅。
@@ -1224,7 +1224,7 @@ AOT 比例 **0.952 -> 0.955** ✅、崩溃 **0** ✅。
 
 | # | 现象 | 根因 | 处理 |
 | --- | --- | --- | --- |
-| 136 | `try/finally` 里的 `continue` -> **非法 C**（`continue` 在 loop 外 ✅ / `cratix_ldepth_*` 未声明 ✅）-> **整模块编译失败** ✅ | finally 的收尾代码是**函数级**生成的 ✅，`continue` 不能直接写在那儿 ✅ | **明确回退** ✅（`try/finally 里的 break/continue` ✅）—— 语义正确 ✅、不再拖垮模块 ✅ |
+| 136 | `try/finally` 里的 `continue` -> **非法 C**（`continue` 在 loop 外 ✅ / `crft_ldepth_*` 未声明 ✅）-> **整模块编译失败** ✅ | finally 的收尾代码是**函数级**生成的 ✅，`continue` 不能直接写在那儿 ✅ | **明确回退** ✅（`try/finally 里的 break/continue` ✅）—— 语义正确 ✅、不再拖垮模块 ✅ |
 | 137 | `with A() as a, B() as b:` **段错误** ✅ | **不是 `with` 的锅** ✅ —— 真因是"函数里的类"用了**类工厂** ✅，而工厂把**类定义时还没赋值**的局部当实参传 ✅ -> `PyTuple_SET_ITEM(t, i, NULL)` ✅ -> 段错误 ✅（`class Guard:` 写在 `log = []` **之前** ✅ 是最常见的写法 ✅） | **已修** ✅：类定义前先算"已绑定"的名字集合 ✅（参数 + 之前的赋值 ✅，**不进嵌套作用域** ✅）；有未绑定的捕获就**明确回退** ✅ |
 
 **追加修法（#138 ✅）：类工厂改成"晚绑定"** ✅
@@ -1232,8 +1232,8 @@ AOT 比例 **0.952 -> 0.955** ✅、崩溃 **0** ✅。
 上一版遇到"捕获了还没赋值的局部"就**整函数回退** ✅（正确但损失 459 个函数 ✅）。
 这一版把它**修好**了 ✅，做法与闭包一致 ✅：
 
-1. 把类源码里的**捕获名读取**改写成 `_cratix_cells["名字"]` ✅（复用 `_CellRewriter` ✅ + `ast.unparse` ✅）；
-2. 工厂改成收**一个 cell 字典** ✅：`def _f(_cratix_cells): <类源码>; return 类` ✅；
+1. 把类源码里的**捕获名读取**改写成 `_crft_cells["名字"]` ✅（复用 `_CellRewriter` ✅ + `ast.unparse` ✅）；
+2. 工厂改成收**一个 cell 字典** ✅：`def _f(_crft_cells): <类源码>; return 类` ✅；
 3. 这些名字**同时进外层函数的 cell 字典** ✅（赋值路径会镜像进去 ✅）-> **方法调用时**才取值 ✅。
 
 **实测** ✅：`class Guard:` 写在 `log = []` 之前、方法里用 `log` ✅ -> 现在能 AOT ✅
@@ -1285,10 +1285,10 @@ f-string ✅ / 异常（`else` ✅ `finally` ✅）/ `with` ✅ / 类与属性 �
 
 ```c
 /* 生成器把"初始化"和"第一次使用"绑在一起 ✅ */
-if (cratix_an_v_code == NULL) { cratix_an_v_code = PyUnicode_InternFromString("code"); ... }
-cratix_t2 = PyObject_GetAttr(v_exc, cratix_an_v_code);      /* 第一条分支 ✅ */
+if (crft_an_v_code == NULL) { crft_an_v_code = PyUnicode_InternFromString("code"); ... }
+crft_t2 = PyObject_GetAttr(v_exc, crft_an_v_code);      /* 第一条分支 ✅ */
 ...
-cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 ✅ 但初始化没来过 ✅ */
+crft_t16 = PyObject_GetAttr(v_exc, crft_an_v_code);     /* 另一条分支 ✅ 但初始化没来过 ✅ */
 ```
 
 以前用 `declared_attrs` **去重** ✅ -> 那段初始化只会出现在**函数里第一次用到这个属性名的地方** ✅。
@@ -1326,7 +1326,7 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 **规避** ✅：`examples/notes` 的 `run()` 合并成**一层 try** ✅ —— 行为完全一致 ✅、立即全绿 ✅
 （`probe_frozen.py` **6/6** ✅ + 三条错误路径都打印正确消息 ✅）。
 
-**仍待查** ⬜：两层 try 帧的**弹出/释放**是否在某条路径上不配对（高度怀疑 `cratix_try_types` 的 DECREF ✅）。
+**仍待查** ⬜：两层 try 帧的**弹出/释放**是否在某条路径上不配对（高度怀疑 `crft_try_types` 的 DECREF ✅）。
 
 ## 追加：#131 冻结 exe 的**写文件**路径 ✅（读没问题 ✅）
 
@@ -1340,7 +1340,7 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 | **一条数据** `stats` / `list` ✅ | OK ✅（**读完全正常** ✅） |
 | **`add`（写文件）** ✅ | **0xC0000005 @ python314.dll** ✅ |
 
-**已看到的线索** ✅（`CRATIX_DEBUG=1` ✅）：崩溃前最后一条 VFS 日志是
+**已看到的线索** ✅（`CRFT_DEBUG=1` ✅）：崩溃前最后一条 VFS 日志是
 `GFIBN entry(e.json) cls=3 size=104` ✅ —— 目标文件被当成**包内条目**了 ✅，
 而 `vfs_CreateFileW` 对"包内条目 + 写访问"是**直接 ACCESS_DENIED**（不该崩）✅。
 -> 嫌疑：写路径上还有**别的**入口（`GetFileInformationByHandle` / CRT 重定向 ✅）
@@ -1371,10 +1371,10 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 
 | # | 现象 | 根因 | 状态 |
 | --- | --- | --- | --- |
-| 126 | 同一函数里**两次带关键字的方法调用** ✅ -> `C2374: cratix_kn 重定义` ✅ | 关键字名**内联声明**（`PyObject *cratix_kn = ...` ✅）-> 一个函数里出现两次就重复声明 ✅ | **已修** ✅：改成 `new_tmp()` 临时变量 ✅ |
+| 126 | 同一函数里**两次带关键字的方法调用** ✅ -> `C2374: crft_kn 重定义` ✅ | 关键字名**内联声明**（`PyObject *crft_kn = ...` ✅）-> 一个函数里出现两次就重复声明 ✅ | **已修** ✅：改成 `new_tmp()` 临时变量 ✅ |
 | 127 | 打包后的 exe **收不到命令行参数** ✅（`sys.argv[1:]` 为空 ✅） | `stub.c` 是 `int main(void)` ✅ —— **根本没接 argv** ✅ | **已修** ✅：`GetCommandLineW` + `CommandLineToArgvW` ✅ -> `PyUnicode_FromWideChar` + `PyList_SetItem` -> `sys.argv` ✅（**不改入口点** ✅ —— 改成 `wmain` 实测直接崩 ✅；也不能用 `Py_ssize_t` ✅，stub 不包含 Python.h ✅） |
-| 128 | 带关键字的方法调用**运行期崩** ✅（`box.tag("x", prefix="[", suffix="]")` ✅） | **两个 bug 叠在一起** ✅：(a) `PyTuple_SET_ITEM` **偷走引用** ✅，而临时变量出口又 DECREF 一次 ✅ -> 名字串被过度释放 ✅；(b) 修掉 (a) 之后仍然报 `cratix: unexpected keyword argument` ✅ —— `PyObject_VectorcallMethod` + kwnames 喂给**方法描述符**的布局不对 ✅ | **(a) 已修** ✅（SET_ITEM 后置 NULL ✅）；**(b) 先保正确** ✅：`n_kw > 0` 的方法调用**走通用路径** ✅（`GetAttr` + `Call` ✅），快路径只留给纯位置调用 ✅ |
-| 129 | 差分探针把 `_cratix_*` / `cratix_*` 当成"AOT 多出的名字" ✅ -> `--strict-aot` 直接失败 ✅ | 编译器内部辅助（生成器表达式辅助 ✅ 跳板 ✅ 类工厂 ✅）本来就住在模块命名空间里 ✅ | 探针**只忽略这些前缀** ✅；根因（命名空间污染）留 TODO ✅ |
+| 128 | 带关键字的方法调用**运行期崩** ✅（`box.tag("x", prefix="[", suffix="]")` ✅） | **两个 bug 叠在一起** ✅：(a) `PyTuple_SET_ITEM` **偷走引用** ✅，而临时变量出口又 DECREF 一次 ✅ -> 名字串被过度释放 ✅；(b) 修掉 (a) 之后仍然报 `crft: unexpected keyword argument` ✅ —— `PyObject_VectorcallMethod` + kwnames 喂给**方法描述符**的布局不对 ✅ | **(a) 已修** ✅（SET_ITEM 后置 NULL ✅）；**(b) 先保正确** ✅：`n_kw > 0` 的方法调用**走通用路径** ✅（`GetAttr` + `Call` ✅），快路径只留给纯位置调用 ✅ |
+| 129 | 差分探针把 `_crft_*` / `crft_*` 当成"AOT 多出的名字" ✅ -> `--strict-aot` 直接失败 ✅ | 编译器内部辅助（生成器表达式辅助 ✅ 跳板 ✅ 类工厂 ✅）本来就住在模块命名空间里 ✅ | 探针**只忽略这些前缀** ✅；根因（命名空间污染）留 TODO ✅ |
 | 130 | **`x in Y` 恒为 `False`** ✅、`x not in Y` 恒为 `True` ✅ | 链式比较的 `failed` 是"这一条**不成立**" ✅ —— `in` 的极性写反了 ✅ | `in`：`if (!r) failed = 1` ✅；`not in`：`if (r) failed = 1` ✅。**此前一直没有测试覆盖这个运算符** ✅ |
 
 **教训** ✅：`examples/hello` 这种"最小示例"**验不出应用级问题** ✅ ——
@@ -1385,13 +1385,13 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
 | 124 | 同一用例的加速比在不同轮次里从 **1.03 跳到 1.33** ✅ | 源码版与 AOT 版**分开测** ✅ -> CPU 频率 / 缓存 / 后台负载漂移**只影响其中一侧** ✅ | **交替 + 反向顺序**测量 ✅（源码->AOT->AOT->源码 ✅），取**中位数** ✅，并且**报区间** ✅（`1.35x [1.32~1.40]` ✅） |
-| 125 | `def f(a, *rest)` 每次调用都分配一个空元组 ✅ | 绑定 `*rest` 且没多余参数时走 `PyTuple_New(0)` ✅ | 用**共享的空元组** ✅（`cratix_empty_tuple` ✅）。**CPython 也是返回空元组单例** ✅（`f() is f()` -> `True` ✅）-> 语义一致 ✅ |
+| 125 | `def f(a, *rest)` 每次调用都分配一个空元组 ✅ | 绑定 `*rest` 且没多余参数时走 `PyTuple_New(0)` ✅ | 用**共享的空元组** ✅（`crft_empty_tuple` ✅）。**CPython 也是返回空元组单例** ✅（`f() is f()` -> `True` ✅）-> 语义一致 ✅ |
 
 ## 追加：借用的引用不能放进临时变量 ✅
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 123 | 工厂方案（函数里捕获外层局部的类）**结果正确**但 `del module` / 退出时**访问违例** ✅ | `cratix_t0 = PyDict_GetItemString(...)` 拿的是**借用引用** ✅，而**临时变量出口会 DECREF** ✅ -> 过度释放 ✅（对象被提前/重复释放 ✅） | 借用值**用完立刻置 NULL** ✅（工厂路径 ✅ + 嵌套 def 路径 ✅）。**规则** ✅：临时变量只装"自己的引用" ✅，借用的要么立刻用要么置 NULL ✅ |
+| 123 | 工厂方案（函数里捕获外层局部的类）**结果正确**但 `del module` / 退出时**访问违例** ✅ | `crft_t0 = PyDict_GetItemString(...)` 拿的是**借用引用** ✅，而**临时变量出口会 DECREF** ✅ -> 过度释放 ✅（对象被提前/重复释放 ✅） | 借用值**用完立刻置 NULL** ✅（工厂路径 ✅ + 嵌套 def 路径 ✅）。**规则** ✅：临时变量只装"自己的引用" ✅，借用的要么立刻用要么置 NULL ✅ |
 
 ## 追加：`del` 局部变量 ✅
 
@@ -1420,7 +1420,7 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 111 | `from math import *` 的模块整块回退 ✅，函数里 `sqrt` 被当成"闭包捕获" ✅ | star 导入的名字**不在** `module_bindings` 里 ✅ | 编译期**真导入**那个模块 ✅ 取 `__all__`/`dir()` 补进模块全局 ✅（运行期本来也要导入 ✅）；运行期用 `cratix_import_star` 搬名字 ✅ |
+| 111 | `from math import *` 的模块整块回退 ✅，函数里 `sqrt` 被当成"闭包捕获" ✅ | star 导入的名字**不在** `module_bindings` 里 ✅ | 编译期**真导入**那个模块 ✅ 取 `__all__`/`dir()` 补进模块全局 ✅（运行期本来也要导入 ✅）；运行期用 `crft_import_star` 搬名字 ✅ |
 | 112 | `if cond: class C: ...` 让模块回退 ✅ | 类创建只处理 `tree.body` 顶层 ✅ -> 控制流里的类走到 codegen 就是 `Unsupported` ✅ | 按 (行, 列) 登记源码 ✅ -> 模块体里**就地 exec** ✅（绑定行为与源码一致 ✅） |
 | 113 | 修完还是"取不到源码" ✅ | 模块体是在 **driver** 里就地生成的 ✅，而源码表在 `generate_module_single_phase` 里才挂到模块 gen 上 ✅ -> 太晚 ✅ | 在 **driver 生成模块体之前**挂上去 ✅ |
 
@@ -1438,14 +1438,14 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 107 | `except ValueError: raise`（裸 raise）只能整函数回退 ✅ | 重抛需要"当前异常" ✅，而它只在分派的局部三元组里 ✅（`cratix_et/ev/etb` ✅） | 每函数一个 `cratix_cur_exc` ✅：分派时记下 ✅、handler 结束恢复 ✅；重抛用 `PyErr_SetRaisedException(Py_NewRef(exc))` ✅（保留 traceback ✅） |
+| 107 | `except ValueError: raise`（裸 raise）只能整函数回退 ✅ | 重抛需要"当前异常" ✅，而它只在分派的局部三元组里 ✅（`crft_et/ev/etb` ✅） | 每函数一个 `crft_cur_exc` ✅：分派时记下 ✅、handler 结束恢复 ✅；重抛用 `PyErr_SetRaisedException(Py_NewRef(exc))` ✅（保留 traceback ✅） |
 | 108 | 类体里定义的类让整个类回退 ✅ | 类体是"静态收集"的 ✅（只认方法 / 简单赋值 ✅） | 内层类的**源码 exec** 到模块字典 ✅ -> `SetAttr` 挂到外层类 ✅ -> 删掉临时名 ✅ |
 
 ## 追加：多基类 / 海象 / del / hasattr ✅
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 104 | 多基类编译报 `C2374: cratix_t0 重定义` ✅ | 每个基类各用一个 `FunctionGen` 生成表达式 ✅，临时变量都从 `cratix_t0` 开始 ✅ | 每个基类的临时变量加**前缀** ✅（`cratix_b<i>_tN` ✅） |
+| 104 | 多基类编译报 `C2374: crft_t0 重定义` ✅ | 每个基类各用一个 `FunctionGen` 生成表达式 ✅，临时变量都从 `crft_t0` 开始 ✅ | 每个基类的临时变量加**前缀** ✅（`crft_b<i>_tN` ✅） |
 | 105 | `class Both(Tagged, Other)` 报 `NameError: name 'Tagged' is not defined` ✅ | 类的创建顺序用 `sorted(class_order)` ✅ —— 同一位置的类会退化成**字母序** ✅（Both 排到 Tagged 前面 ✅） | 只按**位置**稳定排序 ✅（同位置保持源码顺序 ✅） |
 | 106 | `hasattr(x, "y")` 放进元组/返回值时 `returned NULL without setting an exception` ✅ | 快路径把 `PyObject_HasAttrString` 的 **int 0/1** 当成 `PyObject*` 存 ✅ -> 非法指针 ✅ | 先取 int ✅，再 `Py_NewRef(has ? Py_True : Py_False)` ✅。**这个 bug 一直没被测到** ✅ |
 
@@ -1453,16 +1453,16 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 100 | 继承的类一创建就 `ValueError: PyObject is NULL` ✅ | 生成的 make 函数里，`cratix_error:` 标签写在了 `return 0;` **之前** ✅ -> 成功路径也 fall through 到 `return -1` ✅ | `return 0;` 在前 ✅、错误标签在后 ✅（每个类单独记住"有没有错误标签" ✅） |
+| 100 | 继承的类一创建就 `ValueError: PyObject is NULL` ✅ | 生成的 make 函数里，`crft_error:` 标签写在了 `return 0;` **之前** ✅ -> 成功路径也 fall through 到 `return -1` ✅ | `return 0;` 在前 ✅、错误标签在后 ✅（每个类单独记住"有没有错误标签" ✅） |
 | 101 | 继承类的 `__init__` 不被调用 ✅ | `PyType_FromSpec` 给的是我们的 `tp_init` ✅；换成 `type()` 创建才有 `slot_tp_init` ✅（它会去查 `__init__` ✅） | 继承类一律走 `type(name, (Base,), ns)` ✅，并且**不做槽位** ✅（布局是基类的 ✅） |
-| 102 | `super()` 报 `RuntimeError: super(): no arguments` ✅ | 零参 `super()` 依赖编译器生成的 `__class__` cell ✅，我们的函数里没有 ✅ | 在方法里把它改写成 `super(本类, self)` ✅（`cratix_type_<类名>` 静态量 ✅ + `self` ✅） |
-| 103 | 基类表达式里的名字没 intern ✅ -> `cratix_key_v_Exception` 未声明 ✅ | 基类表达式是**运行时**求值的 ✅，它的全局名也要进 key 表 ✅ | driver 在建类时把基类表达式里的 Name 也加进 `key_names` ✅ |
+| 102 | `super()` 报 `RuntimeError: super(): no arguments` ✅ | 零参 `super()` 依赖编译器生成的 `__class__` cell ✅，我们的函数里没有 ✅ | 在方法里把它改写成 `super(本类, self)` ✅（`crft_type_<类名>` 静态量 ✅ + `self` ✅） |
+| 103 | 基类表达式里的名字没 intern ✅ -> `crft_key_v_Exception` 未声明 ✅ | 基类表达式是**运行时**求值的 ✅，它的全局名也要进 key 表 ✅ | driver 在建类时把基类表达式里的 Name 也加进 `key_names` ✅ |
 
 ## 追加：类按源码位置创建 ✅
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 98 | 模块体里用类（`register_dialect('excel', excel)`）-> 整个模块回退 ✅（12/20 标准库模块中招 ✅） | 类是在**模块体之后**统一创建的 ✅，而源码是"按顺序执行" ✅ | 每个类生成 `static int cratix_make_<类名>()` ✅ + **前置声明** ✅；模块体按语句行数标记切开 ✅，在类的源码位置插调用 ✅；回退类同位置源码 exec ✅ |
+| 98 | 模块体里用类（`register_dialect('excel', excel)`）-> 整个模块回退 ✅（12/20 标准库模块中招 ✅） | 类是在**模块体之后**统一创建的 ✅，而源码是"按顺序执行" ✅ | 每个类生成 `static int crft_make_<类名>()` ✅ + **前置声明** ✅；模块体按语句行数标记切开 ✅，在类的源码位置插调用 ✅；回退类同位置源码 exec ✅ |
 | 99 | 改完之后**纯类模块**（没有模块体语句）类全消失了 ✅ -> `has no attribute 'Point'` ✅ | 交错逻辑写在 `if module_gen is not None:` 里 ✅ —— 没有模块体就整段跳过 ✅ | 交错逻辑**无条件执行** ✅（模块体为空就是空列表 ✅） |
 
 ## 追加：真实代码体检 ✅
@@ -1488,7 +1488,7 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 90 | `scripts/check.py` 里构建/冒烟两步报 `No module named cratix` ✅ | 子进程是**干净的 Python 环境** ✅（cratix 没装进 site-packages ✅） | 给所有子进程注入 `PYTHONPATH=<repo>/src` ✅ |
+| 90 | `scripts/check.py` 里构建/冒烟两步报 `No module named crft` ✅ | 子进程是**干净的 Python 环境** ✅（crft 没装进 site-packages ✅） | 给所有子进程注入 `PYTHONPATH=<repo>/src` ✅ |
 
 ## 追加：星号解包 ✅
 
@@ -1502,13 +1502,13 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
 | 86 | `out.append(x)` / `d.get(k)` 在循环里很贵 ✅（`control` 只有 1.03× ✅） | 每次都**属性查找 + 造绑定方法 + Vectorcall** ✅ | 类型**精确匹配**才直译 ✅（`PyList_CheckExact` -> `PyList_Append` ✅、`PyDict_CheckExact` -> `PyDict_GetItemWithError` ✅），不匹配退回通用路径 ✅ -> control 1.32× ✅ |
-| 87 | 快路径生成的 C 报 `cratix_an_v_append` 未声明 ✅ | 用了 `attr_ref` 却没先 `emit_attr_name` ✅（那条惰性声明没发出来 ✅） | 快路径开头先 `emit_attr_name(target)` ✅ |
+| 87 | 快路径生成的 C 报 `crft_an_v_append` 未声明 ✅ | 用了 `attr_ref` 却没先 `emit_attr_name` ✅（那条惰性声明没发出来 ✅） | 快路径开头先 `emit_attr_name(target)` ✅ |
 
 ## 追加：生成器表达式捕获 ✅
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 83 | 生成器表达式一旦引用外层局部就整函数回退 ✅ | 合成的是**模块级** Python 函数 ✅，看不见函数局部 ✅ | 合成函数多一个 `_cratix_cells` 首参 ✅；捕获名用 **AST 重写**成 `_cratix_cells["名字"]` ✅（不做字符串替换 ✅）；调用点 functools.partial 绑 cells ✅ |
+| 83 | 生成器表达式一旦引用外层局部就整函数回退 ✅ | 合成的是**模块级** Python 函数 ✅，看不见函数局部 ✅ | 合成函数多一个 `_crft_cells` 首参 ✅；捕获名用 **AST 重写**成 `_crft_cells["名字"]` ✅（不做字符串替换 ✅）；调用点 functools.partial 绑 cells ✅ |
 | 84 | `__file__` 被当成闭包自由变量 ✅ | 模块 dunder 不在 module_bindings 里 ✅ | 作用域分析把模块 dunder 当已知全局 ✅；模块 init 里补上真的 `__file__` ✅ |
 | 85 | if 里定义的嵌套 def 仍回退 ✅ | 只扫了函数体**第一层**语句 ✅ | `_nested_defs` 穿过 if/for/with/try 收集 ✅（不进更深的 def/lambda/class ✅） |
 
@@ -1524,7 +1524,7 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
 | 78 | 有了闭包支持，外层函数仍回退"闭包捕获（自由变量：value）" ✅ | 作用域分析的 `visit_FunctionDef` 直接 `generic_visit` ✅ -> **内层形参/局部**被算成外层的"读" ✅（与 lambda 同一个坑 ✅） | 访问后把"内层新读到的形参 + 内层新绑定的名字"从 reads 里剔掉 ✅ |
-| 79 | 嵌套 def 编译时找不到 cells 字典 ✅ | `cell_names` 按"外层函数名"登记 ✅，但模型里按**内层名**建表 ✅ | 用 `_cratix_owner` 标出外层函数名 ✅ |
+| 79 | 嵌套 def 编译时找不到 cells 字典 ✅ | `cell_names` 按"外层函数名"登记 ✅，但模型里按**内层名**建表 ✅ | 用 `_crft_owner` 标出外层函数名 ✅ |
 | 80 | 带捕获的嵌套 def 一调用就**访问违例** ✅ | cells 字典在**函数入口**预置所有捕获名 ✅ -> 函数体里才赋值的名字此刻是 **NULL** ✅ -> `PyDict_SetItemString(dict, key, NULL)` ✅ | 入口**只预置参数** ✅；函数体里的赋值由**赋值路径镜像**进字典 ✅ |
 
 ## 追加：lambda ✅（以及一个一直藏着的调用 bug ✅）
@@ -1563,14 +1563,14 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
 | 64 | `finally` 里的语句在 `return` 路径上**不执行** ✅ | 我们只在"正常完成"处内联 finally ✅ | 生成一份**行列表** ✅，`return` / `break` / `continue` 之前由内向外内联 ✅ |
-| 65 | 异常路径跑完 finally 后**异常被吞** ✅ | 分派里只执行 finally 体 ✅、没把异常还回去 ✅ | finally 帧的 case 里跑完 `PyErr_Restore(...)` + `goto cratix_error` ✅（**继续抛** ✅） |
+| 65 | 异常路径跑完 finally 后**异常被吞** ✅ | 分派里只执行 finally 体 ✅、没把异常还回去 ✅ | finally 帧的 case 里跑完 `PyErr_Restore(...)` + `goto crft_error` ✅（**继续抛** ✅） |
 | 66 | `break` 把**外层**的 finally 也跑了 ✅ | 直接跑整个 finally 栈 ✅ | 循环开始时记录**栈深** ✅ -> 只跑"循环体内"的 ✅ |
 
 ## 追加：原生方法描述符 ✅
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 62 | 把方法改成描述符后编译报 `C2065: cratix_tb_v_Point_norm2: 未声明的标识符` ✅ | `descriptors` 在**第一个** `for cls` 里算的 ✅，而 Python 的 for **不隔离作用域** ✅ -> 第二个循环用的是**上一个类**的集合 ✅（单类模块里就变成"全不跳过" ✅） | 在**每个** `for cls` 里各自算一次 ✅ |
+| 62 | 把方法改成描述符后编译报 `C2065: crft_tb_v_Point_norm2: 未声明的标识符` ✅ | `descriptors` 在**第一个** `for cls` 里算的 ✅，而 Python 的 for **不隔离作用域** ✅ -> 第二个循环用的是**上一个类**的集合 ✅（单类模块里就变成"全不跳过" ✅） | 在**每个** `for cls` 里各自算一次 ✅ |
 | 63 | 描述符方法在私有方法表里**索引错位** ✅ | 私有 `PyMethodDef` 表已经跳过描述符 ✅，但建 `PyCFunction` 的循环仍按**全量**下标取 ✅ | 用一个**过滤后的列表**建 ✅（`trampoline_methods` ✅） |
 
 **绑定约定** ✅：描述符调用时 `self` 在 **C 的 `self` 参数**里 ✅；`tp_new` 走的是 **unbound** 调用 ✅
@@ -1592,7 +1592,7 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 57 | 模块导入直接 `SystemError: globals must be a real dict` ✅ | 生成器辅助函数用 `PyRun_String` 建 ✅ —— 我把这段放在了 `cratix_globals = PyModule_GetDict(m)` **之前** ✅ | 挪到 globals/builtins/键都就绪**之后** ✅、模块体与类创建**之前** ✅ |
+| 57 | 模块导入直接 `SystemError: globals must be a real dict` ✅ | 生成器辅助函数用 `PyRun_String` 建 ✅ —— 我把这段放在了 `crft_globals = PyModule_GetDict(m)` **之前** ✅ | 挪到 globals/builtins/键都就绪**之后** ✅、模块体与类创建**之前** ✅ |
 | 58 | 大部分生成器表达式仍然**整函数回退** ✅ | 捕获检查把**最外层可迭代对象**里的名字也算成了"引用外层局部" ✅（`sum(x for x in items)` 的 `items` ✅） | 最外层那个不检查 ✅ —— 它本来就在外层作用域求值 ✅ |
 | 59 | 黄金模型跑 `captured`（`x + offset`）报 `NameError: offset` ✅ | `eval` 出来的生成器**没有闭包** ✅ —— 外层名字按**全局**查 ✅ | 求值作用域 = `globals + 外层局部` ✅（只给 locals 不行 ✅） |
 
@@ -1602,7 +1602,7 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 | --- | --- | --- | --- |
 | 52 | AOT 函数的 `__doc__` 是 **None** ✅、`inspect.signature` 直接报 `ValueError` ✅ | `PyMethodDef.ml_doc` 传的是 `NULL` ✅；文本签名压根没生成 ✅ | 生成 `名字(签名)\n--\n\n文档` ✅ -> `__text_signature__` 与 `__doc__` 自动各归各位 ✅ |
 | 53 | 加了签名后 `__text_signature__` 仍是 None ✅、`__doc__` 把整串都吐出来 ✅ | **名字前缀是硬要求** ✅：CPython 先比对 `doc[:len(name)] == name` 且紧跟 `(` ✅ —— 少了名字就解析失败 ✅ | ml_doc 前面加**函数名** ✅ |
-| 54 | 类与方法的 `__doc__` 也是 None ✅、`qualname` 是 `_cratix_tb_Widget_area` ✅ | 类命名空间只放了 `__module__` ✅；跳板函数是动态生成的 ✅、没有 doc/qualname ✅ | 类 `ns` 里塞 `__doc__` ✅；跳板建好后设 `__doc__` / `__qualname__` / `__module__` ✅ |
+| 54 | 类与方法的 `__doc__` 也是 None ✅、`qualname` 是 `_crft_tb_Widget_area` ✅ | 类命名空间只放了 `__module__` ✅；跳板函数是动态生成的 ✅、没有 doc/qualname ✅ | 类 `ns` 里塞 `__doc__` ✅；跳板建好后设 `__doc__` / `__qualname__` / `__module__` ✅ |
 | 55 | 方法签名显示 `(*args, **kwargs)` ✅ | 跳板一律是泛型 ✅（`inspect` 读的是跳板的 code object ✅） | 参数**简单**时（无 `*args`/`**kw`/仅关键字 ✅、默认值都是字面量 ✅）生成**显式参数**的跳板 ✅；否则退回泛型 ✅（**语义优先** ✅） |
 | 56 | 显式跳板仍然退回泛型 ✅ | `builder` 把"没有默认值"填成 **None** ✅（`defaults` 和 `names` 等长 ✅）—— 我按"长度差"算默认值位置 ✅ -> 到处 None ✅ | 直接按**下标**取 ✅，`None` 视为"无默认值" ✅ |
 
@@ -1613,8 +1613,8 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
-| 50 | 带参数的调用**每次泄漏一个引用** ✅（`[1,2,3].count(obj)` 跑 200 轮 → obj 引用 +200 ✅） | `PyObject_Vectorcall(Method)` **只借用参数** ✅ —— 我们却 `Py_INCREF` 进 `cratix_vargs` 后**从不释放** ✅（注释里还写着"会取走参数引用" ✅ 那是错的 ✅） | **不 INCREF** ✅：临时变量本来就持有引用 ✅，由函数/循环末尾的清理统一释放 ✅ |
-| 51 | 潜在**越界写** ✅（未触发但确实 UB ✅） | 带 `PY_VECTORCALL_ARGUMENTS_OFFSET` 时 ✅ 被调方**可以用 `argv[-1]` 当草稿** ✅ —— 我们传的是数组首地址 ✅ → `argv[-1]` 越界 ✅ | 数组多留一格 ✅，参数从下标 1 开始写 ✅，传 `cratix_vargs + 1` ✅ |
+| 50 | 带参数的调用**每次泄漏一个引用** ✅（`[1,2,3].count(obj)` 跑 200 轮 → obj 引用 +200 ✅） | `PyObject_Vectorcall(Method)` **只借用参数** ✅ —— 我们却 `Py_INCREF` 进 `crft_vargs` 后**从不释放** ✅（注释里还写着"会取走参数引用" ✅ 那是错的 ✅） | **不 INCREF** ✅：临时变量本来就持有引用 ✅，由函数/循环末尾的清理统一释放 ✅ |
+| 51 | 潜在**越界写** ✅（未触发但确实 UB ✅） | 带 `PY_VECTORCALL_ARGUMENTS_OFFSET` 时 ✅ 被调方**可以用 `argv[-1]` 当草稿** ✅ —— 我们传的是数组首地址 ✅ → `argv[-1]` 越界 ✅ | 数组多留一格 ✅，参数从下标 1 开始写 ✅，传 `crft_vargs + 1` ✅ |
 
 **顺带的性能收益** ✅（同一次修复 ✅）：少了两组 INCREF/DECREF ✅ ——
 `strings` **0.79× → 0.99×** ✅、`mixed` **0.95× → 0.99×** ✅、`control` **0.98× → 1.05×** ✅。
@@ -1625,7 +1625,7 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 | --- | --- | --- | --- |
 | 46 | 基准同一用例在 0.20~0.40 ms 之间跳 ✅ —— 优化无从判断 ✅ | 基准只**计时一次调用** ✅ 再乘系数 ✅ —— 单次窗口 ~1 µs ✅ 噪声压过信号 ✅ | 计时区间内**真跑一批**（每例 1 万~30 万次 ✅）+ 取最快一轮 ✅ + 报**几何平均** ✅ |
 | 47 | 方法调用密集的循环慢 ✅（`control` 0.56× ✅） | `emit_method_call` **每次调用**都 `PyUnicode_FromString("append")` ✅ —— 循环里就是每轮一次真分配 ✅ | 方法名走**常量池** ✅（`emit_const_piece` ✅）→ `control` **0.56× → 0.98×** ✅ |
-| 48 | 取模块全局/内建名慢 ✅（`mixed` 0.59× ✅） | `cratix_load_name` 每次都 `PyUnicode_InternFromString` ✅ + 两次字典查找 ✅ | 编译期收集名字 ✅ → 模块 init 里 intern 成**静态键** ✅ → 运行时 `cratix_load_key` ✅ → `mixed` **0.59× → 0.95×** ✅ |
+| 48 | 取模块全局/内建名慢 ✅（`mixed` 0.59× ✅） | `crft_load_name` 每次都 `PyUnicode_InternFromString` ✅ + 两次字典查找 ✅ | 编译期收集名字 ✅ → 模块 init 里 intern 成**静态键** ✅ → 运行时 `crft_load_key` ✅ → `mixed` **0.59× → 0.95×** ✅ |
 | 49 | f-string 慢 ✅（`strings` 0.52× ✅） | f-string 的**常量片段**绕过了常量池 ✅（每次 `PyUnicode_FromString` ✅）；单段也白建列表 ✅ | 常量片段走池 ✅ / 单段直接转移 ✅ / 多段 `PyList_New(n)+SET_ITEM` ✅ / 静态格式串走池 ✅ → `strings` **0.52× → 0.79×** ✅ |
 
 ## 追加：常量池 ✅
@@ -1656,7 +1656,7 @@ cratix_t16 = PyObject_GetAttr(v_exc, cratix_an_v_code);     /* 另一条分支 �
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
 | 38 | 推导式一调用就 `SystemError: bad argument to internal function` ✅（object.c ✅） | 循环值绑到**临时变量** ✅，但元素/条件里的名字解析成**函数局部**（从未赋值 ✅ = NULL ✅）→ 把 NULL 交给 `PyNumber_Multiply` ✅ | 推导式建**独立作用域** ✅：目标名 → 专用临时变量 ✅，读名字**由内向外**查 ✅ |
-| 39 | `"-".join([w.upper() for w in words])` 返回 `BBcccCCC` ✅（分隔符变成了 `ccc` ✅） | `cratix_vargs` 是**函数级共享**数组 ✅；方法调用**先填 vargs[0] ✅ 再求参数** ✅ -> 参数里的嵌套调用**覆盖**了接收者槽位 ✅ | **先把所有参数求值完** ✅ 再填 vargs ✅（方法调用 + 函数调用两处 ✅） |
+| 39 | `"-".join([w.upper() for w in words])` 返回 `BBcccCCC` ✅（分隔符变成了 `ccc` ✅） | `crft_vargs` 是**函数级共享**数组 ✅；方法调用**先填 vargs[0] ✅ 再求参数** ✅ -> 参数里的嵌套调用**覆盖**了接收者槽位 ✅ | **先把所有参数求值完** ✅ 再填 vargs ✅（方法调用 + 函数调用两处 ✅） |
 | 40 | 推导式改写外层同名变量 ✅（`x = 100; [x for x in xs]` 之后 x 变了 ✅） | 推导式目标直接写函数局部 ✅ | 目标只写推导式作用域的临时变量 ✅；**最外层可迭代对象**仍在外层作用域求值 ✅ |
 
 **类方法的装饰器怎么做** ✅：原生方法照常 AOT ✅ → 生成**跳板函数**（真 Python 函数 ✅）→

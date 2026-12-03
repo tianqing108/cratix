@@ -36,18 +36,18 @@ def _have_msvc() -> bool:
 class ReproducibleBuildTest(unittest.TestCase):
 
     def test_builds_are_byte_identical(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_repro_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_repro_") as tmp:
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
             init = subprocess.run(
-                [sys.executable, "-m", "cratix", "init", "demo"],
+                [sys.executable, "-m", "crft", "init", "demo"],
                 cwd=tmp, env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=300,
             )
             self.assertEqual(init.returncode, 0, (init.stdout or "") + (init.stderr or ""))
             project = Path(tmp) / "demo"
-            config = project / "cratix.toml"
+            config = project / "crft.toml"
             config.write_text(
                 config.read_text(encoding="utf-8").replace('backend = "pyc"', 'backend = "aot"'),
                 encoding="utf-8",
@@ -56,9 +56,9 @@ class ReproducibleBuildTest(unittest.TestCase):
             for tag in ("cache_a", "cache_b"):
                 for _attempt in range(2):
                     env2 = dict(env)
-                    env2["CRATIX_STDLIB_CACHE"] = str(Path(tmp) / tag)
+                    env2["CRFT_STDLIB_CACHE"] = str(Path(tmp) / tag)
                     build = subprocess.run(
-                        [sys.executable, "-m", "cratix", "build", "--clean"],
+                        [sys.executable, "-m", "crft", "build", "--clean"],
                         cwd=str(project), env=env2, capture_output=True, text=True,
                         encoding="utf-8", errors="replace", timeout=1800,
                     )

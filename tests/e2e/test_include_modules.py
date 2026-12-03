@@ -47,12 +47,12 @@ class IncludeModulesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_include_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_include_")
         cls.proj = Path(cls._tmp.name) / "proj"
         (cls.proj / "app").mkdir(parents=True)
         (cls.proj / "app" / "__init__.py").write_text("", encoding="utf-8")
         (cls.proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-        (cls.proj / "cratix.toml").write_text(
+        (cls.proj / "crft.toml").write_text(
             '[project]\nname = "inc"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
@@ -61,10 +61,10 @@ class IncludeModulesTest(unittest.TestCase):
         )
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-        env.pop("CRATIX_ENTRY", None)
+        env.pop("CRFT_ENTRY", None)
         cls.env = env
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(cls.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
@@ -76,7 +76,7 @@ class IncludeModulesTest(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_01_report_lists_declared_package(self):
-        report = json.loads((self.proj / "build" / "cratix" / "report.json").read_text(encoding="utf-8"))
+        report = json.loads((self.proj / "build" / "crft" / "report.json").read_text(encoding="utf-8"))
         self.assertIn("pluggy", report.get("third_party_tops") or [])
 
     def test_02_payload_contains_declared_package(self):
@@ -91,8 +91,8 @@ class IncludeModulesTest(unittest.TestCase):
         self.assertIsNotNone(exe, "没找到产物")
         env = dict(self.env)
         env.pop("PYTHONPATH", None)
-        env.pop("CRATIX_ENTRY", None)
-        env.pop("CRATIX_ALLOW_USER_SITE", None)
+        env.pop("CRFT_ENTRY", None)
+        env.pop("CRFT_ALLOW_USER_SITE", None)
         proc = subprocess.run([str(exe)], env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=300)
         out = (proc.stdout or "") + (proc.stderr or "")

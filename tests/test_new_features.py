@@ -16,7 +16,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.compiler import driver, loader  # noqa: E402
+from crft.compiler import driver, loader  # noqa: E402
 
 
 class _Base(unittest.TestCase):
@@ -24,7 +24,7 @@ class _Base(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="cratix_new_"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="crft_new_"))
         source = cls.tmp / "new_mod.py"
         source.write_text(textwrap.dedent(cls.SOURCE), encoding="utf-8")
         cls.mc = driver.compile_module(source, "new_mod")

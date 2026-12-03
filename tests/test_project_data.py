@@ -11,7 +11,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.packaging.payload import collect_project_data
+from crft.packaging.payload import collect_project_data
 
 
 class ProjectDataCollectTest(unittest.TestCase):

@@ -74,7 +74,7 @@ DOCS_MAIN = (
     "\n"
     "def main():\n"
     "    doc = docx.Document()\n"
-    "    doc.add_paragraph('hello cratix')\n"
+    "    doc.add_paragraph('hello crft')\n"
     "    buf = io.BytesIO()\n"
     "    doc.save(buf)\n"
     "    loaded = docx.Document(io.BytesIO(buf.getvalue()))\n"
@@ -112,12 +112,12 @@ class RealPackagesTest(unittest.TestCase):
 
     @unittest.skipUnless(_have_packages(), "需要 packaging 与 pygments")
     def test_packaging_and_pygments_run_aot(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_real_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_real_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(MAIN, encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "realpkg"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n',
@@ -125,9 +125,9 @@ class RealPackagesTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=3600,
             )
@@ -146,12 +146,12 @@ class RealPackagesTest(unittest.TestCase):
 
     @unittest.skipUnless(_have_docs_packages(), "需要 python-docx 与 pypdf")
     def test_pypdf_and_docx_run_aot(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_real_docs_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_real_docs_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(DOCS_MAIN, encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "realdocs"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n',
@@ -159,9 +159,9 @@ class RealPackagesTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=3600,
             )
@@ -175,17 +175,17 @@ class RealPackagesTest(unittest.TestCase):
                                  encoding="utf-8", errors="replace", timeout=240)
             blob = (run.stdout or "") + (run.stderr or "")
             self.assertEqual(run.returncode, 0, blob[-2000:])
-            self.assertIn("docx_text=hello cratix", run.stdout or "", blob[-2000:])
+            self.assertIn("docx_text=hello crft", run.stdout or "", blob[-2000:])
             self.assertIn("pdf_pages=1", run.stdout or "", blob[-2000:])
 
     @unittest.skipUnless(_have_native_packages(), "需要 Pillow 与 PyMySQL")
     def test_pillow_and_pymysql_run_aot(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_real_native_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_real_native_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(NATIVE_MAIN, encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "realnative"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n',
@@ -193,9 +193,9 @@ class RealPackagesTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=3600,
             )

@@ -1,13 +1,13 @@
 # hello —— 最小示例
 
-演示 cratix 的最小可用形态：一个入口函数 + 一次 `print`。
+演示 crft 的最小可用形态：一个入口函数 + 一次 `print`。
 
 ## 构建
 
 ```powershell
 $env:PYTHONPATH = "../..\src"
-python -m cratix build --config cratix.toml               # 默认 pyc 后端
-python -m cratix build --config cratix.toml --backend aot --strict-aot   # 自研编译器 + 严格模式
+python -m crft build --config crft.toml               # 默认 pyc 后端
+python -m crft build --config crft.toml --backend aot --strict-aot   # 自研编译器 + 严格模式
 ```
 
 产物在 `build/public/hello_0.1.0.exe`（另有 onedir 目录形态）。
@@ -15,10 +15,10 @@ python -m cratix build --config cratix.toml --backend aot --strict-aot   # 自�
 ## 自检
 
 ```powershell
-python -m cratix verify --config cratix.toml --zero-disk     # 零落盘
-python -m cratix verify --config cratix.toml --no-console    # 无标准句柄启动
-python -m cratix verify --config cratix.toml --entry         # 跑**应用真实入口**（默认只跑内置冒烟入口）
-python -m cratix explain                                     # 每个函数是否 AOT、为什么回退
+python -m crft verify --config crft.toml --zero-disk     # 零落盘
+python -m crft verify --config crft.toml --no-console    # 无标准句柄启动
+python -m crft verify --config crft.toml --entry         # 跑**应用真实入口**（默认只跑内置冒烟入口）
+python -m crft explain                                     # 每个函数是否 AOT、为什么回退
 ```
 
 ## 说明

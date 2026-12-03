@@ -1,4 +1,4 @@
-"""不变量 7：`stub/stub.c` 是 cratix 自有文件，`vendor_sync` 用标记校验保护它。
+"""不变量 7：`stub/stub.c` 是 crft 自有文件，`vendor_sync` 用标记校验保护它。
 
 这里不跑真正的同步（会动一大堆 vendored 文件），只校验**标记本身**：
 1. 必备改造标记都在；
@@ -12,12 +12,12 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STUB_C = ROOT / 'src' / 'cratix' / 'stub' / 'stub.c'
+STUB_C = ROOT / 'src' / 'crft' / 'stub' / 'stub.c'
 VENDOR_SYNC = ROOT / 'scripts' / 'vendor_sync.py'
 
 
 def _load_vendor_sync():
-    spec = importlib.util.spec_from_file_location('cratix_vendor_sync', VENDOR_SYNC)
+    spec = importlib.util.spec_from_file_location('crft_vendor_sync', VENDOR_SYNC)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

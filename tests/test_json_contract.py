@@ -46,7 +46,7 @@ def _run(args, cwd) -> subprocess.CompletedProcess:
     env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
     env["PYTHONIOENCODING"] = "utf-8"
     return subprocess.run(
-        [sys.executable, "-m", "cratix"] + args,
+        [sys.executable, "-m", "crft"] + args,
         cwd=str(cwd), env=env, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=1800,
     )
@@ -82,13 +82,13 @@ class JsonContractTest(unittest.TestCase):
 
     def test_build_and_verify(self):
         # **在临时目录里建一个最小工程**：不动仓库里的示例（构建会写 build/）。
-        with tempfile.TemporaryDirectory(prefix="cratix_json_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_json_") as tmp:
             root = Path(tmp)
             pkg = root / "jsonapp"
             pkg.mkdir()
             (pkg / "__init__.py").write_text("", encoding="utf-8")
             (pkg / "app.py").write_text("def main():\n    return 0\n", encoding="utf-8")
-            (root / "cratix.toml").write_text(
+            (root / "crft.toml").write_text(
                 "[project]\nname = \"jsonapp\"\nversion = \"1.0.0\"\nentry = \"jsonapp.app:main\"\n"
                 "\n[build]\ntargets = [\"onedir\"]\nconsole = true\n"
                 "\n[compiler]\nbackend = \"pyc\"\n",

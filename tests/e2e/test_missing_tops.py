@@ -42,14 +42,14 @@ MYPKG = "try:\n    from . import nope\nexcept ImportError:\n    nope = None\n"
 class MissingTopsTest(unittest.TestCase):
 
     def test_missing_third_party_is_reported_not_fatal(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_missing_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_missing_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(APP, encoding="utf-8")
             (proj / "mypkg").mkdir()
             (proj / "mypkg" / "__init__.py").write_text(MYPKG, encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "miss"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -57,9 +57,9 @@ class MissingTopsTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -67,7 +67,7 @@ class MissingTopsTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, out[-1500:])
             self.assertIn("警告", out)
             self.assertIn("totally_missing_mod", out)
-            report = json.loads((proj / "build" / "cratix" / "report.json").read_text(encoding="utf-8"))
+            report = json.loads((proj / "build" / "crft" / "report.json").read_text(encoding="utf-8"))
             self.assertEqual(report.get("missing_tops"), ["totally_missing_mod"])
             exe = next((proj / "build").rglob("miss_0.1.0.exe"), None)
             self.assertIsNotNone(exe, "没找到产物")

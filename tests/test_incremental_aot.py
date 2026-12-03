@@ -24,7 +24,7 @@ CHILD = r"""
 import json, sys
 from pathlib import Path
 from unittest import mock
-from cratix.compiler import aot, driver
+from crft.compiler import aot, driver
 
 root = Path(sys.argv[1])
 source = root / "one.py"
@@ -48,7 +48,7 @@ print(json.dumps({
 class IncrementalSummaryTest(unittest.TestCase):
 
     def test_second_build_skips_frontend(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_inc_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_inc_") as tmp:
             root = Path(tmp)
             script = root / "child.py"
             script.write_text(CHILD, encoding="utf-8")

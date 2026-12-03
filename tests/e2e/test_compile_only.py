@@ -1,4 +1,4 @@
-"""`cratix build --compile-only` ✅ —— 只编不打包 ✅（CI 里验 AOT 覆盖率 ✅）。"""
+"""`crft build --compile-only` ✅ —— 只编不打包 ✅（CI 里验 AOT 覆盖率 ✅）。"""
 from __future__ import annotations
 
 import json
@@ -34,20 +34,20 @@ class CompileOnlyTest(unittest.TestCase):
         (root / "app").mkdir(parents=True)
         (root / "app" / "__init__.py").write_text("", encoding="utf-8")
         (root / "app" / "main.py").write_text(source, encoding="utf-8")
-        (root / "cratix.toml").write_text(CONFIG, encoding="utf-8")
+        (root / "crft.toml").write_text(CONFIG, encoding="utf-8")
 
     def _build(self, root: Path, *extra: str):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         env["PYTHONIOENCODING"] = "utf-8"
         return subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml", "--compile-only", *extra],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml", "--compile-only", *extra],
             cwd=str(root), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=900,
         )
 
     def test_compile_only_success_writes_report_without_product(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_conly_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_conly_") as tmp:
             root = Path(tmp)
             self._project(root, GOOD)
             proc = self._build(root)
@@ -56,13 +56,13 @@ class CompileOnlyTest(unittest.TestCase):
             self.assertIn("仅编译", proc.stdout or "")
             # **不打包** ✅：产物目录里不该有 exe ✅
             self.assertFalse(any((root / "build" / "public").glob("*.exe")) if (root / "build" / "public").is_dir() else False)
-            report = json.loads((root / "build" / "cratix" / "report.json").read_text(encoding="utf-8"))
+            report = json.loads((root / "build" / "crft" / "report.json").read_text(encoding="utf-8"))
             self.assertTrue(report["compile_only"])
             self.assertEqual(report["artifacts"], [])
             self.assertEqual(report["aot"]["functions_fallback"], 0)
 
     def test_compile_only_strict_fails_on_generator(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_conly2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_conly2_") as tmp:
             root = Path(tmp)
             self._project(root, BAD)
             proc = self._build(root)
@@ -70,7 +70,7 @@ class CompileOnlyTest(unittest.TestCase):
             # 严格 AOT 失败 = 构建失败 ✅（EXIT_BUILD_FAIL = 1 ✅，不是用法错误 ✅）
             self.assertEqual(proc.returncode, 1, blob[-1500:])
             self.assertIn("严格 AOT 失败", blob)
-            report = json.loads((root / "build" / "cratix" / "report.json").read_text(encoding="utf-8"))
+            report = json.loads((root / "build" / "crft" / "report.json").read_text(encoding="utf-8"))
             self.assertGreater(report["aot"]["functions_fallback"], 0)
 
 

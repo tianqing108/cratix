@@ -48,13 +48,13 @@ def _build(root: Path, console: bool) -> Path:
     pkg.mkdir(parents=True, exist_ok=True)
     (pkg / "__init__.py").write_text("", encoding="utf-8")
     (pkg / "app.py").write_text(APP, encoding="utf-8")
-    (root / "cratix.toml").write_text(
+    (root / "crft.toml").write_text(
         CONFIG_TEMPLATE.replace("__CONSOLE__", "true" if console else "false"), encoding="utf-8")
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
     env["PYTHONIOENCODING"] = "utf-8"
     proc = subprocess.run(
-        [sys.executable, "-m", "cratix", "build"],
+        [sys.executable, "-m", "crft", "build"],
         cwd=str(root), env=env, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=1800,
     )
@@ -70,7 +70,7 @@ def _build(root: Path, console: bool) -> Path:
 class SubsystemTest(unittest.TestCase):
 
     def test_console_and_gui_subsystems(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_sub_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_sub_") as tmp:
             root = Path(tmp)
             gui = _build(root, console=False)
             self.assertEqual(_pe_subsystem(gui), 2, "console=false 应该编成 GUI 子系统（2）")
@@ -80,7 +80,7 @@ class SubsystemTest(unittest.TestCase):
             )
             self.assertEqual(run.returncode, 0, "GUI 产物起不来：" + (run.stdout or "") + (run.stderr or ""))
 
-        with tempfile.TemporaryDirectory(prefix="cratix_sub_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_sub_") as tmp:
             root = Path(tmp)
             con = _build(root, console=True)
             self.assertEqual(_pe_subsystem(con), 3, "console=true 应该编成控制台子系统（3）")

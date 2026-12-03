@@ -2,7 +2,7 @@
 
 以前：`--strict-aot` 失败只说"1 个函数回退"，然后打一行 **`包名 -> 没有可 AOT 化的函数`** ——
 那是**空 `__init__.py`** 的噪声（它本来就没有函数），既不说明是**哪个函数**、也不说**为什么**，
-用户只能再跑一次 `cratix explain`。
+用户只能再跑一次 `crft explain`。
 
 现在：直接把回退的**函数名 + 原因**打出来（最多 10 条，白名单放行的跳过），
 空的 `__init__.py` 不再出现在失败列表里。
@@ -31,20 +31,20 @@ def _have_msvc() -> bool:
 class StrictAotMessageTest(unittest.TestCase):
 
     def test_message_lists_function_and_reason(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_strict_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_strict_") as tmp:
             root = Path(tmp)
             pkg = root / "strictapp"
             pkg.mkdir()
             # 空 `__init__.py` —— 以前它会变成一行噪声
             (pkg / "__init__.py").write_text("", encoding="utf-8")
             (pkg / "app.py").write_text(APP_SOURCE, encoding="utf-8")
-            (root / "cratix.toml").write_text(CONFIG, encoding="utf-8")
+            (root / "crft.toml").write_text(CONFIG, encoding="utf-8")
 
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--strict-aot", "--compile-only"],
+                [sys.executable, "-m", "crft", "build", "--strict-aot", "--compile-only"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )

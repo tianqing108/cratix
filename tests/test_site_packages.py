@@ -15,8 +15,8 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.build.pipeline import _site_packages
-from cratix.packaging.payload import _site_roots
+from crft.build.pipeline import _site_packages
+from crft.packaging.payload import _site_roots
 
 
 class SitePackagesTest(unittest.TestCase):

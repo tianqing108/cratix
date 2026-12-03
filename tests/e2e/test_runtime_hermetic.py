@@ -5,7 +5,7 @@
 
 约定：
 - 默认：用户 site 从 sys.path 摘掉 -> ModuleNotFoundError（明确失败）；
-- `CRATIX_ALLOW_USER_SITE=1`：显式放行（插件式加载等场景）。
+- `CRFT_ALLOW_USER_SITE=1`：显式放行（插件式加载等场景）。
 """
 from __future__ import annotations
 
@@ -56,12 +56,12 @@ class HermeticRuntimeTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_hermetic_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_hermetic_")
         cls.proj = Path(cls._tmp.name) / "proj"
         (cls.proj / "app").mkdir(parents=True)
         (cls.proj / "app" / "__init__.py").write_text("", encoding="utf-8")
         (cls.proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-        (cls.proj / "cratix.toml").write_text(
+        (cls.proj / "crft.toml").write_text(
             '[project]\nname = "hermetic"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -69,11 +69,11 @@ class HermeticRuntimeTest(unittest.TestCase):
         )
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-        env.pop("CRATIX_ENTRY", None)
-        env.pop("CRATIX_ALLOW_USER_SITE", None)
+        env.pop("CRFT_ENTRY", None)
+        env.pop("CRFT_ALLOW_USER_SITE", None)
         cls.env = env
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(cls.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
@@ -90,8 +90,8 @@ class HermeticRuntimeTest(unittest.TestCase):
 
     def _run(self, extra_env=None):
         env = dict(self.env)
-        env.pop("CRATIX_ENTRY", None)
-        env.pop("CRATIX_ALLOW_USER_SITE", None)
+        env.pop("CRFT_ENTRY", None)
+        env.pop("CRFT_ALLOW_USER_SITE", None)
         env.pop("PYTHONPATH", None)  # 只靠载荷 + 解释器默认路径
         env.update(extra_env or {})
         return subprocess.run([str(self.exe)], env=env, capture_output=True, text=True,
@@ -104,7 +104,7 @@ class HermeticRuntimeTest(unittest.TestCase):
         self.assertIn("missing:No module named 'pluggy'", out)
 
     def test_02_allow_user_site_escape_hatch(self):
-        proc = self._run({"CRATIX_ALLOW_USER_SITE": "1"})
+        proc = self._run({"CRFT_ALLOW_USER_SITE": "1"})
         out = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 0, out[-1200:])
         self.assertIn("pluggy-from=", out)
@@ -126,7 +126,7 @@ class HermeticRuntimeTest(unittest.TestCase):
     # **启动期隔离**：sitecustomize 在 Py_Initialize 里就会被执行（比引导模块早）。
     # stub 在映射解释器之前用 _wputenv_s 设 PYTHONNOUSERSITE，把这条路也堵上。
     def test_03_sitecustomize_not_executed_by_default(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_sitecustom_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_sitecustom_") as tmp:
             root = Path(tmp)
             userbase = self._userbase_with_sitecustomize(root)
             marker = root / "default.marker"
@@ -136,12 +136,12 @@ class HermeticRuntimeTest(unittest.TestCase):
             self.assertFalse(marker.exists(), "默认不应执行宿主用户 site 的 sitecustomize")
 
     def test_04_sitecustomize_runs_when_allowed(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_sitecustom2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_sitecustom2_") as tmp:
             root = Path(tmp)
             userbase = self._userbase_with_sitecustomize(root)
             marker = root / "allowed.marker"
             proc = self._run({"PYTHONUSERBASE": str(userbase), "HERMETIC_MARKER": str(marker),
-                              "CRATIX_ALLOW_USER_SITE": "1"})
+                              "CRFT_ALLOW_USER_SITE": "1"})
             self.assertIn(proc.returncode, (0, 5), (proc.stdout or "") + (proc.stderr or ""))
             self.assertTrue(marker.exists(), "放行时应执行宿主用户 site 的 sitecustomize")
 

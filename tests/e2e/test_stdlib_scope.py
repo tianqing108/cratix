@@ -32,7 +32,7 @@ APP = (
     "\n"
     "\n"
     "def main():\n"
-    "    digest = hashlib.sha256(b\"cratix\").hexdigest()[:8]\n"
+    "    digest = hashlib.sha256(b\"crft\").hexdigest()[:8]\n"
     "    print(\"hash\", digest)\n"
     "    print(\"b64\", base64.b64encode(b\"ok\").decode())\n"
     "    print(\"date\", datetime.date(2026, 11, 30).isoformat())\n"
@@ -45,12 +45,12 @@ APP = (
 class StdlibScopeTest(unittest.TestCase):
 
     def test_closure_scope_builds_runs_and_shrinks(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_stdscope_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_stdscope_") as tmp:
             root = Path(tmp)
             (root / "app").mkdir(parents=True)
             (root / "app" / "__init__.py").write_text("", encoding="utf-8")
             (root / "app" / "main.py").write_text(APP, encoding="utf-8")
-            (root / "cratix.toml").write_text(
+            (root / "crft.toml").write_text(
                 '[project]\nname = "stdscope"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
@@ -61,7 +61,7 @@ class StdlibScopeTest(unittest.TestCase):
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
             build = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -77,7 +77,7 @@ class StdlibScopeTest(unittest.TestCase):
             self.assertIn("date 2026-11-30", run.stdout or "")
             self.assertIn('json {"n": 3}', run.stdout or "")
             probe = subprocess.run(
-                [sys.executable, "-m", "cratix", "payload", "--exe", str(exe), "--top", "200", "--json"],
+                [sys.executable, "-m", "crft", "payload", "--exe", str(exe), "--top", "200", "--json"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=300,
             )

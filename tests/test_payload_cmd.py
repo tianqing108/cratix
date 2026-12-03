@@ -1,4 +1,4 @@
-"""`cratix payload` ✅ —— 载荷体积解读（条目/类别/顶层目录/最大值）✅。"""
+"""`crft payload` ✅ —— 载荷体积解读（条目/类别/顶层目录/最大值）✅。"""
 from __future__ import annotations
 
 import json
@@ -31,13 +31,13 @@ class PayloadCommandTest(unittest.TestCase):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         return subprocess.run(
-            [sys.executable, "-m", "cratix", "payload", *args],
+            [sys.executable, "-m", "crft", "payload", *args],
             env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=300,
         )
 
     def test_payload_json_counts(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_payload_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_payload_") as tmp:
             payload = Path(tmp) / "payload.zip"
             _make_payload(payload)
             proc = self._run(["--payload", str(payload), "--top", "3", "--json"])
@@ -63,7 +63,7 @@ class PayloadCommandTest(unittest.TestCase):
             self.assertEqual(data["top_entries"][0]["name"], "native/python314.dll")
 
     def test_missing_payload_is_usage_error(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_payload2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_payload2_") as tmp:
             proc = self._run(["--payload", str(Path(tmp) / "nope.zip"), "--json"])
             self.assertEqual(proc.returncode, 2, (proc.stdout or "") + (proc.stderr or ""))
             self.assertIn("找不到载荷", proc.stderr or "")

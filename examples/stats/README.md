@@ -5,13 +5,13 @@
 ## 它覆盖了什么
 
 枚举（`enum.Enum`）、类与实例属性、`try/except/finally`、`argparse`、`json`、`pathlib`、f-string 与 `%` 格式化 ——
-也就是 cratix 这些年支持的主要语法面。
+也就是 crft 这些年支持的主要语法面。
 
 ## 构建
 
 ```powershell
 $env:PYTHONPATH = "../..\src"
-python -m cratix build --config cratix.toml --backend aot --strict-aot
+python -m crft build --config crft.toml --backend aot --strict-aot
 ```
 
 ## 运行
@@ -22,11 +22,11 @@ python -m cratix build --config cratix.toml --backend aot --strict-aot
 ```
 
 > **相对路径直接可用**：打包产物默认保留调用者的工作目录。
-> 如果你需要「锚定到 exe 旁边」（GUI 读自身资源常见），设 `CRATIX_CHDIR_EXE_DIR=1`。
+> 如果你需要「锚定到 exe 旁边」（GUI 读自身资源常见），设 `CRFT_CHDIR_EXE_DIR=1`。
 
 ## 自检
 
 ```powershell
-python -m cratix explain                       # 这个示例应当是 100% AOT（0 回退）
-python -m cratix verify --config cratix.toml --entry
+python -m crft explain                       # 这个示例应当是 100% AOT（0 回退）
+python -m crft verify --config crft.toml --entry
 ```

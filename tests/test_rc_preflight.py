@@ -8,7 +8,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from cratix.packaging.stubbuild import find_rc_exe
+from crft.packaging.stubbuild import find_rc_exe
 
 
 class FindRcTest(unittest.TestCase):

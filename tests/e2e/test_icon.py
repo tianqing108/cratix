@@ -39,14 +39,14 @@ def _icon_count(exe: Path) -> int:
 class IconTest(unittest.TestCase):
 
     def test_icon_is_embedded(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_icon_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_icon_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(
                 "def main():\n    print('icon-app')\n    return 0\n", encoding="utf-8")
             (proj / "app.ico").write_bytes(base64.b64decode(ICO_B64))
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "iconapp"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\nicon = "app.ico"\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -54,9 +54,9 @@ class IconTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -73,7 +73,7 @@ class IconTest(unittest.TestCase):
 
     def test_icon_change_rebuilds_stub(self):
         """换图标必须重编 stub（指纹覆盖图标内容），削掉的错误是“旧 stub 被复用”✅。"""
-        with tempfile.TemporaryDirectory(prefix="cratix_icon2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_icon2_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
@@ -88,9 +88,9 @@ class IconTest(unittest.TestCase):
             def build():
                 env = dict(os.environ)
                 env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-                env.pop("CRATIX_ENTRY", None)
+                env.pop("CRFT_ENTRY", None)
                 proc = subprocess.run(
-                    [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                    [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                     cwd=str(proj), env=env, capture_output=True, text=True,
                     encoding="utf-8", errors="replace", timeout=1800,
                 )
@@ -100,7 +100,7 @@ class IconTest(unittest.TestCase):
                 self.assertIsNotNone(exe, "没找到产物")
                 return exe, out
 
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "iconapp"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\nicon = "a.ico"\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -110,8 +110,8 @@ class IconTest(unittest.TestCase):
             sha1 = __import__("hashlib").sha256(first.read_bytes()).hexdigest()
             self.assertEqual(_icon_count(first), 1)
 
-            text = (proj / "cratix.toml").read_text(encoding="utf-8").replace('icon = "a.ico"', 'icon = "b.ico"')
-            (proj / "cratix.toml").write_text(text, encoding="utf-8")
+            text = (proj / "crft.toml").read_text(encoding="utf-8").replace('icon = "a.ico"', 'icon = "b.ico"')
+            (proj / "crft.toml").write_text(text, encoding="utf-8")
             second, out2 = build()
             sha2 = __import__("hashlib").sha256(second.read_bytes()).hexdigest()
             self.assertNotEqual(sha1, sha2, "换图标后产物必须变（旧 stub 不能复用）")

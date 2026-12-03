@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 sys.path.insert(0, str(SRC))
 
-from cratix.compiler import driver, loader  # noqa: E402
+from crft.compiler import driver, loader  # noqa: E402
 
 SOURCE = """
 from dataclasses import dataclass
@@ -60,7 +60,7 @@ def _have_msvc() -> bool:
 class DataclassWriteConsistencyGapTest(unittest.TestCase):
 
     def test_python_view_sees_aot_write(self):
-        root = Path(tempfile.mkdtemp(prefix="cratix_dcwrite_"))
+        root = Path(tempfile.mkdtemp(prefix="crft_dcwrite_"))
         src_path = root / "dcwrite_mod.py"
         src_path.write_text(SOURCE, encoding="utf-8")
         mc = driver.compile_module(src_path, "dcwrite_mod")

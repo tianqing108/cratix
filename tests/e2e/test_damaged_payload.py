@@ -1,7 +1,7 @@
 """载荷**缺失/损坏**时必须优雅失败 —— 不能静默退出或崩溃。
 
 真实场景：目录发行版漏拷 `payload.zip`、下载被截断、杀软把文件改坏。
-约定：退出码 2（运行期失败）+ stdout 一行 `[cratix] 启动失败：…` + 不弹窗不挂起。
+约定：退出码 2（运行期失败）+ stdout 一行 `[crft] 启动失败：…` + 不弹窗不挂起。
 """
 from __future__ import annotations
 
@@ -30,12 +30,12 @@ class DamagedPayloadTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_damage_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_damage_")
         cls.proj = Path(cls._tmp.name) / "proj"
         (cls.proj / "app").mkdir(parents=True)
         (cls.proj / "app" / "__init__.py").write_text("", encoding="utf-8")
         (cls.proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-        (cls.proj / "cratix.toml").write_text(
+        (cls.proj / "crft.toml").write_text(
             '[project]\nname = "dmg"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onedir"]\nconsole = true\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -45,7 +45,7 @@ class DamagedPayloadTest(unittest.TestCase):
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         cls.env = env
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(cls.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )

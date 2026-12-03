@@ -1,7 +1,7 @@
-"""`cratix cache` 的 e2e（#439）：看体积 / 按名字清 / 清完还能构建 ✅。
+"""`crft cache` 的 e2e（#439）：看体积 / 按名字清 / 清完还能构建 ✅。
 
 为什么单独测：`cache clear` 是**删东西**的命令 ✅ —— 删错目录、或清完构建起不来 ✅，
-用户会直接丢工作环境 ✅。这里把三处缓存都指到临时目录（`CRATIX_*_CACHE` ✅）再验 ✅。
+用户会直接丢工作环境 ✅。这里把三处缓存都指到临时目录（`CRFT_*_CACHE` ✅）再验 ✅。
 """
 from __future__ import annotations
 
@@ -26,24 +26,24 @@ class CacheCommandTest(unittest.TestCase):
 
     def _run(self, args, cwd, env):
         return subprocess.run(
-            [sys.executable, "-m", "cratix"] + args,
+            [sys.executable, "-m", "crft"] + args,
             cwd=str(cwd), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
 
     def test_cache_list_and_clear(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_cache_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_cache_") as tmp:
             root = Path(tmp)
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
-            env["CRATIX_STDLIB_CACHE"] = str(root / "caches" / "stdlib")
-            env["CRATIX_COMPRESS_CACHE"] = str(root / "caches" / "compress")
-            env["CRATIX_STUB_CACHE"] = str(root / "caches" / "stub")
+            env["CRFT_STDLIB_CACHE"] = str(root / "caches" / "stdlib")
+            env["CRFT_COMPRESS_CACHE"] = str(root / "caches" / "compress")
+            env["CRFT_STUB_CACHE"] = str(root / "caches" / "stub")
             init = self._run(["init", "demo"], tmp, env)
             self.assertEqual(init.returncode, 0, (init.stdout or "") + (init.stderr or ""))
             project = root / "demo"
-            config = project / "cratix.toml"
+            config = project / "crft.toml"
             config.write_text(
                 config.read_text(encoding="utf-8").replace('backend = "pyc"', 'backend = "aot"'),
                 encoding="utf-8",

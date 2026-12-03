@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from cratix.packaging.payload import _canonical_code, _canonicalize_pyc  # noqa: E402
+from crft.packaging.payload import _canonical_code, _canonicalize_pyc  # noqa: E402
 
 
 def _fake_pyc(code: types.CodeType) -> bytes:

@@ -2,7 +2,7 @@
 
 历史 bug ✅：bootstrap 无条件 `os.chdir(exe 目录)` ✅，
 于是**任何命令行工具的相对路径都失效** ✅（实测：`stats.exe samples/a.json` 找不到文件 ✅）。
-现在默认**不动 CWD** ✅；需要锚定的应用显式设 `CRATIX_CHDIR_EXE_DIR=1` ✅。
+现在默认**不动 CWD** ✅；需要锚定的应用显式设 `CRFT_CHDIR_EXE_DIR=1` ✅。
 """
 
 from __future__ import annotations
@@ -53,12 +53,12 @@ class ExeWorkingDirectoryTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_cwd_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_cwd_")
         cls.proj = Path(cls._tmp.name) / "proj"
         (cls.proj / "app").mkdir(parents=True)
         (cls.proj / "app" / "__init__.py").write_text('"""app"""\n', encoding="utf-8")
         (cls.proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-        (cls.proj / "cratix.toml").write_text(
+        (cls.proj / "crft.toml").write_text(
             '[project]\nname = "cwdprobe"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n',
@@ -67,7 +67,7 @@ class ExeWorkingDirectoryTest(unittest.TestCase):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml", "--backend", "aot"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml", "--backend", "aot"],
             cwd=str(cls.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=900,
         )
@@ -88,7 +88,7 @@ class ExeWorkingDirectoryTest(unittest.TestCase):
 
     def _run(self, extra_env=None):
         env = dict(os.environ)
-        env.pop("CRATIX_CHDIR_EXE_DIR", None)
+        env.pop("CRFT_CHDIR_EXE_DIR", None)
         env.update(extra_env or {})
         return subprocess.run(
             [str(self.exe)], cwd=str(self.caller), env=env,
@@ -103,8 +103,8 @@ class ExeWorkingDirectoryTest(unittest.TestCase):
         self.assertIn("data=hello-relative", proc.stdout)
 
     def test_02_chdir_opt_in(self):
-        """`CRATIX_CHDIR_EXE_DIR=1`：回到"锚定 exe 目录"的旧行为 ✅（显式选择 ✅）。"""
-        proc = self._run({"CRATIX_CHDIR_EXE_DIR": "1"})
+        """`CRFT_CHDIR_EXE_DIR=1`：回到"锚定 exe 目录"的旧行为 ✅（显式选择 ✅）。"""
+        proc = self._run({"CRFT_CHDIR_EXE_DIR": "1"})
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertNotIn("cwd=caller", proc.stdout)
         self.assertIn("data=<FileNotFoundError>", proc.stdout)

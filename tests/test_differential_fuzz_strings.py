@@ -21,7 +21,7 @@ import json, random, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[2])
-from cratix.compiler import driver, loader
+from crft.compiler import driver, loader
 
 rng = random.Random(20261130)
 LITERALS = ["'a'", "'ab'", "' '", "'-'", "'AB'", "'xyz'", "''"]
@@ -67,7 +67,7 @@ for i in range(COUNT):
         funcs.append("def f%d(s, items):" % i + chr(10) + body)
 source = chr(10).join(funcs) + chr(10)
 
-tmp = Path(tempfile.mkdtemp(prefix="cratix_sfuzz_"))
+tmp = Path(tempfile.mkdtemp(prefix="crft_sfuzz_"))
 src_path = tmp / "sfuzz_mod.py"
 src_path.write_text(source, encoding="utf-8")
 mc = driver.compile_module(src_path, "sfuzz_mod")
@@ -113,7 +113,7 @@ print(json.dumps({"ok": True, "checked": checked, "bad": bad}))
 class StringFuzzTest(unittest.TestCase):
 
     def test_string_and_list_methods_match_source(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_sfuzzrun_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_sfuzzrun_") as tmp:
             script = Path(tmp) / "child.py"
             script.write_text(CHILD, encoding="utf-8")
             env = dict(__import__("os").environ)

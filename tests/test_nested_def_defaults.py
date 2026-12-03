@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 sys.path.insert(0, str(SRC))
 
-from cratix.compiler import driver, loader  # noqa: E402
+from crft.compiler import driver, loader  # noqa: E402
 
 
 def _have_msvc() -> bool:
@@ -30,7 +30,7 @@ class NestedDefDefaultsTest(unittest.TestCase):
 
     def test_non_literal_default_does_not_crash_and_matches_source(self):
         # **不能用 TemporaryDirectory** ✅：Windows 上已加载的 .pyd 删不掉 ✅（WinError 5 ✅）。
-        root = Path(tempfile.mkdtemp(prefix="cratix_ndef_"))
+        root = Path(tempfile.mkdtemp(prefix="crft_ndef_"))
         self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
         if True:
             src_path = root / "ndef_mod.py"

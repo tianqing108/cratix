@@ -9,14 +9,14 @@ from pathlib import Path
 import marshal
 import os
 
-from cratix.runtime import cratix_bootstrap
-from cratix.runtime.cratix_bootstrap import _read_zip_member
+from crft.runtime import crft_bootstrap
+from crft.runtime.crft_bootstrap import _read_zip_member
 
 
 class MinimalZipTest(unittest.TestCase):
 
     def test_reads_deflated_and_stored_members(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_zip_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_zip_") as tmp:
             path = Path(tmp) / "payload.zip"
             payload = "{\"a\": 1, \"b\": [1, 2, 3], \"c\": \"中文\"}".encode("utf-8")
             with zipfile.ZipFile(path, "w") as zf:
@@ -28,7 +28,7 @@ class MinimalZipTest(unittest.TestCase):
             self.assertEqual(_read_zip_member(path, "pad/x.txt"), b"x" * 100)
 
     def test_missing_member_raises(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_zip2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_zip2_") as tmp:
             path = Path(tmp) / "p.zip"
             with zipfile.ZipFile(path, "w") as zf:
                 zf.writestr("a.txt", b"a")
@@ -37,7 +37,7 @@ class MinimalZipTest(unittest.TestCase):
 
     def test_prefixed_zip_like_onefile(self):
         # **onefile 形态** ✅：zip 前面粘着 exe 字节 ✅（偏移要按 concat 修正 ✅）。
-        with tempfile.TemporaryDirectory(prefix="cratix_zip3_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_zip3_") as tmp:
             inner = Path(tmp) / "inner.zip"
             with zipfile.ZipFile(inner, "w") as zf:
                 zf.writestr("meta.json", b"{\"x\": 1}", compress_type=zipfile.ZIP_DEFLATED)
@@ -56,38 +56,38 @@ class MetaLoadTest(unittest.TestCase):
         return path
 
     def test_prefers_meta_marshal(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_meta_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_meta_") as tmp:
             path = self._payload(tmp, {
                 "meta.marshal": marshal.dumps({"from": "marshal"}),
                 "meta.json": b'{"from": "json"}',
             })
-            old = os.environ.get("CRATIX_PAYLOAD")
-            os.environ["CRATIX_PAYLOAD"] = str(path)
+            old = os.environ.get("CRFT_PAYLOAD")
+            os.environ["CRFT_PAYLOAD"] = str(path)
             try:
-                cratix_bootstrap._META = None
-                meta = cratix_bootstrap._load_meta()
+                crft_bootstrap._META = None
+                meta = crft_bootstrap._load_meta()
             finally:
-                cratix_bootstrap._META = None
+                crft_bootstrap._META = None
                 if old is None:
-                    os.environ.pop("CRATIX_PAYLOAD", None)
+                    os.environ.pop("CRFT_PAYLOAD", None)
                 else:
-                    os.environ["CRATIX_PAYLOAD"] = old
+                    os.environ["CRFT_PAYLOAD"] = old
             self.assertEqual(meta, {"from": "marshal"})
 
     def test_falls_back_to_meta_json(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_meta2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_meta2_") as tmp:
             path = self._payload(tmp, {"meta.json": b'{"from": "json", "n": 1}'})
-            old = os.environ.get("CRATIX_PAYLOAD")
-            os.environ["CRATIX_PAYLOAD"] = str(path)
+            old = os.environ.get("CRFT_PAYLOAD")
+            os.environ["CRFT_PAYLOAD"] = str(path)
             try:
-                cratix_bootstrap._META = None
-                meta = cratix_bootstrap._load_meta()
+                crft_bootstrap._META = None
+                meta = crft_bootstrap._load_meta()
             finally:
-                cratix_bootstrap._META = None
+                crft_bootstrap._META = None
                 if old is None:
-                    os.environ.pop("CRATIX_PAYLOAD", None)
+                    os.environ.pop("CRFT_PAYLOAD", None)
                 else:
-                    os.environ["CRATIX_PAYLOAD"] = old
+                    os.environ["CRFT_PAYLOAD"] = old
             self.assertEqual(meta, {"from": "json", "n": 1})
 
 

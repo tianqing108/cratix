@@ -17,7 +17,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from cratix.compiler import driver, loader  # noqa: E402
+from crft.compiler import driver, loader  # noqa: E402
 
 SOURCE = '''
 def lambda_key(values):
@@ -58,7 +58,7 @@ class HelperRefTest(unittest.TestCase):
     def setUpClass(cls):
         import tempfile
 
-        cls.tmp = Path(tempfile.mkdtemp(prefix="cratix_refs_"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="crft_refs_"))
         source = cls.tmp / "refs_mod.py"
         source.write_text(SOURCE, encoding="utf-8")
         mc = driver.compile_module(source, "refs_mod")

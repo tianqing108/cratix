@@ -33,12 +33,12 @@ class UncPathBuildTest(unittest.TestCase):
             shared = list(Path("\\\\localhost\\C$\\").iterdir())[:1]
         except OSError as exc:
             self.skipTest("管理员共享不可用：" + str(exc))
-        with tempfile.TemporaryDirectory(prefix="cratix_unc_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_unc_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text("def main():\n    print('unc-ok')\n    return 0\n", encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "un"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -47,9 +47,9 @@ class UncPathBuildTest(unittest.TestCase):
             unc_proj = _unc(proj)
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", str(unc_proj / "cratix.toml")],
+                [sys.executable, "-m", "crft", "build", "--config", str(unc_proj / "crft.toml")],
                 cwd=str(Path(tmp)), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )

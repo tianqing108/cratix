@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import unittest
 
-from cratix.packaging.stubbuild import _manifest_xml
+from crft.packaging.stubbuild import _manifest_xml
 
 
 class ManifestXmlTest(unittest.TestCase):

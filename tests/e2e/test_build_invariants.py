@@ -34,14 +34,14 @@ class BuildInvariantsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix='cratix_inv_')
+        cls._tmp = tempfile.TemporaryDirectory(prefix='crft_inv_')
         cls.proj = Path(cls._tmp.name) / 'proj'
         (cls.proj / 'app').mkdir(parents=True)
         (cls.proj / 'app' / '__init__.py').write_text('\'\'\'app\'\'\'\n', encoding='utf-8')
         (cls.proj / 'app' / 'sub').mkdir()
         (cls.proj / 'app' / 'sub' / '__init__.py').write_text('VALUE = 1\n', encoding='utf-8')
         (cls.proj / 'app' / 'main.py').write_text(APP, encoding='utf-8')
-        (cls.proj / 'cratix.toml').write_text(
+        (cls.proj / 'crft.toml').write_text(
             '[project]\nname = "inv"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -51,7 +51,7 @@ class BuildInvariantsTest(unittest.TestCase):
         env = dict(os.environ)
         env['PYTHONPATH'] = str(SRC) + os.pathsep + env.get('PYTHONPATH', '')
         proc = subprocess.run(
-            [sys.executable, '-m', 'cratix', 'build', '--config', 'cratix.toml'],
+            [sys.executable, '-m', 'crft', 'build', '--config', 'crft.toml'],
             cwd=str(cls.proj), env=env, capture_output=True, text=True,
             encoding='utf-8', errors='replace', timeout=1800,
         )

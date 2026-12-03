@@ -25,7 +25,7 @@ WORK = ROOT / "build" / "frozen_work"
 
 def run(args, cwd=WORK, timeout=60):
     env = dict(os.environ)
-    env["CRATIX_NO_ERRORBOX"] = "1"
+    env["CRFT_NO_ERRORBOX"] = "1"
     proc = subprocess.run(
         [str(EXE), *args],
         cwd=str(cwd),
@@ -41,7 +41,7 @@ def run(args, cwd=WORK, timeout=60):
 
 def main() -> int:
     if not EXE.is_file():
-        print("先构建：cd examples/notes && python -m cratix build --config cratix.toml")
+        print("先构建：cd examples/notes && python -m crft build --config crft.toml")
         return 2
     WORK.mkdir(parents=True, exist_ok=True)
     cases = []

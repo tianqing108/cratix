@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from cratix.compiler import driver  # noqa: E402
+from crft.compiler import driver  # noqa: E402
 
 SKIP = ("site-packages", "lib2to3", "test/")
 
@@ -37,7 +37,7 @@ def _compile_one(task):
     """
     path_str, name, rel = task
     try:
-        from cratix.compiler import driver
+        from crft.compiler import driver
 
         mc = driver.compile_module(Path(path_str), name)
     except Exception as exc:  # noqa: BLE001

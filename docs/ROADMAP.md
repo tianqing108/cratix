@@ -1,4 +1,4 @@
-# cratix 路线图
+# crft 路线图
 
 ## 进度
 
@@ -51,9 +51,9 @@
 
 ## M2 追加完成的事实（AOT 接入打包链 ✅）
 
-- `--backend aot` 把项目模块编成 `.pyd` ✅ → 进载荷 `ext/cratix_<hash>.pyd` ✅ →
+- `--backend aot` 把项目模块编成 `.pyd` ✅ → 进载荷 `ext/crft_<hash>.pyd` ✅ →
   `meta.json` 写扩展记录 ✅（含 `init` 唯一符号 ✅ 与 `exec_done` ✅）→
-  运行期由 stub 的 memdl **从内存加载** ✅（`cratix_loader.load` ✅）→
+  运行期由 stub 的 memdl **从内存加载** ✅（`crft_loader.load` ✅）→
   引导模块的 `_AotFinder` ✅ 命中 ✅ → 模块体在 init 里执行 ✅ → 入口调用成功 ✅；
 - 产物里 AOT 模块的字典含 `main` 与 `sys` ✅（模块体确实执行了 ✅）；
 - **29 项测试全绿**（21 单元 + 8 端到端 ✅）。
@@ -77,9 +77,9 @@
 
 ## 引导模块原生化（dogfooding ✅）
 
-- `cratix_bootstrap.py` ✅ 被**自研编译器**编译成 `runtime/cratix_bootstrap.pyd` ✅（11 个函数 ✅）；
-- stub 用**加载桥**装载它 ✅（`cratix_loader.load` ✅ —— 标准加载器要求单阶段模块带 m_def ✅）；
-- **当前默认走 .pyc 引导** ✅（`CRATIX_BOOTSTRAP=native` 可开原生 ✅）——
+- `crft_bootstrap.py` ✅ 被**自研编译器**编译成 `runtime/crft_bootstrap.pyd` ✅（11 个函数 ✅）；
+- stub 用**加载桥**装载它 ✅（`crft_loader.load` ✅ —— 标准加载器要求单阶段模块带 m_def ✅）；
+- **当前默认走 .pyc 引导** ✅（`CRFT_BOOTSTRAP=native` 可开原生 ✅）——
   原生引导在 **memdl 映射的解释器**里崩溃 ✅（0xC0000005 ✅），已隔离 ✅（见 aot-pitfalls ✅ #24 ✅）。
 
 ## M4 追加：增量编译 ✅
@@ -107,13 +107,13 @@
 ## M3 追加：with 支持 ✅
 
 - 机制 ✅：**统一的帧栈** ✅ —— try 帧（编号 `0..N` ✅）与 with 帧（编号 `>= 1000` ✅）
-  共用 `cratix_try_n` / `cratix_try_idx` ✅，错误分派处按**栈顶类型**分派 ✅；
+  共用 `crft_try_n` / `crft_try_idx` ✅，错误分派处按**栈顶类型**分派 ✅；
 - 进入 ✅：求值上下文 → `__enter__()` → 绑定 `as` 目标 → 压 with 帧（记管理器对象 ✅）；
 - 正常退出 ✅：弹帧 → `__exit__(None, None, None)` ✅（返回值忽略 ✅ —— 与 CPython 一致 ✅）；
 - 异常路径 ✅：with 帧调 `__exit__(t, v, tb)` ✅
   → 返回真 ✅ **抑制** ✅ 跳到 with 结束标签继续执行 ✅；
   → 返回假 ✅ **继续向外**传播 ✅；
-- **return / break / continue** ✅：先走**退栈段**（`cratix_unwind`）✅ 跑完 `__exit__(None, None, None)` ✅ 再走 ✅；
+- **return / break / continue** ✅：先走**退栈段**（`crft_unwind`）✅ 跑完 `__exit__(None, None, None)` ✅ 再走 ✅；
 - 多管理器 `with A as a, B as b` ✅：按**嵌套**生成 ✅ → 退出顺序 B → A ✅（CPython 实测一致 ✅）。
 
 **同时修掉的语义缺口** ✅：
@@ -167,7 +167,7 @@
 - **嵌套推导式** ✅：内层推导式在元素位置递归生成 ✅。
 - **生成器表达式** ✅：仍走**整函数回退** ✅（要真惰性生成器 ✅），并在 IR 里给出明确原因 ✅（不静默 ✅）。
 
-**顺带修的第二个真 bug** ✅：`cratix_vargs` 是**函数级共享**数组 ✅ ——
+**顺带修的第二个真 bug** ✅：`crft_vargs` 是**函数级共享**数组 ✅ ——
 参数表达式里若再发生方法调用 ✅ -> 覆盖已填好的槽位 ✅（实测 `"-".join([w.upper() …])` 用了错的接收者 ✅ →
 `BBcccCCC` ✅）。修法：**先把所有参数求值完** ✅ 再填 vargs ✅（方法调用与函数调用两处都改 ✅）。
 
@@ -219,7 +219,7 @@
 | 位置 | 原来 | 现在 | 用例 |
 | --- | --- | --- | --- |
 | 方法调用 ✅ | 每次调用 `PyUnicode_FromString("append")` ✅ | 方法名走**常量池** ✅ | `control` **0.56× → 0.98×** ✅ |
-| 全局/内建名字 ✅ | 每次 `InternFromString` + 两次查字典 ✅ | 模块 init intern 成**静态键** ✅ + `cratix_load_key` ✅ | `mixed` **0.59× → 0.95×** ✅ |
+| 全局/内建名字 ✅ | 每次 `InternFromString` + 两次查字典 ✅ | 模块 init intern 成**静态键** ✅ + `crft_load_key` ✅ | `mixed` **0.59× → 0.95×** ✅ |
 | f-string ✅ | 常量片段每次新建 ✅ + 单段也建列表 ✅ | 常量走池 ✅ / 单段直接转移 ✅ / `PyList_New(n)+SET_ITEM` ✅ | `strings` **0.52× → 0.79×** ✅ |
 
 **新口径实测** ✅（`bench_aot --repeat 5` ✅）：`add 1.43×` ✅ / `control 1.05×` ✅ / `strings 0.99×` ✅ /
@@ -228,10 +228,10 @@
 
 ### 追加：vectorcall 借用语义 ✅（第 50/51 号坑 ✅）
 
-- `PyObject_Vectorcall(Method)` **只借用参数** ✅ —— 原来 INCREF 进 `cratix_vargs` 后从不释放 ✅
+- `PyObject_Vectorcall(Method)` **只借用参数** ✅ —— 原来 INCREF 进 `crft_vargs` 后从不释放 ✅
   -> **带参数的调用每次泄漏一个引用** ✅（实测 `count(obj)` 200 轮 +200 ✅）；
 - 同时 `PY_VECTORCALL_ARGUMENTS_OFFSET` 要求 `argv[-1]` 是**合法草稿格** ✅ —— 原来传数组首地址 ✅ → 越界写（UB ✅）；
-- 修法 ✅：数组多留一格 ✅ + 参数从下标 1 起 ✅ + 传 `cratix_vargs + 1` ✅ + **不 INCREF** ✅；
+- 修法 ✅：数组多留一格 ✅ + 参数从下标 1 起 ✅ + 传 `crft_vargs + 1` ✅ + **不 INCREF** ✅；
 - 收益 ✅：少两组 INCREF/DECREF ✅ —— `strings 0.79→0.99×` ✅、`mixed 0.95→0.99×` ✅、`control 0.98→1.05×` ✅；
 - **回归防线** ✅：`corpus_leaks` 加了 `call_refs`（方法调用 ✅）与 `call_fn_refs`（函数调用 ✅）✅，`getrefcount` 差值必须为 0 ✅。
 
@@ -263,7 +263,7 @@
 | 3 | **系统库判定** ✅ `is_system_library` / `resolve_library_alias` | 复用 `packaging/sysdll.py` ✅ | 占位（返回 False ✅） |
 | 4 | **运行期校验** ✅ `zero_disk_check` / `no_console_check` / `sanitized_env` | 复用 `packaging/verify.py` ✅ | 占位（抛不支持 ✅） |
 
-**做法** ✅：`src/cratix/platforms/` 下 `base.py`（接口 ✅）+ `windows.py`（**薄壳转接**已实现的模块 ✅）
+**做法** ✅：`src/crft/platforms/` 下 `base.py`（接口 ✅）+ `windows.py`（**薄壳转接**已实现的模块 ✅）
 + `linux.py` / `darwin.py`（占位 ✅，顶部留了**实现要点** ✅）+ `__init__.py`（`current()` ✅）。
 
 **调用方全部改走接口** ✅：`build/pipeline.py` ✅、`cli.py` ✅、`compiler/driver.py` ✅ ——
@@ -368,7 +368,7 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
 
 - `report.json` 新增 `aot.coverage` ✅：函数级 AOT 化比例 ✅ + **每个模块**的
   `functions_aot` / `functions_fallback` ✅ + `ratio` ✅ + 顶层 `strict_aot` ✅；
-- **`cratix build --strict-aot`** ✅（也可配置 `[compiler] strict_aot = true` ✅）：
+- **`crft build --strict-aot`** ✅（也可配置 `[compiler] strict_aot = true` ✅）：
   任何**函数回退**或**模块回退**都让构建**失败** ✅（退出码非 0 ✅，且不写"成功"的 report ✅）→
   CI 里"静默回退"藏不住 ✅；
 - **"没有可 AOT 化的函数"不算失败** ✅（空模块 / 只有类的模块本来就没函数 ✅）。
@@ -378,7 +378,7 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
 
 **追加：覆盖率体检（用项目自己的源码当语料）** ✅
 
-写了 `build/probe_coverage.py` ✅ —— 把 `src/cratix` **42 个模块**全编译一遍 ✅，统计回退原因 ✅。
+写了 `build/probe_coverage.py` ✅ —— 把 `src/crft` **42 个模块**全编译一遍 ✅，统计回退原因 ✅。
 第一轮就暴露出一个**大坑** ✅：
 
 | 修前 | 修后 |
@@ -422,7 +422,7 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
 
 **做法** ✅：
 
-- 嵌套 `def` 编译成**模块级原生函数** ✅，把"捕获的变量"作为**隐藏首参** `_cratix_cells` ✅；
+- 嵌套 `def` 编译成**模块级原生函数** ✅，把"捕获的变量"作为**隐藏首参** `_crft_cells` ✅；
 - 定义点 ✅：`functools.partial(原生函数, cells)` ✅ —— C 层调用 ✅ **没有额外 Python 帧** ✅；
 - 捕获的变量住在 **cell 字典**里 ✅：外层函数里对它的每次赋值都**镜像**进字典 ✅ 内层按名字读 ✅；
   所以是**晚绑定** ✅（内层看到的是最新值 ✅），与 Python 闭包一致 ✅；
@@ -441,7 +441,7 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
   `corpus_lambda.py` 现在 **6/6 全部 AOT** ✅（`captures` 不再回退 ✅）。
 - **模块级装饰器** ✅：以前一律"函数级回退" ✅（原生 PyCFunction 没有 `__dict__` ✅，
   `functools.wraps` 之类会在它上面失败 ✅）。现在：原生实现照常编译 ✅ ->
-  运行期造一个 **Python 跳板** ✅（把原生函数绑成**私有名** `_cratix_raw_<名字>` ✅ 避免自引用递归 ✅）->
+  运行期造一个 **Python 跳板** ✅（把原生函数绑成**私有名** `_crft_raw_<名字>` ✅ 避免自引用递归 ✅）->
   **套装饰器** ✅ -> **换回公开名** ✅。
   实测 ✅：`@lru_cache` 真的在缓存 ✅（`cache_info().hits` 增长 ✅）、自定义装饰器 ✅、叠两层装饰器 ✅。
 
@@ -453,8 +453,8 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
 
 **追加：生成器表达式捕获 ✅ + 三个小缺口 ✅**
 
-- **生成器表达式捕获** ✅：合成函数多一个 `_cratix_cells` 首参 ✅，
-  捕获的名字用 **AST 重写**换成 `_cratix_cells["名字"]` ✅（先 unparse ✅ 再 parse-改-unparse ✅ —— 不做字符串替换 ✅），
+- **生成器表达式捕获** ✅：合成函数多一个 `_crft_cells` 首参 ✅，
+  捕获的名字用 **AST 重写**换成 `_crft_cells["名字"]` ✅（先 unparse ✅ 再 parse-改-unparse ✅ —— 不做字符串替换 ✅），
   调用点用 `functools.partial` 绑 cells ✅ -> **晚绑定** ✅（实测：创建后改值 ✅ 生成器看到新值 ✅）；
 - **`__file__`** ✅：编译期就知道源码路径 ✅ -> 模块 init 里补进字典 ✅，
   作用域分析把模块 dunder 当"已知全局" ✅（以前 `__file__` 被当闭包自由变量 ✅ 整函数回退 ✅）；
@@ -504,7 +504,7 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
   `PyUnicode_Split` / `PyUnicode_Join` ✅）。`strings` **0.99× → 1.05×** ✅。
 - **`scripts/check.py` 质量门** ✅：**测试 ✅ + 严格 AOT 构建 ✅ + 零落盘冒烟 ✅ + 基准 ✅** 一次跑完 ✅。
   为什么要有它 ✅：测试绿但构建坏 ✅ / 构建好但性能掉 ✅ 都是"假绿" ✅ —— 一个脚本把四件事绑在一起 ✅。
-  （踩坑 ✅：`python -m cratix` 在没装包的环境里找不到模块 ✅ -> 子进程统一注入 `PYTHONPATH=src` ✅。）
+  （踩坑 ✅：`python -m crft` 在没装包的环境里找不到模块 ✅ -> 子进程统一注入 `PYTHONPATH=src` ✅。）
 - **基准历史** ✅：`bench_aot.py --record` 追加一行 JSON ✅、`--history N` 打印最近 N 次 ✅ ——
   回归不再靠记忆 ✅（`build/bench-history.jsonl` ✅）。
 
@@ -544,7 +544,7 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
 - #143 模块级 lambda -> +19 个模块 / +1544 个函数 ✅
 - #142 两个小常量 -> +79 个模块 / +7351 个函数 ✅
 - **真实代码**体检（拿标准库当语料）✅
-- `cratix explain` —— 把"AOT 覆盖率"变成可查的工具 ✅
+- `crft explain` —— 把"AOT 覆盖率"变成可查的工具 ✅
 - M5 第一步 —— `range` 循环快路径 ✅
 - 基准测量方法（M5 的地基 ✅）
 - `examples/notes` —— 第一个"像应用"的示例 ✅
@@ -576,7 +576,7 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
 **已修：类按源码位置创建** ✅ —— 以前类是在**模块体之后**统一创建的 ✅，
 而源码是"按顺序执行" ✅（`csv.py` 的 `register_dialect('excel', excel)` 就在模块体里用类 ✅）。
 
-**做法** ✅：每个类生成一个 `static int cratix_make_<类名>()` ✅（**前置声明** ✅ + 定义放在 init 之后 ✅），
+**做法** ✅：每个类生成一个 `static int crft_make_<类名>()` ✅（**前置声明** ✅ + 定义放在 init 之后 ✅），
 模块体按**每条语句的行数标记**切开 ✅，在类的源码位置插一次调用 ✅；
 回退类（继承 ✅ / 复杂类体 ✅）也在同一位置用**源码 exec** 插入 ✅。
 
@@ -597,7 +597,7 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
 **追加：多基类 ✅ + 海象运算符 ✅ + `del` 属性/下标 ✅**
 
 - **多基类** ✅：`type(name, (A, B), ns)` ✅（MRO 完全交给 CPython ✅）；
-  每个基类的临时变量加**前缀** ✅（否则多个基类都用 `cratix_t0` ✅ -> C2374 重定义 ✅）；
+  每个基类的临时变量加**前缀** ✅（否则多个基类都用 `crft_t0` ✅ -> C2374 重定义 ✅）；
 - **海象运算符 `(x := expr)`** ✅：先算值 ✅、绑到名字 ✅、返回同一个对象 ✅；
 - **`del obj.attr` / `del d[k]`** ✅（`PyObject_DelAttr` / `PyObject_DelItem` ✅）；
 - **类的创建顺序** ✅：同一位置（前面没有模块体语句 ✅）的多个类必须保持**源码顺序** ✅ ——
@@ -639,7 +639,7 @@ Python 语义正好对上 ✅：最外层可迭代对象**立即求值** ✅，�
 pathlib ✅ / tarfile ✅ / zipfile ✅ ...）后立刻发现两个"模块级"拦路虎 ✅：
 
 1. **`from m import *`** ✅（3 个模块）—— 两个问题 ✅：
-   - 生成器不认识 `*` ✅ -> 支持 ✅（用 `cratix_import_star` 按 CPython 规则搬名字 ✅：
+   - 生成器不认识 `*` ✅ -> 支持 ✅（用 `crft_import_star` 按 CPython 规则搬名字 ✅：
      有 `__all__` 用它 ✅、否则跳过下划线开头 ✅）；
    - **作用域分析**更关键 ✅：star 导入的名字不在 `module_bindings` 里 ✅ ->
      用到它们的函数被当成"闭包捕获"✅ -> 整函数回退 ✅（`sqrt`/`floor` 就是 ✅）。
@@ -655,7 +655,7 @@ pathlib ✅ / tarfile ✅ / zipfile ✅ ...）后立刻发现两个"模块级"�
 - **模块级函数/方法的"自由名"就是全局** ✅ —— 它们**没有外层作用域** ✅，
   所以那些名字只可能是模块全局 ✅（以前当成"闭包捕获"✅ -> 整函数回退 ✅）。
   典型例子 ✅：`calendar.py` 用 `globals().update(Month.__members__)` 动态绑定
-  `FEBRUARY` 这类名字 ✅ —— 静态分析看不见 ✅，但运行期 `cratix_load_key` 找得到 ✅。
+  `FEBRUARY` 这类名字 ✅ —— 静态分析看不见 ✅，但运行期 `crft_load_key` 找得到 ✅。
   修法 ✅：模块级函数与方法**清空 free 集合** ✅（真正能闭包的只有嵌套 def / lambda ✅）。
 - **`match` 语句** ✅：字面量 ✅ / 单例（`None`/`True`/`False` ✅）/ 捕获 ✅ / 通配 ✅ / 或 ✅ + `guard` ✅；
   结构模式（序列/映射/类）仍明确回退 ✅。
@@ -710,10 +710,10 @@ pathlib ✅ / tarfile ✅ / zipfile ✅ ...）后立刻发现两个"模块级"�
 上一轮修掉了"手工 DECREF 后没置 NULL" ✅，但析构崩溃还在 ✅。这轮定位到**真正的根因** ✅：
 
 ```c
-cratix_t0 = PyDict_GetItemString(cratix_globals, "_cratix_cls_factory_0");  /* **借用** ✅ */
+crft_t0 = PyDict_GetItemString(crft_globals, "_crft_cls_factory_0");  /* **借用** ✅ */
 ...
-cratix_t1 = Py_NewRef(cratix_t0);   /* 自己又拿了一份 ✅ */
-/* 但 cratix_t0 仍指向那个对象 ✅ -> 函数出口的清理会 DECREF 它 ✅ -> 过度释放 ✅ */
+crft_t1 = Py_NewRef(crft_t0);   /* 自己又拿了一份 ✅ */
+/* 但 crft_t0 仍指向那个对象 ✅ -> 函数出口的清理会 DECREF 它 ✅ -> 过度释放 ✅ */
 ```
 
 **临时变量是有主引用的** ✅ —— 装**借用**引用进去 ✅ 出口就会多减一次 ✅。
@@ -759,7 +759,7 @@ _pytest 检查 5 / openpyxl 8 / pluggy 7，全部 **0 差异 / 0 失败**。
 | 测试 | **145 项** |
 | 性能 | GEO **1.29x**（本轮机器较忙；历史区间 1.29-1.38x） |
 | 探针 | 四包并行（pip / _pytest / openpyxl / pluggy），全部 PASS |
-| 增量能力 | `cratix info` 带工具链；`explain --json` 给 CI 做覆盖率门禁 |
+| 增量能力 | `crft info` 带工具链；`explain --json` 给 CI 做覆盖率门禁 |
 
 连续两次完整门（921.3 s / 948.1 s）差异 3%，说明门的耗时本身是稳定的。
 
@@ -862,14 +862,14 @@ python scripts/probe_package.py --package _pytest --limit 15
 | 想知道 | 跑什么 | 看什么 |
 | --- | --- | --- |
 | 项目整体是否健康 | `python scripts/check.py` | 每步 PASS + 末尾「质量门：PASS」（快速约 570 s；加 `--full` 约 850 s） |
-| 我的代码有多少 AOT | `cratix explain` | 每模块 `AOT/回退` + 回退原因 + **怎么处理** |
-| 某函数为什么回退 | `cratix explain --only fallback` | 逐条`函数: 原因` |
+| 我的代码有多少 AOT | `crft explain` | 每模块 `AOT/回退` + 回退原因 + **怎么处理** |
+| 某函数为什么回退 | `crft explain --only fallback` | 逐条`函数: 原因` |
 | 真实第三方包是否编得对 | `python scripts/probe_package.py --limit 78 --batch 10 --strict` | `0 差异 / 0 加载失败` |
 | 覆盖率数字 | `python scripts/coverage_report.py --write` | `docs/aot-coverage.md` 的 AOT 比例 |
 | 性能 | `python tests/bench/bench_aot.py --repeat 5 --record` | GEO-MEAN + `--history` 趋势 |
 | 文档引用的路径/链接是否还有效 | `python scripts/check_docs.py`（门里也跑，0.1 s） | 路径与链接全部有效 |
 | 仓库是否自洽（能克隆即构建） | `python scripts/check_clone.py`（`--full` 门里也会跑） | 构建 PASS + 测试 PASS |
-| 产物是否零落盘/无控制台 | `cratix verify --zero-disk` / `--no-console` | 两个 PASS |
+| 产物是否零落盘/无控制台 | `crft verify --zero-disk` / `--no-console` | 两个 PASS |
 
 **注意两点** ✅：
 1. 探针**必须分批**（`--batch 10`）✅ —— 一次进程加载几十个 `.pyd` 会累积崩（#188）✅；
@@ -999,7 +999,7 @@ pip 4642 -> 4196 ✅）—— 这不是退步 ✅，是 **#185 的超大函数�
 
 **这一阶段修掉的真实 bug**（**标准库体检完全看不到** ✅）：
 类里重名方法（`@property` + `@x.setter` ✅）、超长字符串字面量 ✅、
-`finally` 里套 `try` 的标签重复 ✅、同名顶级函数 ✅、`cratix_shifted` 声明/清理漂移 ✅、
+`finally` 里套 `try` 的标签重复 ✅、同名顶级函数 ✅、`crft_shifted` 声明/清理漂移 ✅、
 `Generic[T]`/`Enum`/`TypedDict` 这类**特殊基类** ✅、`from pkg import 子模块` ✅、
 `from __future__ import` 的名字绑定 ✅、future 注解**不该求值** ✅、模块级 `try` 缺分派 ✅。
 
@@ -1066,12 +1066,12 @@ pip 4642 -> 4196 ✅）—— 这不是退步 ✅，是 **#185 的超大函数�
 ## 追加：#160 **整数局部不装箱落地**（`loop_num` 1.20 -> 3.72× ✅）
 
 分析（#157 ✅）+ 这把落地 ✅：int-safe 的局部改成 **`long long` + tag** ✅
-（`cratix_iv_<名>` 存 C 值 ✅、`cratix_ib_<名>` 是 tag ✅、原对象变量留作**装箱回退** ✅）。
+（`crft_iv_<名>` 存 C 值 ✅、`crft_ib_<名>` 是 tag ✅、原对象变量留作**装箱回退** ✅）。
 
 - **读** ✅：tag 真 -> `PyLong_FromLongLong` 现造 ✅；假 -> 用装箱副本 ✅；
 - **写** ✅：RHS 用 `emit_int_value` 算成 C 的 `long long` ✅，**逐操作溢出检查** ✅
   （加法看符号 ✅、减法看反向 ✅），溢出 -> **整条赋值退回装箱版本** ✅（语义与解释器一致 ✅）；
-- **range 计数器** ✅：快路径直接 `cratix_iv_i = cur` ✅，省掉每轮一次 PyLong 分配 ✅；
+- **range 计数器** ✅：快路径直接 `crft_iv_i = cur` ✅，省掉每轮一次 PyLong 分配 ✅；
   慢路径把对象解回 int64 ✅（解不出就标成装箱 ✅）。
 
 **实测** ✅：`loop_num` **1.20× -> 3.72×** ✅、TOTAL **1.19 -> 1.30** ✅、GEO(全部) **1.25 -> 1.39** ✅。
@@ -1096,7 +1096,7 @@ TOTAL **1.37×** ✅、**GEO(全部) 1.41×** ✅（`loop_num` 单点 3.86× 是
 要冲到 1.5× ✅，只剩下**整数局部不装箱**这一条路 ✅（`loop_num` 1.20× 就是被它卡住的 ✅）。
 但 Python 的 `int` 是**任意精度** ✅ —— 直接换 `long long` 会**静默改变语义** ✅。
 
-所以先做**分析** ✅（`src/cratix/compiler/intflow.py` ✅）：找出"**表示形式可以换成 int64**"的局部 ✅：
+所以先做**分析** ✅（`src/crft/compiler/intflow.py` ✅）：找出"**表示形式可以换成 int64**"的局部 ✅：
 
 1. 不是参数 ✅ 不是 global/nonlocal ✅ 不在 cell 里 ✅；
 2. 每次赋值都是 `x = <int 表达式>` 或 `x +=/-=/ *= <int 表达式>` ✅；
@@ -1226,15 +1226,15 @@ README 的体检行也改成引用这份报告 ✅（数字同源 ✅）。
 
 比例从 0.954 轻降到 **0.952** ✅ —— 新进来的模块自带一批生成器/async 回退 ✅（分子分母都涨 ✅）。
 
-## 追加：`cratix explain` —— 把"AOT 覆盖率"变成可查的工具 ✅
+## 追加：`crft explain` —— 把"AOT 覆盖率"变成可查的工具 ✅
 
 **动机** ✅：`--strict-aot` 只告诉你"有回退" ✅ —— 不告诉你**哪个函数** ✅、**为什么** ✅。
 于是在 CLI 里加了一个开发者工具 ✅：
 
 ```bash
-cratix explain                 # 每个模块：AOT 几个 / 回退几个 + 每个回退的原因
-cratix explain --only fallback # 只看回退（不打原因汇总）
-cratix explain --module app    # 只看名字里含 app 的模块
+crft explain                 # 每个模块：AOT 几个 / 回退几个 + 每个回退的原因
+crft explain --only fallback # 只看回退（不打原因汇总）
+crft explain --module app    # 只看名字里含 app 的模块
 ```
 
 **实测** ✅：`examples/notes` -> `AOT 16 / 回退 0 = 1.000` ✅；`examples/hello` -> `1 / 0` ✅；
@@ -1273,7 +1273,7 @@ bool 是 int 子类 ✅ / 自定义 `__add__` ✅ 都要照顾 ✅），已在 R
 **好处** ✅：改完之后同一轮里各用例的区间都很窄（例如 `add 1.49x [1.43~1.49]` ✅），
 **优化有没有效果立刻能看出来** ✅。
 
-**顺带一个小优化** ✅：`*rest` 没收到参数时用**共享的空元组** ✅（`cratix_empty_tuple` ✅）。
+**顺带一个小优化** ✅：`*rest` 没收到参数时用**共享的空元组** ✅（`crft_empty_tuple` ✅）。
 CPython 自己也是返回那个单例 ✅（`f() is f()` 在 CPython 里就是 `True` ✅）—— 语义一致 ✅。
 `mixed` **1.04× → 1.08×** ✅。
 
@@ -1287,7 +1287,7 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 
 **它一上来的两次构建就各踩中一个真实缺陷** ✅（详见 pitfalls #126~#129 ✅）：
 
-1. **同一个函数里两次带关键字的方法调用** ✅ -> `cratix_kn` **重复声明** ✅ -> `C2374` ✅（**已修** ✅）；
+1. **同一个函数里两次带关键字的方法调用** ✅ -> `crft_kn` **重复声明** ✅ -> `C2374` ✅（**已修** ✅）；
 2. **打包后的 exe 收不到命令行参数** ✅ -> `stub.c` 的入口是 `int main(void)` ✅（**待修** ⬜）；
 3. 顺带发现 **带关键字的方法调用运行期崩** ✅（**待修** ⬜，有最小复现 ✅）；
 4. 差分探针把内部辅助名当成"AOT 多出名字" ✅ -> `--strict-aot` 误报 ✅（探针已忽略前缀 ✅，**命名空间污染待修** ⬜）。
@@ -1299,7 +1299,7 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 1. **`PyTuple_SET_ITEM` 偷走引用** ✅ —— 而临时变量在函数出口还会 DECREF 一次 ✅
    -> 关键字名字串被过度释放 ✅ -> **崩溃** ✅。
    修法 ✅：SET_ITEM 之后**立刻把临时变量置 NULL** ✅（与上一轮"借用的引用"是同一类错误 ✅）。
-2. 修掉 (1) 之后**仍然错** ✅：`tag("x", prefix="[")` 报 `cratix: unexpected keyword argument` ✅
+2. 修掉 (1) 之后**仍然错** ✅：`tag("x", prefix="[")` 报 `crft: unexpected keyword argument` ✅
    —— `PyObject_VectorcallMethod` + kwnames 喂给**方法描述符**的布局不对 ✅
    （关键字被同时当成位置参数 ✅）。
    **先保正确** ✅：`n_kw > 0` 的方法调用**走通用路径** ✅（`GetAttr` + `Call` ✅），
@@ -1384,7 +1384,7 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 那 459 个函数**以前编译得过但一运行创建那个类就会崩** ✅（体检只编译不运行 ✅ 所以一直没暴露 ✅）。
 
 **已修好（#138 ✅ 晚绑定）** ✅：类工厂改成收**一个 cell 字典** ✅，
-类源码里对捕获名的**读取**改写成 `_cratix_cells["名字"]` ✅（复用 `_CellRewriter` ✅）——
+类源码里对捕获名的**读取**改写成 `_crft_cells["名字"]` ✅（复用 `_CellRewriter` ✅）——
 **方法调用时**才取值 ✅，语义与闭包一致 ✅。
 **实测** ✅：全量标准库 AOT **35672 -> 36139**（**0.954** ✅），459 个全回来了 ✅、
 `class Guard:` 写在 `log = []` 之前的那种写法**现在能 AOT 且结果正确** ✅。
@@ -1458,13 +1458,13 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 | 入口抛其他异常 | 弹窗 + 4 | 弹窗 + 4（不变 ✅） |
 | 入口导入失败 / 属性不存在 | 3 | 3（不变 ✅） |
 
-**为什么重要** ✅：`cratix verify --entry` 以前只验“入口不抛异常” ✅ ——
+**为什么重要** ✅：`crft verify --entry` 以前只验“入口不抛异常” ✅ ——
 返回 1 的失败应用照样 **PASS** ✅（CI 里等于没有门禁 ✅）；
 修复后非 0 即 FAIL ✅（实测：`return 3` -> `verify --entry` 退出码 2 + FAIL ✅）。
 
 **实现** ✅（`stub.c` ✅）：入口调用之后 ✅
 - 返回值走 `PyLong_AsLongLong` ✅，**非 int 一律忽略** ✅ —— 避免把 `return {...}` 误当错误码 ✅；
-- 异常先判 `PyErr_ExceptionMatches(PyExc_SystemExit)` ✅ -> `cratix_system_exit_code()` ✅：
+- 异常先判 `PyErr_ExceptionMatches(PyExc_SystemExit)` ✅ -> `crft_system_exit_code()` ✅：
   `code is None -> 0` ✅ / `int -> 该值` ✅ / 其他 `PyErr_Restore + PyErr_Print` ✅（实测 CPython 会打印并以 1 退出 ✅）；
 - 新增符号在**两条解释器路径**（磁盘 DLL ✅ / 内存映射 ✅）都要解析 ✅ —— 只补一边会让 A/B 形态行为不一致 ✅。
 
@@ -1483,8 +1483,8 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 | # | 现象 | 根因 | 修法 |
 | --- | --- | --- | --- |
 | 1 | `build --icon x.txt` -> `RC2175 ... is not in 3.00 format` ✅ | 配置文件的 icon 校验齐全 ✅，CLI 覆盖只查 `is_file` ✅ | 抽出 `_validated_icon` ✅，两条路共用（存在 / `.ico` / 非空 ✅） |
-| 2 | 发行机器只有 exe ✅，`verify --exe ...` 报“找不到 cratix.toml” ✅ | `_cmd_verify` 无条件 `load_config` ✅ | 给了 `--exe` 就允许没有配置 ✅；两者都没有 -> 用法错误（3）✅ |
-| 3 | 项目根 `json.py` -> **构建工具自己崩** ✅（`AttributeError: module 'json' has no attribute 'loads'`） | `python -m cratix` 把 cwd 放进 `sys.path[0]` ✅ -> 项目 json.py 抢在标准库前面 ✅ | `__main__.py` 启动时把 cwd 从 `sys.path` 摘掉 ✅（构建工具不需要导入项目代码 ✅） |
+| 2 | 发行机器只有 exe ✅，`verify --exe ...` 报“找不到 crft.toml” ✅ | `_cmd_verify` 无条件 `load_config` ✅ | 给了 `--exe` 就允许没有配置 ✅；两者都没有 -> 用法错误（3）✅ |
+| 3 | 项目根 `json.py` -> **构建工具自己崩** ✅（`AttributeError: module 'json' has no attribute 'loads'`） | `python -m crft` 把 cwd 放进 `sys.path[0]` ✅ -> 项目 json.py 抢在标准库前面 ✅ | `__main__.py` 启动时把 cwd 从 `sys.path` 摘掉 ✅（构建工具不需要导入项目代码 ✅） |
 | 4 | 项目根 `json/` 包 -> 产物 `bootstrap 装载失败` ✅（退出码 2 ✅） | 载荷里项目条目**后合并** ✅ -> 覆盖标准库 `json/__init__.pyc` ✅ -> 引导模块的 `json.loads` 没了 ✅ | 构建期检测“项目顶层名 ∩ `sys.stdlib_module_names`” ✅ -> **直接失败** + 改名建议 ✅；包内同名（`mypkg/json.py`）不冲突 ✅ |
 
 **为什么 #4 要硬失败** ✅：同名不可能“两边都生效” ✅ —— 只有两种结局 ✅：
@@ -1499,7 +1499,7 @@ f-string ✅ / 生成器表达式 ✅ / JSON ✅ / 文件 ✅ / 子命令 ✅ / 
 ## 追加：#228 name/version 是**文件名的一部分** ✅
 
 **发现** ✅：`name = "../evil"` 时构建**成功** ✅，产物写到了 `build/evil_0.1.0.exe` ✅（`build/public` 之外 ✅）；
-而 `build/public` 里还躺着上一次的 `ret1_0.1.0.exe` ✅ -> `cratix verify` 按 mtime 取“最新” ✅
+而 `build/public` 里还躺着上一次的 `ret1_0.1.0.exe` ✅ -> `crft verify` 按 mtime 取“最新” ✅
 -> **验的是旧产物** ✅ 还打印 PASS ✅。
 
 **根因** ✅：`name` / `version` 只是字符串拼接（`<name>_<version>.exe` ✅），从来没校验 ✅；
@@ -1559,7 +1559,7 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 ## 追加：#231 `pip install --user` 的包进不了载荷 ✅
 
 **发现** ✅：拿“最普通的用户装法”试 ✅ —— 本机 openpyxl 在
-`%APPDATA%\Python\Python314\site-packages`（**用户 site** ✅），而 cratix 只认
+`%APPDATA%\Python\Python314\site-packages`（**用户 site** ✅），而 crft 只认
 `sysconfig.get_path("purelib")`（系统 site ✅）：
 
 | 现象 | 以前 | 现在 |
@@ -1574,7 +1574,7 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 
 **修法** ✅：site 根改成**列表**（用户 site 在前 ✅ 与 `sys.path` 顺序一致 ✅ + purelib/platlib ✅），
 `collect_third_party` / `collect_native` / `_collect_top_level_pyd` / `_collect_companion_libs` /
-`_fill_extension_dlls` 全部按根查找 ✅；`CRATIX_SITE_PACKAGES` 支持用 `os.pathsep` 指定多个根 ✅。
+`_fill_extension_dlls` 全部按根查找 ✅；`CRFT_SITE_PACKAGES` 支持用 `os.pathsep` 指定多个根 ✅。
 **同名包两边都装**时按根顺序取 ✅（= 解释器会 import 的那份 ✅）。
 
 **实测** ✅：`tests/e2e/test_user_site_package.py` 3 条（报告/载荷/关闭宿主用户 site 后仍能读写 xlsx ✅）、
@@ -1592,7 +1592,7 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 | 构建产物 | 构建成功 ✅、载荷里**没有** pluggy ✅ | 一样（动态依赖本来就收不到 ✅） |
 | 在构建机上跑 | **成功** ✅ —— 从 `%APPDATA%\...\site-packages` 捡到 ✅ | `ModuleNotFoundError`（退出码 5，应用自己捕获 ✅） |
 | 换台机器 | `ModuleNotFoundError` ✅ | 一样 ✅（但**本机就能提前发现** ✅） |
-| 插件式加载（确实要从宿主用户 site 拿） | 隐式可用 ✅ | `CRATIX_ALLOW_USER_SITE=1` 显式放行 ✅ |
+| 插件式加载（确实要从宿主用户 site 拿） | 隐式可用 ✅ | `CRFT_ALLOW_USER_SITE=1` 显式放行 ✅ |
 
 **根因（两层）** ✅：
 1. 引导模块把 **用户 site** 留在 `sys.path` 里 ✅（`site` 启动时自动加 ✅）；
@@ -1600,8 +1600,8 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
    但 `sys.flags.no_user_site` 仍是 0 ✅、`site.ENABLE_USER_SITE` 仍是 True ✅。
    -> stub 里设置 env 只能当 B 形态兜底 ✅，真正生效的是引导模块直接摘 `sys.path` ✅。
 
-**修法** ✅：`cratix_bootstrap._disable_host_user_site()` —— 按 `site.USER_SITE` 归一化比较 ✅、
-从 `sys.path` 摘掉 ✅、`site.ENABLE_USER_SITE=False` ✅；`CRATIX_ALLOW_USER_SITE=1` 跳过 ✅。
+**修法** ✅：`crft_bootstrap._disable_host_user_site()` —— 按 `site.USER_SITE` 归一化比较 ✅、
+从 `sys.path` 摘掉 ✅、`site.ENABLE_USER_SITE=False` ✅；`CRFT_ALLOW_USER_SITE=1` 跳过 ✅。
 
 **实测** ✅：`tests/e2e/test_runtime_hermetic.py` 2 条（默认 -> missing + 退出码 5 ✅；
 放行 -> `pluggy-from=` + 退出码 0 ✅）；打包了 openpyxl 的工程仍然自带依赖运行 ✅。
@@ -1626,7 +1626,7 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 | 运行 | 标记文件 | 说明 |
 | --- | --- | --- |
 | 默认 | **不存在** ✅ | 连启动期都不执行宿主代码 ✅ |
-| `CRATIX_ALLOW_USER_SITE=1` | 存在 ✅ | 显式放行时恢复宿主行为 ✅ |
+| `CRFT_ALLOW_USER_SITE=1` | 存在 ✅ | 显式放行时恢复宿主行为 ✅ |
 
 **实测** ✅：`tests/e2e/test_runtime_hermetic.py` 扩到 4 条 ✅（默认隔离 / 放行 / sitecustomize 默认不执行 /
 放行后执行 ✅）；`examples/hello` 新基线 **`3b4fea6d…`** ✅，连续两次构建 sha256 一致 ✅。
@@ -1654,15 +1654,15 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 ## 追加：#235 显式声明的周边 ✅（`--include-module` / info / deps）
 
 **#234 只做了配置文件** ✅：`[payload] include_modules = ["pluggy"]` ✅ ——
-但 CI 里临时加一个包要改配置文件 ✅；出了问题时 `cratix info` / `cratix deps` 也看不见它 ✅。
+但 CI 里临时加一个包要改配置文件 ✅；出了问题时 `crft info` / `crft deps` 也看不见它 ✅。
 
 **补齐** ✅：
 
 | 入口 | 行为 |
 | --- | --- |
-| `cratix build --include-module pluggy` | 可重复 ✅，与配置文件合并去重 ✅；非法值（`pluggy._hooks`）-> 配置错误退出码 3 ✅ |
-| `cratix info` | 新增「动态声明：pluggy」一行 ✅（原来只有裁剪表 ✅） |
-| `cratix deps --json` | 新增 `include_modules` 字段 ✅（人读模式也会打印 ✅） |
+| `crft build --include-module pluggy` | 可重复 ✅，与配置文件合并去重 ✅；非法值（`pluggy._hooks`）-> 配置错误退出码 3 ✅ |
+| `crft info` | 新增「动态声明：pluggy」一行 ✅（原来只有裁剪表 ✅） |
+| `crft deps --json` | 新增 `include_modules` 字段 ✅（人读模式也会打印 ✅） |
 
 **实测** ✅：`tests/test_config.py` 新增 2 条（CLI 覆盖合并 ✅ / 覆盖值校验 ✅）、
 `tests/test_deps_json.py` 断言新字段 ✅；CLI 实测 `--include-module pluggy` 构建后产物在
@@ -1671,7 +1671,7 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**806.9 s** ✅ / **213 项测试** ✅）。
 ## 追加：#236 `explain --json` 能定位**模块级回退**了 ✅（+ `qt_keep_plugins` 标注预留）
 
-**发现** ✅：`cratix explain --json` 里，**模块整体编译失败**（语法错误 / 模块级不支持语句 ✅）
+**发现** ✅：`crft explain --json` 里，**模块整体编译失败**（语法错误 / 模块级不支持语句 ✅）
 只在 `reasons[]` 留一条原因 ✅、人读输出里打一行 ✅ —— CI 拿到的是：`ratio=0` + “源码有语法错误” ✅，
 **不知道是哪个模块** ✅。
 
@@ -1692,7 +1692,7 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**837.6 s** ✅ / **215 项测试** ✅）。
 ## 追加：#237 从别的目录 `--config` 构建时，**裁剪表被静默忽略** ✅
 
-**发现** ✅：一直用 `cwd = 项目目录` 测 ✅，换成“从父目录 `--config proj/cratix.toml`”就露馅 ✅：
+**发现** ✅：一直用 `cwd = 项目目录` 测 ✅，换成“从父目录 `--config proj/crft.toml`”就露馅 ✅：
 
 | 场景 | 以前 | 现在 |
 | --- | --- | --- |
@@ -1702,7 +1702,7 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 
 **两个根因** ✅：
 1. `defaults.apply_policy(cfg.policy)` 在**收集之后**才调用 ✅ —— 收集阶段读的是 `defaults` 导入时
-   （`load_policy()` 读 cwd 的 cratix.toml ✅）的表 ✅；cwd 不是项目目录时就是空表 ✅。
+   （`load_policy()` 读 cwd 的 crft.toml ✅）的表 ✅；cwd 不是项目目录时就是空表 ✅。
 2. `payload.py` 里 `PROJECT_TOPS = defaults.PROJECT_TOPS` 是**模块级别名** ✅ —— `apply_policy` 替换的是
    `defaults.PROJECT_TOPS` ✅，别名永远停在导入时的值 ✅（改 apply 时序也救不回 ✅）。
 
@@ -1719,17 +1719,17 @@ CLI 实测：`name = "../evil"` -> 配置错误（退出码 3）✅，不再产�
 
 **顺手补测** ✅：`tests/e2e/test_console_unicode.py` —— 中文 / emoji 的 stdout、stderr、argv（宽字符命令行 ✅）、
 stdin 全部按 UTF-8 字节验证 ✅（stub 的 `PYTHONUTF8` / `PYTHONIOENCODING` 以前没有端到端覆盖 ✅）。
-## 追加：#238 上下文相关的两个坑 ✅（`CRATIX_CONFIG` / 入口属性拼错）
+## 追加：#238 上下文相关的两个坑 ✅（`CRFT_CONFIG` / 入口属性拼错）
 
-**1. `CRATIX_CONFIG` 环境变量是“假优先级”** ✅
+**1. `CRFT_CONFIG` 环境变量是“假优先级”** ✅
 
 | 场景 | 以前 | 现在 |
 | --- | --- | --- |
-| 设 `CRATIX_CONFIG=.../cratix.toml`，从任意目录跑 `cratix build` / `info` | **不生效** ✅ -> “找不到 cratix.toml” ✅ | 生效 ✅ |
-| 同上但文件不存在 | 无提示 ✅ | 配置错误：`CRATIX_CONFIG 指向的文件不存在` ✅ |
+| 设 `CRFT_CONFIG=.../crft.toml`，从任意目录跑 `crft build` / `info` | **不生效** ✅ -> “找不到 crft.toml” ✅ | 生效 ✅ |
+| 同上但文件不存在 | 无提示 ✅ | 配置错误：`CRFT_CONFIG 指向的文件不存在` ✅ |
 
 **根因** ✅：`defaults.load_policy()` 导入期读 env ✅，但构建期 `apply_policy(cfg.policy)` 覆盖它 ✅；
-`find_config()` 只看目录 ✅。**修法** ✅：`find_config` 统一按 `--config` > `CRATIX_CONFIG` > 向上查找 ✅。
+`find_config()` 只看目录 ✅。**修法** ✅：`find_config` 统一按 `--config` > `CRFT_CONFIG` > 向上查找 ✅。
 
 **2. `entry` 属性拼错 -> 构建成功、启动才炸** ✅
 
@@ -1745,7 +1745,7 @@ stdin 全部按 UTF-8 字节验证 ✅（stub 的 `PYTHONUTF8` / `PYTHONIOENCODI
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**785.8 s** ✅ / **226 项测试** ✅）。
 ## 追加：#239 完整门检查点 ✅（探针 / 克隆 / 基准）+ GBK 控制台假 FAIL 修复
 
-**为什么这一轮跑完整门** ✅：过去几轮改了裁剪表生效时序、`CRATIX_CONFIG`、入口校验 ✅ ——
+**为什么这一轮跑完整门** ✅：过去几轮改了裁剪表生效时序、`CRFT_CONFIG`、入口校验 ✅ ——
 这些都不在快速门里 ✅，需要真实第三方包探针 + 干净克隆 + 基准再确认一次 ✅。
 
 | 检查 | 结果 |
@@ -1763,7 +1763,7 @@ stdin 全部按 UTF-8 字节验证 ✅（stub 的 `PYTHONUTF8` / `PYTHONIOENCODI
 `probe_package.py` / `check_clone.py` / `bench_aot.py` 自身也先 `reconfigure(encoding="utf-8")` ✅。
 实测 ✅：`PYTHONIOENCODING=cp936` 下 `check_clone.py` PASS ✅、探针 PASS ✅。
 
-**顺手补的覆盖** ✅：`tests/e2e/test_custom_site_packages.py` —— `CRATIX_SITE_PACKAGES` **两个根** ✅
+**顺手补的覆盖** ✅：`tests/e2e/test_custom_site_packages.py` —— `CRFT_SITE_PACKAGES` **两个根** ✅
 （`os.pathsep` 分隔 ✅）+ 第三方**包数据文件**（`Path(__file__).with_name("data.txt")` 从载荷读 ✅）；
 `tests/test_scripts_console.py` 2 条守住 GBK 控制台回归 ✅。
 
@@ -1778,7 +1778,7 @@ CI 只有等运行时 `ModuleNotFoundError` 才知道漏了东西 ✅。
 
 | 位置 | 行为 |
 | --- | --- |
-| 构建输出 | 末尾一行**警告**（列出模块名 + 常见原因：可选依赖 / 拼错 / 需要 pip install 或 `CRATIX_SITE_PACKAGES`）✅ |
+| 构建输出 | 末尾一行**警告**（列出模块名 + 常见原因：可选依赖 / 拼错 / 需要 pip install 或 `CRFT_SITE_PACKAGES`）✅ |
 | `report.json` | 新增 `missing_tops` ✅（CI 可断言 ✅） |
 | 不拦构建 | 可选依赖是合法写法 ✅（`try: import ujson except ImportError` ✅） |
 | 不误报 | 项目自己的顶层包（`import mypkg.sub` 里 `sub` 不存在 ✅ -> `top_level` 带出 `mypkg` ✅）会被排除 ✅ |
@@ -1820,7 +1820,7 @@ RuntimeError: Compression requires the (missing) compression.zstd module
 ```
 
 **根因** ✅：包数据条目统一走 **ZSTD** ✅；产物里 `zipfile` 解压 ZSTD 需要 `compression.zstd` ✅，
-而 zipfile 是在**导入那一刻** `from compression import zstd` 的 ✅ —— 引导模块（`cratix_bootstrap`）
+而 zipfile 是在**导入那一刻** `from compression import zstd` 的 ✅ —— 引导模块（`crft_bootstrap`）
 早期就 `import zipfile` ✅，那时扩展 finder 还没装好 ✅ -> `zipfile.zstd = None` 永久定格 ✅
 （实测：app 里后导入 `compression.zstd` 成功 ✅、`importlib.reload(zipfile)` 后就好了 ✅）。
 
@@ -1907,9 +1907,9 @@ AOT+第三方+`importlib.metadata` 仍正常 ✅；两次构建 sha256 一致 �
 
 | 入口 | 行为 |
 | --- | --- |
-| `cratix build --include-file "app/*.txt"` | 可重复 ✅，与配置合并去重 ✅ |
+| `crft build --include-file "app/*.txt"` | 可重复 ✅，与配置合并去重 ✅ |
 | 非法值 | `--include-file /abs/*.txt` -> **配置错误**退出码 3 ✅（Windows 的 `/abs` 也要拒绝 ✅：`is_absolute()` 为 False ✅，加查 `drive/root` ✅） |
-| `cratix info` | 新增「数据文件：app/*.txt」一行 ✅ |
+| `crft info` | 新增「数据文件：app/*.txt」一行 ✅ |
 
 **实测** ✅：配置里不写、只用 CLI ✅ -> `[payload] 项目数据文件：1` ✅、产物 `data=project-data` ✅；
 `tests/test_config.py` 2 条（覆盖合并 ✅ / 覆盖校验 ✅）+ `tests/test_config_gates.py` 1 条（info 显示 ✅）。
@@ -1943,12 +1943,12 @@ UnicodeEncodeError: 'gbk' codec can't encode character '\u2705'
 **只有时间戳变化** ✅（数字与仓库里的报告完全一致 ✅），文档没有漂移 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**965.7 s** ✅ / **248 项测试** ✅）。
-## 追加：#248 `cratix info` 列出 **site 根** ✅（漏包排查的第一步）
+## 追加：#248 `crft info` 列出 **site 根** ✅（漏包排查的第一步）
 
 **动机** ✅：这几轮补了“漏装依赖构建期可见（`missing_tops`）” ✅ —— 但用户接着会问
-“**那 cratix 到底去哪儿找包？**” ✅，之前只能看 `info` 的裁剪表 ✅，看不到来源 ✅。
+“**那 crft 到底去哪儿找包？**” ✅，之前只能看 `info` 的裁剪表 ✅，看不到来源 ✅。
 
-**新增** ✅：`cratix info` 末尾打印 ✅：
+**新增** ✅：`crft info` 末尾打印 ✅：
 
 ```
 site 根：
@@ -1957,10 +1957,10 @@ site 根：
 ```
 
 口径与**收集**完全一致 ✅（`_site_packages()` ✅）：用户 site 在前 ✅、系统 purelib/platlib 去重 ✅、
-`CRATIX_SITE_PACKAGES` 覆盖时按 `os.pathsep` 多根 ✅、**不存在的根不列** ✅（实测只会显示存在的 ✅）。
+`CRFT_SITE_PACKAGES` 覆盖时按 `os.pathsep` 多根 ✅、**不存在的根不列** ✅（实测只会显示存在的 ✅）。
 
 **实测** ✅：`tests/test_config_gates.py` 的 info 用例断言 `site 根` ✅；
-手动带 `CRATIX_SITE_PACKAGES` 跑 ✅ -> 只列出真实存在的那一个根 ✅。
+手动带 `CRFT_SITE_PACKAGES` 跑 ✅ -> 只列出真实存在的那一个根 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**975.6 s** ✅ / **248 项测试** ✅）。
 ## 追加：#249 `include_files` 模式拼错不再静默 ✅（警告 + `empty_include_patterns`）
@@ -2011,7 +2011,7 @@ site 根：
 `[sys.executable, "--multiprocessing-fork", "pipe_handle=7", ...]` ✅ —— 子进程就是本 exe ✅，
 而产物**不看参数**、照样跑应用入口 ✅ -> 入口里的 Pool 又 spawn 子进程 ✅ -> 指数级 ✅。
 
-**修法** ✅：`cratix_bootstrap.cratix_boot()` 在装好 finder/argv **之后**、应用入口之前 ✅：
+**修法** ✅：`crft_bootstrap.crft_boot()` 在装好 finder/argv **之后**、应用入口之前 ✅：
 
 ```python
 if len(argv) > 1 and "--multiprocessing-fork" in argv:
@@ -2042,7 +2042,7 @@ if len(argv) > 1 and "--multiprocessing-fork" in argv:
 
 **实测** ✅：`tests/e2e/test_async_entry.py` —— 同一个产物 ✅：
 同步入口 `def main(): return asyncio.run(_run())` -> 打印 `async-work-done`、退出码 **7** ✅；
-`CRATIX_ENTRY=app.main:main_async` 切到协程入口 -> 退出码 **3** + 明确提示 ✅。
+`CRFT_ENTRY=app.main:main_async` 切到协程入口 -> 退出码 **3** + 明确提示 ✅。
 
 **基线** ✅：stub 改了 ✅ -> `examples/hello` 新基线 **`eb3cb8f1…`** ✅（连续两次一致 ✅）。
 
@@ -2078,8 +2078,8 @@ if len(argv) > 1 and "--multiprocessing-fork" in argv:
 | 场景 | 结果 |
 | --- | --- |
 | 正常返回 `3` | 退出码 **3** ✅、stdout 有 `gui-print` ✅ |
-| 入口抛 `ValueError`（`CRATIX_NO_ERRORBOX=1`） | 退出码 **4** ✅、stderr 有 traceback ✅、exe 同目录 `stub_error.log` 含 `gui-boom` ✅ |
-| `cratix verify --exe <exe> --no-console` | **PASS** ✅ |
+| 入口抛 `ValueError`（`CRFT_NO_ERRORBOX=1`） | 退出码 **4** ✅、stderr 有 traceback ✅、exe 同目录 `stub_error.log` 含 `gui-boom` ✅ |
+| `crft verify --exe <exe> --no-console` | **PASS** ✅ |
 
 **已知边界** ✅：`stub_error.log` 写在 **exe 同目录** ✅；目录只读（例如装到 Program Files）时写失败 ✅
 —— 弹窗仍会显示摘要 ✅（日志那句“已写入”此时不准确 ✅，暂记为已知限制 ✅）。
@@ -2095,13 +2095,13 @@ if len(argv) > 1 and "--multiprocessing-fork" in argv:
 | 场景 | 行为 |
 | --- | --- |
 | exe 目录可写 | 写 `<exe 目录>\stub_error.log` ✅（原行为 ✅） |
-| exe 目录不可写 | 回退 `%TEMP%\cratix_<exe 名>_stub_error.log` ✅（宽字符路径 ✅，中文用户名安全 ✅） |
+| exe 目录不可写 | 回退 `%TEMP%\crft_<exe 名>_stub_error.log` ✅（宽字符路径 ✅，中文用户名安全 ✅） |
 | 弹窗 | 显示**实际写入路径** ✅（用 `%ls` ✅）；都写不了 -> “详细日志写入失败” ✅ |
 | traceback 追加 | Python 侧也写**实际路径** ✅（`WideCharToMultiByte` 转 UTF-8 ✅） |
 | 日志尾部读取 | 从实际路径读 ✅（`_wfopen` ✅） |
 
 **实测** ✅：把 `stub_error.log` 做成**目录**（打开必失败 ✅，不碰 ACL ✅）-> 产物失败时
-`%TEMP%\cratix_gui_0.1.0_stub_error.log` 出现 ✅、内容含上下文 + 完整 traceback ✅。
+`%TEMP%\crft_gui_0.1.0_stub_error.log` 出现 ✅、内容含上下文 + 完整 traceback ✅。
 `tests/e2e/test_gui_product.py` 扩成 2 条（正常/日志回退 ✅）；stub 改了 ✅ -> 新基线
 **`9dd7f841…`** ✅（连续两次一致 ✅）。
 
@@ -2111,7 +2111,7 @@ if len(argv) > 1 and "--multiprocessing-fork" in argv:
 **怎么发现的** ✅：测“打印一行不 flush 然后抛异常” ✅ —— 崩溃日志里**只剩 traceback** ✅，
 `before-crash` / `partial-line` 全没了 ✅（入口异常时 stub 直接 `return 4` ✅、跳过 `Py_FinalizeEx` ✅）。
 
-**修法** ✅：`cratix_flush_std_streams()` —— 只在 **Python 失败路径**调 ✅（原生崩溃 UEF 里碰解释器会二次崩 ✅）：
+**修法** ✅：`crft_flush_std_streams()` —— 只在 **Python 失败路径**调 ✅（原生崩溃 UEF 里碰解释器会二次崩 ✅）：
 
 ```c
 PyErr_Fetch(&t,&v,&tb);            // 先把手头异常摘下（不吞）
@@ -2210,7 +2210,7 @@ stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_outp
 缺 `python3xx.dll` / `python3.dll` / `zlib1.dll` 时自动补回 ✅，并打印：
 
 ```
-[cratix] 警告：native_in_package 缺少必需的原生库：python314.dll, python3.dll（否则产物无法启动）—— 已自动补回
+[crft] 警告：native_in_package 缺少必需的原生库：python314.dll, python3.dll（否则产物无法启动）—— 已自动补回
 ```
 
 **实测** ✅：`native_in_package = ["zlib1.dll"]` -> 载荷含 `native/python314.dll` / `native/python3.dll` / `native/zlib1.dll` ✅，
@@ -2228,13 +2228,13 @@ stderr 仍有完整 traceback ✅、退出码 4 ✅。`tests/e2e/test_crash_outp
 目录段（`demopkg/tests/...` -> `demopkg.tests` ✅）与文件模块名（`demopkg/core.py` -> `demopkg.core` ✅）
 都过一遍 `defaults.is_excluded_module` ✅ -> 命中即跳过 ✅（包数据文件在子目录里也一起跳 ✅）。
 
-**实测** ✅（`tests/e2e/test_payload_trim.py` 第 4 条 ✅，假 site 根 + `CRATIX_SITE_PACKAGES` ✅）：
+**实测** ✅（`tests/e2e/test_payload_trim.py` 第 4 条 ✅，假 site 根 + `CRFT_SITE_PACKAGES` ✅）：
 
 | 验证点 | 结果 |
 | --- | --- |
 | 载荷条目 | 只有 `demopkg/__init__.pyc` / `demopkg/core.pyc` ✅，没有 `demopkg/tests/*` ✅ |
 | 主入口 | `demo=demo` ✅、退出码 0 ✅ |
-| `CRATIX_ENTRY=app.main:use_tests` | 退出码 4 + `No module named 'demopkg.tests'` ✅ |
+| `CRFT_ENTRY=app.main:use_tests` | 退出码 4 + `No module named 'demopkg.tests'` ✅ |
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1233.6 s** ✅ / **266 项测试** ✅）。
 ## 追加：#263 项目顶层包优先于站点同名包 ✅（`project_tops` 自动登记 + 按需补收）
@@ -2331,7 +2331,7 @@ app.rc(1) : error RC2175 : resource file ...\bad.ico is not in 3.00 format
 | 目录完整 | `size >= 6 + 16*count` ✅（截断的图标）✅ |
 | 失败 | `ConfigError`（退出码 **3**）+ 中文说明 + 期望头 ✅ |
 
-**实测** ✅：`bad.ico`（文本）-> `[cratix] 配置错误：图标文件不是有效的 .ico（缺少 ICO 头）…` ✅、退出码 3 ✅；
+**实测** ✅：`bad.ico`（文本）-> `[crft] 配置错误：图标文件不是有效的 .ico（缺少 ICO 头）…` ✅、退出码 3 ✅；
 真实图标（`test_icon` 的 base64 ICO）仍然编进 exe（`ExtractIconExW` 数到 1 个）✅。
 
 `tests/test_config.py` 加 2 条（拒绝伪 ICO ✅ / 接受合法头 ✅）。
@@ -2346,7 +2346,7 @@ app.rc(1) : error RC2175 : resource file ...\bad.ico is not in 3.00 format
 
 ```
 [payload] 项目 .py 编译失败（构建失败）：app/bad.py
-  下一步：cratix explain —— 会给出每个文件的具体原因（语法错误会带行号）
+  下一步：crft explain —— 会给出每个文件的具体原因（语法错误会带行号）
 ```
 
 用户还得再跑一次 explain ✅ 才知道第几行/什么错 ✅（明明构建期就已经能拿到 ✅）。
@@ -2440,7 +2440,7 @@ The current directory is invalid.
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1395.1 s** ✅ / **276 项测试** ✅）。
 
-**已知平台限制**（不是 cratix 能修的）✅：Windows `CreateProcess` 对**可执行文件路径**有 MAX_PATH 硬限制 ✅ ——
+**已知平台限制**（不是 crft 能修的）✅：Windows `CreateProcess` 对**可执行文件路径**有 MAX_PATH 硬限制 ✅ ——
 把 exe 放在 >260 的目录里，就算用 `\\\\?\\` 前缀也启动不了（实测 WinError 206 ✅）。
 ## 追加：#272 UNC 路径构建 ✅（`pushd` 自动映射盘符）
 
@@ -2480,7 +2480,7 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 失败抛 `SystemExit`：
 
 ```
-[cratix] 构建目录不可写：...\\proj\\build\\cratix（[WinError 5] 拒绝访问。: '...\\proj\\build'）
+[crft] 构建目录不可写：...\\proj\\build\\crft（[WinError 5] 拒绝访问。: '...\\proj\\build'）
   产物固定写到 <项目根>/build/ 下；只读源码目录（CI checkout / 只读共享盘）请先复制到可写位置再构建。
 ```
 
@@ -2509,7 +2509,7 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 **动机** ✅：`doctor` 以前只看环境（Python/头文件/MSVC/stub/TEMP ✅）✅ ——
 但“能不能构建这个项目”最常见的坑在项目侧 ✅：entry 拼错 ✅、目录只读 ✅、`strict_aot` 配了 pyc 后端 ✅。
 
-**新增检查** ✅（找到 `cratix.toml` 时）✅：
+**新增检查** ✅（找到 `crft.toml` 时）✅：
 
 | 检查 | 内容 |
 | --- | --- |
@@ -2537,7 +2537,7 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 
 | 检查 | 判定 |
 | --- | --- |
-| `site-packages` | 根数量 > 0 ✅；为 0 判 ❌（提示可设 CRATIX_SITE_PACKAGES） |
+| `site-packages` | 根数量 > 0 ✅；为 0 判 ❌（提示可设 CRFT_SITE_PACKAGES） |
 | `include_modules` | 每个顶层模块在 site 根里能找到 `pkg/__init__.py` 或 `pkg.py` ✅；缺失判 ❌ 并列出名字 |
 
 **实测** ✅：`include_modules = ["definitely_missing_pkg_xyz"]` ->
@@ -2548,7 +2548,7 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1456.1 s** ✅ / **282 项测试** ✅）。
 ## 追加：#277 `info` 显示上次构建摘要 ✅
 
-**动机** ✅：报“产物不对/为什么缺模块”时 ✅，第一步通常是翻 `build/cratix/report.json` ✅ ——
+**动机** ✅：报“产物不对/为什么缺模块”时 ✅，第一步通常是翻 `build/crft/report.json` ✅ ——
 但用户不一定知道这个文件 ✅。`info` 已经在展示配置 ✅，顺手把**上一轮构建结果**摆出来 ✅。
 
 **展示内容** ✅（读 `report.json` ✅）：
@@ -2561,7 +2561,7 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 | 空 include_files 模式 | `empty_include_patterns` ✅ |
 | report | `report.json` 绝对路径 ✅ |
 
-没有构建过 -> “（还没有构建；cratix build 之后这里会显示产物/覆盖率/缺失模块）” ✅。
+没有构建过 -> “（还没有构建；crft build 之后这里会显示产物/覆盖率/缺失模块）” ✅。
 
 **实测** ✅：真实项目构建后 `info` 输出产物 + report 路径 ✅；
 `tests/test_info_summary.py` 2 条（有 report ✅ / 无 report ✅，含覆盖率与缺失模块断言 ✅）。
@@ -2569,13 +2569,13 @@ PermissionError: [WinError 5] 拒绝访问。: '...\\proj\\build'
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1453.8 s** ✅ / **284 项测试** ✅）。
 ## 追加：#278 `verify` 默认冒烟要明说“不是真实入口” ✅
 
-**问题** ✅：`cratix verify` 默认跑内置 `cratix_smoke:run` ✅（验运行时/载荷 ✅）✅ ——
+**问题** ✅：`crft verify` 默认跑内置 `crft_smoke:run` ✅（验运行时/载荷 ✅）✅ ——
 但输出只有 `PASS` ✅，很容易被当成“应用入口也验过了” ✅（业务启动错误完全没跑到 ✅）。
 
 **修法** ✅：默认冒烟 PASS 后追加一行 ✅：
 
 ```
-提示：默认只跑启动冒烟（内置 cratix_smoke）；要跑应用真实入口加 --entry
+提示：默认只跑启动冒烟（内置 crft_smoke）；要跑应用真实入口加 --entry
 ```
 
 `--entry` 模式不打印（本来就是真入口 ✅）。
@@ -2640,7 +2640,7 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 1. mdef 扫描时把编译失败的 def 登记成 **回退 site**（`inner_sites[key]["fallback_source"]` ✅）；
 2. 建模块 IR 时用 `ast.NodeTransformer` 把这些 def 换成 `builder.FallbackDef` 占位 ✅
    （不递归函数体 ✅ -> 不再撞 `yield` ✅）；
-3. codegen 见占位节点 ✅ -> **在语句位置** `PyRun_String(source, Py_file_input, cratix_globals, cratix_globals)` ✅
+3. codegen 见占位节点 ✅ -> **在语句位置** `PyRun_String(source, Py_file_input, crft_globals, crft_globals)` ✅
    （`__globals__` 正确 ✅、装饰器在正确位置求值 ✅、只执行**命中的分支** ✅）。
 
 **语义** ✅：`if/else` 各定义一个同名 `gen` 只有一支执行 ✅（与 CPython 一致 ✅）；
@@ -2664,7 +2664,7 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 **修法** ✅：
 
 1. **语句级回退** ✅：不支持的模块级语句 -> 新 IR 节点 `exec_stmt` ✅，在**源码位置**
-   `PyRun_String(source, ..., cratix_globals, cratix_globals)` ✅（模块级语义就是“在模块字典里执行” ✅）；
+   `PyRun_String(source, ..., crft_globals, crft_globals)` ✅（模块级语义就是“在模块字典里执行” ✅）；
 2. **探测表达式级不支持** ✅：建 IR 前对不含 def/class/lambda 的语句用 `builder.build_stmt` 试建 ✅，
    失败就按源码执行这一条 ✅（t-string 等 ✅）；
 3. **控制流里的 async def** ✅：登记 `inner_sites` 回退 site ✅ + 占位替换 ✅。
@@ -2702,24 +2702,24 @@ async def 也登记成回退源码 ✅（`FunctionPlan(..., "async 函数（回�
 **本轮验收** ✅：进入质量门后实测 **51.6 s** ✅（642 模块 + pip 全量 ✅）—— 门总耗时 **1653.6 s** ✅ / **288 项测试** ✅，`python scripts/check.py` -> **质量门 PASS** ✅。
 
 ```
-## 追加：#284 并发压缩路数可配（`--jobs` / `CRATIX_JOBS` / `[build] jobs`）✅
+## 追加：#284 并发压缩路数可配（`--jobs` / `CRFT_JOBS` / `[build] jobs`）✅
 
 **动机** ✅：载荷预压固定 `min(8, CPU/2)` 路并发 ✅ —— 低内存/低核 CI 机器没法定 ✅，
 日志还写着“8 进程”（其实是线程 ✅）。
 
-**优先级** ✅：`--jobs` > `CRATIX_JOBS` > `[build] jobs` ✅（`0` = 自动 ✅、`1` = 串行 ✅）。
+**优先级** ✅：`--jobs` > `CRFT_JOBS` > `[build] jobs` ✅（`0` = 自动 ✅、`1` = 串行 ✅）。
 
 | 入口 | 例子 |
 | --- | --- |
-| CLI | `cratix build --jobs 1` |
-| 环境变量 | `CRATIX_JOBS=3` |
+| CLI | `crft build --jobs 1` |
+| 环境变量 | `CRFT_JOBS=3` |
 | 配置 | `[build] jobs = 2` |
 
-**校验** ✅：负数 / 非整数按**用法错误**（退出码 3 ✅，中文提示 ✅）；`cratix info` 显示当前设置 ✅。
+**校验** ✅：负数 / 非整数按**用法错误**（退出码 3 ✅，中文提示 ✅）；`crft info` 显示当前设置 ✅。
 **日志** ✅：`[payload] 并行压缩 N 个条目（M 路并发）` ✅（zstd 与 DEFLATE 同口径 ✅）。
 
 **实测** ✅：`tests/test_jobs.py` 4 条 —— 配置读取 ✅ / 负数拒绝 ✅ / `write_payload(workers=1)` 日志出现
-“1 路并发” ✅ / `CRATIX_JOBS=abc` 退出码 3 ✅。
+“1 路并发” ✅ / `CRFT_JOBS=abc` 退出码 3 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1657.8 s** ✅ / **292 项测试** ✅）。
 ## 追加：#285 `match` 支持 `*rest` 与 `pattern as name` ✅
@@ -2904,7 +2904,7 @@ subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调
 1. `ann_entries`（名字 + 注解源码 ✅）-> 元类分支**建类前**求值成 `__annotations__` 放进 ns ✅
    （`typing.NamedTuple` 的元类直接读它 ✅）；
 2. 继承/元类分支在挂完方法后，若元类是 `abc.ABCMeta` 子类 ✅ -> 调 `_abc._abc_init(cls)` 重算 ✅；
-3. `cratix_new_*` 检查 `Py_TPFLAGS_IS_ABSTRACT` -> `TypeError: Can't instantiate abstract class ...` ✅；
+3. `crft_new_*` 检查 `Py_TPFLAGS_IS_ABSTRACT` -> `TypeError: Can't instantiate abstract class ...` ✅；
 4. 类型 flags 加 `Py_TPFLAGS_MANAGED_WEAKREF` ✅（3.12+ 托管 weakref ✅）。
 
 **验证** ✅：语料 36 项 ✅、3 个 stdlib e2e（protocols/dataclass/pickle）✅、覆盖率重扫 **0 崩溃** ✅。
@@ -2947,7 +2947,7 @@ subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调
 | `**kwargs` | subset 仍拒绝 ✅（回退 ✅，语义安全 ✅）|
 
 **实现** ✅：`class_info["keywords"]` 存（名字 + IR ✅）；maker 的元类分支先求值关键字 ✅
--> 建 `cratix_kwds` ✅ -> `PyObject_Call(mt, (name, bases, ns), kwds)` ✅；
+-> 建 `crft_kwds` ✅ -> `PyObject_Call(mt, (name, bases, ns), kwds)` ✅；
 关键字里的名字也进 intern 表 ✅。
 
 **实测** ✅：新增 `tests/e2e/test_class_keywords.py` —— 自定义元类收 `tag` ✅、`type(Child) is Meta` ✅、
@@ -2963,7 +2963,7 @@ subset 只认**字面量解包**（`a, b = 1, 2` ✅）✅ -> 右边是函数调
 **改法** ✅：
 
 1. 每个函数的 cell 字典用保留键 `\001parent` 指向**父函数**的字典 ✅；
-   运行期 `cratix_cells_get` 沿链找名字 ✅（写仍然写自己的字典 ✅ 遮蔽语义正确 ✅）；
+   运行期 `crft_cells_get` 沿链找名字 ✅（写仍然写自己的字典 ✅ 遮蔽语义正确 ✅）；
 2. 登记时 `captured` 也并入**父函数自己的捕获集合** ✅（`h` 能拿到 `g` 从 `f` 捕获的名字 ✅）；
 3. 内层 gen 也传 `cell_names` ✅（以前只有最外层传 ✅ -> 中间层的局部变量没镜像 ✅ ->
    `h` 读 `add` 报 `free variable not bound` ✅）；
@@ -3021,7 +3021,7 @@ subset 以前直接拒绝 ✅ -> 整个类回退 ✅（`pydoc.Helper` ✅ / `tex
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1713.5 s** ✅ / **298 项测试** ✅）。
 ## 追加：#300 辅助命名空间回收 ✅ ＋ 生成器形态调研记录
 
-**修复** ✅：`cratix_module_free` 里 `cratix_helper_ns` 以前是 `= NULL` ✅（**泄漏** ✅，
+**修复** ✅：`crft_module_free` 里 `crft_helper_ns` 以前是 `= NULL` ✅（**泄漏** ✅，
 还可能在解释器收尾期留下循环 ✅）；改成 `Py_CLEAR` 正常 DECREF ✅。
 
 **生成器调研记录** ✅（本轮尝试，未交付 ✅）：
@@ -3145,7 +3145,7 @@ stdlib 里的重名大多是 `@property` + `@x.setter` 装饰器链 ✅（已加
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1794.3 s** ✅ / **299 项测试** ✅）。
 ## 追加：#307 模块级控制流 def 的嵌套 def ✅
 
-**背景** ✅：`if cond: def f(): ...` 里的 def 走 `_cratix_mdef_N` ✅；但它**体里的嵌套 def** 漏登记 ✅ ——
+**背景** ✅：`if cond: def f(): ...` 里的 def 走 `_crft_mdef_N` ✅；但它**体里的嵌套 def** 漏登记 ✅ ——
 嵌套登记发生在 `mdef_nodes` 还是空的时机 ✅ -> codegen 报「嵌套定义（未登记）」✅ -> 整条回退 ✅
 （`_pylong` / `tempfile` / `types` / `turtle` ✅）。
 
@@ -3175,7 +3175,7 @@ AOT 打包产物输出 `in_spec=True` / `highlighted=True` ✅、退出码 0 ✅
 `python-docx`（依赖原生 `lxml` ✅ / zip ✅ / XML 命名空间 ✅）+ `pypdf`（纯 Python ✅ / 大包 ✅）。
 
 **实测** ✅：`tests/e2e/test_real_packages.py::test_pypdf_and_docx_run_aot` ✅
-生成 docx 再读回（`docx_text=hello cratix` ✅）、生成 PDF 再读回（`pdf_pages=1` ✅），退出码 0 ✅。
+生成 docx 再读回（`docx_text=hello crft` ✅）、生成 PDF 再读回（`pdf_pages=1` ✅），退出码 0 ✅。
 整条链路 AOT 打包 + 原生 lxml DLL 随包 ✅，无崩溃 ✅。
 
 **测试数** ✅：300 -> **301** ✅（README / CHANGELOG 同步 ✅）。
@@ -3206,13 +3206,13 @@ AOT 打包产物输出 `in_spec=True` / `highlighted=True` ✅、退出码 0 ✅
 「async 方法」-> `asyncio.events.AbstractEventLoop...` 等 ✅（见 `docs/aot-coverage.md` ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1927.8 s** ✅ / **302 项测试** ✅）。
-## 追加：#312 AOT 异常提示（`cratix AOT: 模块:函数`）✅
+## 追加：#312 AOT 异常提示（`crft AOT: 模块:函数`）✅
 
 **背景** ✅：AOT 函数是 PyCFunction ✅ —— Python traceback 里**没有它的帧** ✅（#205 ✅），
 用户看到的是「异常在某个不存在的行」或只有 C 调用点 ✅，定位困难 ✅。
 
-**改法** ✅：编译函数在**未捕获**路径（try 处理之后仍带异常 ✅）调用 `cratix_annotate_exc(模块:函数)` ✅：
-`PyErr_GetRaisedException` -> `add_note("cratix AOT: ...")` -> 恢复异常 ✅。
+**改法** ✅：编译函数在**未捕获**路径（try 处理之后仍带异常 ✅）调用 `crft_annotate_exc(模块:函数)` ✅：
+`PyErr_GetRaisedException` -> `add_note("crft AOT: ...")` -> 恢复异常 ✅。
 - **只在异常路径** ✅：正常路径零开销 ✅；
 - **已捕获的异常不加** ✅（注释放在 `emit_try_handlers()` 之后 ✅）；
 - 逐层传播 -> traceback 里能看到**调用链** ✅（`inner` -> `outer` ✅）。
@@ -3323,7 +3323,7 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2060.1 s** ✅ / **304 项测试** ✅）。
 ## 追加：#318 `sorted(iterable)` 直译 ✅（性能）
 
-**背景** ✅：`sorted(x)` 以前走通用调用（`cratix_load_key` 找 `sorted` ✅ + vectorcall ✅）；
+**背景** ✅：`sorted(x)` 以前走通用调用（`crft_load_key` 找 `sorted` ✅ + vectorcall ✅）；
 基准里 `mixed`（`sorted(kw)` ✅）和 `containers`（`sorted(data)` ✅）都在这里花时间 ✅。
 
 **改法** ✅：`emit_fast_builtin` 增加 `sorted` 单位置参数快路径 ✅ ——
@@ -3350,8 +3350,8 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 
 **改法** ✅：
 
-1. runtime 里缓存 `str` 的**方法描述符** ✅（`cratix_str_desc` ✅，按名字表懒加载 ✅）+
-   `cratix_str_call0(obj, index)` = `PyObject_CallOneArg(descr, obj)` ✅（等价于 `obj.method()` ✅ 但**不分配绑定方法** ✅）；
+1. runtime 里缓存 `str` 的**方法描述符** ✅（`crft_str_desc` ✅，按名字表懒加载 ✅）+
+   `crft_str_call0(obj, index)` = `PyObject_CallOneArg(descr, obj)` ✅（等价于 `obj.method()` ✅ 但**不分配绑定方法** ✅）；
 2. codegen：`attr in _STR0_METHODS` 且无参 ✅ -> `PyUnicode_CheckExact` 时走上面的直调 ✅，
    否则退回通用路径 ✅（子类覆盖 `lower()` 时语义不变 ✅）。
 
@@ -3378,7 +3378,7 @@ PEP 634 规定：对 `bool/bytearray/bytes/dict/float/frozenset/int/list/set/str
 1. driver 维护 **跨类直调表**（类名 -> 方法名 -> C 函数名 ✅）：类方法生成完就登记 ✅，
    被 `self.X = ...` 覆盖过的名字**不登记** ✅（实例属性会盖掉方法 ✅）；
 2. codegen：`receiver_type` 能推断出类名 ✅ + 表里有这个方法 ✅ -> 建好参数元组后
-   `if (Py_TYPE(obj) == cratix_type_类名) { 直调 } else { 属性查找 + PyObject_Call }` ✅；
+   `if (Py_TYPE(obj) == crft_type_类名) { 直调 } else { 属性查找 + PyObject_Call }` ✅；
 3. 守卫**只认精确类型** ✅ -> 子类覆盖方法、实例属性覆盖都走通用路径 ✅（语义不变 ✅）。
 
 **基准实测** ✅（`--repeat 5` ✅）：
@@ -3588,7 +3588,7 @@ if (PyDict_CheckExact(d)) {  // 精确 dict：PyDict_Next 直接拿键值（零�
 **不会把 args 元组存下来** ✅ -> 调用返回后元组可以安全地留给下一次 ✅。
 （通用调用路径仍然每次新建 ✅ —— 那里目标可能是 Python 函数 ✅。）
 
-**改法** ✅：每个直调调用点生成一个 `static PyObject *cratix_stupN` ✅（懒创建 ✅），
+**改法** ✅：每个直调调用点生成一个 `static PyObject *crft_stupN` ✅（懒创建 ✅），
 调用前 `Py_INCREF(arg); PyTuple_SET_ITEM(tup, 0, arg)` ✅，调用后**放回 `None`** ✅
 （不把最后一个参数一直吊在静态变量里 ✅）。
 
@@ -3608,7 +3608,7 @@ if (PyDict_CheckExact(d)) {  // 精确 dict：PyDict_Next 直接拿键值（零�
 **背景** ✅：上一轮把**单参**直调的元组复用了 ✅；**零参**直调（`self.twice()` / `machine.twice()` ✅）
 还在每次 `PyTuple_New(0)` ✅。
 
-**改法** ✅：runtime 增加 `cratix_empty_args()` ✅ —— 一个**共享的**空元组 ✅（懒创建 ✅，返回**借用引用** ✅）；
+**改法** ✅：runtime 增加 `crft_empty_args()` ✅ —— 一个**共享的**空元组 ✅（懒创建 ✅，返回**借用引用** ✅）；
 零参直调直接传它 ✅（AOT 绑定立即处理 ✅、不保存 args ✅，所以永远安全 ✅）。
 
 **基准实测** ✅（`--repeat 5` ✅，多次重复 ✅）：
@@ -3740,13 +3740,13 @@ SyntaxError（unterminated string literal ✅）；换成不含换行的字面�
 **测试数** ✅：309 -> **310** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1973.6 s** ✅ / **310 项测试** ✅）。
-## 追加：#335 启动耗时诊断 ✅（`CRATIX_STARTUP_TIMING=1` ✅）
+## 追加：#335 启动耗时诊断 ✅（`CRFT_STARTUP_TIMING=1` ✅）
 
 **动机** ✅：用户报"产物启动慢"时 ✅，我们只能猜是引导 ✅ / 装 finder ✅ / 导入某个包 ✅ /
 还是 stub 映射解释器 ✅ —— 没有观测手段 ✅。
 
 **改法** ✅：引导模块加一处**零开销开关** ✅ ——
-`CRATIX_STARTUP_TIMING=1` 时把各阶段耗时打到 stderr ✅：
+`CRFT_STARTUP_TIMING=1` 时把各阶段耗时打到 stderr ✅：
 
 | 阶段 | hello 实测 |
 | --- | --- |
@@ -3762,7 +3762,7 @@ SyntaxError（unterminated string literal ✅）；换成不含换行的字面�
 **不在** Python 引导层 ✅ —— 后续要优化启动，方向明确了 ✅（记录进 ROADMAP ✅）。
 
 **测试** ✅：`tests/e2e/test_startup_timing.py` ✅ —— 同一个产物跑两次 ✅：
-不设环境变量时 stderr **不能**有 `[cratix] 启动` ✅；设了必须包含 `bootstrap 导入` 与 `引导完成` ✅。
+不设环境变量时 stderr **不能**有 `[crft] 启动` ✅；设了必须包含 `bootstrap 导入` 与 `引导完成` ✅。
 
 **测试数** ✅：310 -> **311** ✅（README / CHANGELOG 同步 ✅）。
 
@@ -3773,7 +3773,7 @@ SyntaxError（unterminated string literal ✅）；换成不含换行的字面�
 
 **改法** ✅：
 
-1. stub 里加 `cy_tick/cy_stamp` ✅（`CRATIX_STARTUP_TIMING=1` ✅ + 已有 `CRATIX_DEBUG=1` 才输出 ✅），
+1. stub 里加 `cy_tick/cy_stamp` ✅（`CRFT_STARTUP_TIMING=1` ✅ + 已有 `CRFT_DEBUG=1` 才输出 ✅），
    打点：映射解释器准备完毕 ✅ / `Py_InitializeEx` ✅ / bootstrap ✅ / 进入入口前 ✅ / 导入入口模块 ✅ / 入口返回 ✅；
 2. 引导模块把 `json`/`zipfile`/`importlib.util` 改成**懒导入** ✅，并给每次导入单独计时 ✅
    （`importlib.util` 现在只在真的要加载 AOT 模块时才导入 ✅ —— 纯 pyc 产物完全不付 ✅）。
@@ -3835,7 +3835,7 @@ deflate/stored 两种条目 ✅、缺失条目抛 KeyError ✅、**带 1 KB 前�
    `entry_count` 相应 +1 ✅（现在写出两份清单 ✅）；
 2. 引导优先读 `meta.marshal` ✅ + 内建 `marshal.loads` ✅（**导入 0.12 ms** ✅）；
    旧产物/异常时**自动回退** `meta.json` ✅（行为完全不变 ✅）；
-3. `meta.json` **仍然写** ✅ —— 诊断、工具、`cratix_loader` 都还能读 ✅。
+3. `meta.json` **仍然写** ✅ —— 诊断、工具、`crft_loader` 都还能读 ✅。
 
 **实测（hello ✅，同机 ✅）** ✅：
 
@@ -3854,7 +3854,7 @@ deflate/stored 两种条目 ✅、缺失条目抛 KeyError ✅、**带 1 KB 前�
 **测试数** ✅：314 -> **316** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2056.1 s** ✅ / **316 项测试** ✅）。
-## 追加：#339 `cratix info --json` ✅
+## 追加：#339 `crft info --json` ✅
 
 **动机** ✅：`info` 以前只有人读输出 ✅；CI/工具想拿"生效配置 + 上次构建覆盖率"只能解析人类文本 ✅。
 
@@ -3869,17 +3869,17 @@ deflate/stored 两种条目 ✅、缺失条目抛 KeyError ✅、**带 1 KB 前�
 
 **测试** ✅：`tests/test_info_json.py` 两条 ✅ ——
 ① 在临时工程里校验每个关键字段（含 `jobs=2` ✅ / `strict_aot=true` ✅ / `last_build=null` ✅）；
-② 没有 `cratix.toml` 时仍然返回**退出码 3** 并给出可读提示 ✅。
+② 没有 `crft.toml` 时仍然返回**退出码 3** 并给出可读提示 ✅。
 
 **测试数** ✅：316 -> **318** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2063.3 s** ✅ / **318 项测试** ✅）。
-## 追加：#340 `cratix build --clean` ✅
+## 追加：#340 `crft build --clean` ✅
 
-**动机** ✅：增量构建/指纹/压缩缓存全在 `build/cratix` ✅；
+**动机** ✅：增量构建/指纹/压缩缓存全在 `build/crft` ✅；
 想强制全量重建（怀疑缓存坏了 ✅ / 改了编译器想复测 ✅）以前只能手动删目录 ✅。
 
-**改法** ✅：`--clean` 在**构建开始前**清空 `build/cratix` ✅ ——
+**改法** ✅：`--clean` 在**构建开始前**清空 `build/crft` ✅ ——
 产物目录 `build/public` **不动** ✅（下一次构建覆盖 ✅，新旧产物还能对比 ✅）；
 缓存本来不存在时给一句提示 ✅ 而不是静默 ✅。
 
@@ -3891,29 +3891,29 @@ deflate/stored 两种条目 ✅、缺失条目抛 KeyError ✅、**带 1 KB 前�
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2232.3 s** ✅ / **319 项测试** ✅）。
 ## 追加：#341 `docs/env-vars.md` 环境变量参考 ✅
 
-**动机** ✅：`CRATIX_*` 开关这些年散落在 stub/引导/构建器各处 ✅（诊断 ✅、隔离 ✅、形态切换 ✅），
+**动机** ✅：`CRFT_*` 开关这些年散落在 stub/引导/构建器各处 ✅（诊断 ✅、隔离 ✅、形态切换 ✅），
 用户报问题时**没人知道有这些开关** ✅，我们自己也要翻代码 ✅。
 
 **做法** ✅：新建 `docs/env-vars.md` ✅ —— 四张表 ✅：
 
-1. **构建 / CLI** ✅：`CRATIX_CONFIG` / `CRATIX_JOBS` / `CRATIX_SITE_PACKAGES` / `CRATIX_PYTHON_HOME` /
-   `CRATIX_FASTCALL` / `CRATIX_VERIFY_TMP` / `CRATIX_QT_CACHE` / `CRATIX_QT_DISK` ✅；
-2. **产物运行期** ✅：`CRATIX_ENTRY` / `CRATIX_CODE` / `CRATIX_DEBUG` / `CRATIX_LOG` /
-   `CRATIX_STARTUP_TIMING` / `CRATIX_NO_FINDER` / `CRATIX_ALLOW_USER_SITE` / `CRATIX_CHDIR_EXE_DIR` /
-   `CRATIX_INTERP=disk` / `CRATIX_PYTHONHOME` / `CRATIX_CONSOLE` / `CRATIX_NO_ERRORBOX` ✅；
-3. **诊断开关** ✅：`CRATIX_VEH` / `CRATIX_TLSW` / `CRATIX_NO_DUPHOOK` / `CRATIX_NOVFS` / `CRATIX_M0` ✅；
-4. **内部变量** + 明确区分**编译期宏**（`CRATIX_REGION_BYTES` / `CRATIX_INFLIGHT_MAX` /
-   `CRATIX_TLS_MAX_MODULES` —— 这些**不能**当环境变量用 ✅）。
+1. **构建 / CLI** ✅：`CRFT_CONFIG` / `CRFT_JOBS` / `CRFT_SITE_PACKAGES` / `CRFT_PYTHON_HOME` /
+   `CRFT_FASTCALL` / `CRFT_VERIFY_TMP` / `CRFT_QT_CACHE` / `CRFT_QT_DISK` ✅；
+2. **产物运行期** ✅：`CRFT_ENTRY` / `CRFT_CODE` / `CRFT_DEBUG` / `CRFT_LOG` /
+   `CRFT_STARTUP_TIMING` / `CRFT_NO_FINDER` / `CRFT_ALLOW_USER_SITE` / `CRFT_CHDIR_EXE_DIR` /
+   `CRFT_INTERP=disk` / `CRFT_PYTHONHOME` / `CRFT_CONSOLE` / `CRFT_NO_ERRORBOX` ✅；
+3. **诊断开关** ✅：`CRFT_VEH` / `CRFT_TLSW` / `CRFT_NO_DUPHOOK` / `CRFT_NOVFS` / `CRFT_M0` ✅；
+4. **内部变量** + 明确区分**编译期宏**（`CRFT_REGION_BYTES` / `CRFT_INFLIGHT_MAX` /
+   `CRFT_TLS_MAX_MODULES` —— 这些**不能**当环境变量用 ✅）。
 
 README 顶部加链接 ✅。
 
-**防漂移** ✅：新增 `tests/test_docs_env_vars.py` ✅ —— 反向解析文档里的 `CRATIX_*` ✅，
+**防漂移** ✅：新增 `tests/test_docs_env_vars.py` ✅ —— 反向解析文档里的 `CRFT_*` ✅，
 **每一个都必须在 `src/` 里真实出现** ✅（文档写了实现没有 -> 测试失败 ✅）。
 
 **测试数** ✅：319 -> **320** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2215.3 s** ✅ / **320 项测试** ✅ / 文档 13 份 ✅）。
-## 追加：#342 `cratix doctor --json` ✅
+## 追加：#342 `crft doctor --json` ✅
 
 **动机** ✅：`doctor` 是"这台机器能不能构建"的唯一判定入口 ✅，但只有人读输出 ✅；
 CI 里想按项判定只能抓 stdout 文本 ✅。
@@ -3935,10 +3935,10 @@ CI 里想按项判定只能抓 stdout 文本 ✅。
 **测试数** ✅：320 -> **321** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2159.8 s** ✅ / **321 项测试** ✅）。
-## 追加：#343 `cratix build --json` ✅
+## 追加：#343 `crft build --json` ✅
 
 **动机** ✅：`build` 是主命令 ✅；CI/仪表盘想拿"这次构出了什么"只能解析人读摘要 ✅
-（`report.json` 在 `build/cratix/` 里 ✅，但路径要自己拼 ✅ 字段也没稳定承诺 ✅）。
+（`report.json` 在 `build/crft/` 里 ✅，但路径要自己拼 ✅ 字段也没稳定承诺 ✅）。
 
 **改法** ✅：`--json` 时 ✅：
 
@@ -3959,7 +3959,7 @@ CI 里想按项判定只能抓 stdout 文本 ✅。
 **测试数** ✅：321 -> **322** ✅（README / CHANGELOG 同步 ✅）。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2214.6 s** ✅ / **322 项测试** ✅）。
-## 追加：#344 `cratix verify --json` ✅
+## 追加：#344 `crft verify --json` ✅
 
 **动机** ✅：`build/info/doctor/deps/explain` 都有 `--json` ✅，只剩 `verify` ✅ ——
 而 CI 里"产物跑起来了吗 / 零落盘了吗"正是要靠它判定的 ✅。
@@ -3974,7 +3974,7 @@ CI 里想按项判定只能抓 stdout 文本 ✅。
 ```
 
 - `run.mode` 明确区分**冒烟**（内置入口）与**真实入口**（`--entry`）✅ —— 避免把冒烟当业务已验证 ✅；
-- 退出码与人读模式一致 ✅；`--json` 时不打印 `[cratix] 验证：...` 等装饰行 ✅。
+- 退出码与人读模式一致 ✅；`--json` 时不打印 `[crft] 验证：...` 等装饰行 ✅。
 
 **测试** ✅：`tests/e2e/test_verify_json.py` ✅ —— 真构建 + `verify --entry --json` ✅：
 JSON 可解析 ✅、`exe` 存在 ✅、`run.mode == entry` ✅、退出码 0 ✅、`stdout_first_line` 含应用输出 ✅。
@@ -4053,11 +4053,11 @@ README 的两处过时数字也一起对齐 ✅（M5 行 `1.38×` -> `1.49×` �
 
 **动机** ✅：`doctor` 以前只验证 **vcvars 找得到** ✅ ——
 而实际最常见的环境故障是**找得到却编不动** ✅（缺 SDK 组件 ✅ / MSVC 版本不对 ✅ / MASM 缺失 ✅）。
-这种失败以前要等 `cratix build` 跑几十秒才暴露 ✅。
+这种失败以前要等 `crft build` 跑几十秒才暴露 ✅。
 
 **改法** ✅：体检里**真编一遍 stub** ✅ ——
 
-- 在 `%TEMP%\cratix_doctor_stub` 里调 `build_stub(console=True)` ✅；
+- 在 `%TEMP%\crft_doctor_stub` 里调 `build_stub(console=True)` ✅；
 - stub 自带**增量指纹**（源码内容 + vcvars 身份 + 固定 flags ✅）—— 
   **首次 ~8 s ✅、之后 0.3–0.5 s** ✅（实测：10.4 s -> 0.5 s ✅）；
 - VS 升级 / stub 源码变化会自动重编 ✅ —— 那**正是**需要重新体检的时刻 ✅；
@@ -4069,11 +4069,11 @@ README 的两处过时数字也一起对齐 ✅（M5 行 `1.38×` -> `1.49×` �
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2282.3 s** ✅ / **324 项测试** ✅）。
 CI 里第二次起几乎零成本 ✅。
-## 追加：#349 `cratix payload` ✅（载荷体积解读 ✅）
+## 追加：#349 `crft payload` ✅（载荷体积解读 ✅）
 
 **动机** ✅："exe 为什么 60 MB ✅"是最常见的问题 ✅，但用户只能自己解 zip 一条条看 ✅。
 
-**改法** ✅：新命令 `cratix payload` ✅ ——
+**改法** ✅：新命令 `crft payload` ✅ ——
 
 - 目标解析 ✅：`--payload <zip/exe>` 显式给 ✅ / `--exe <产物>` ✅ / 默认取 `build/public` 里最新的 exe ✅（或最新 onedir 的 `payload.zip` ✅）；
 - 输出 ✅：条目数 ✅、压缩后/解压后总量 ✅、压缩率 ✅、**按类别**（原生依赖/代码/清单/数据 ✅）、
@@ -4100,7 +4100,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2310.8 s** ✅ / **326 项测试** ✅）。
 ## 追加：#350 `[payload] ext_scope` ✅（载荷 -51% ✅，航向已见 ✅）
 
-**动机** ✅：上一轮 `cratix payload` 指出 hello 的**原生依赖 37 条 9.9 MB** ✅ ——
+**动机** ✅：上一轮 `crft payload` 指出 hello 的**原生依赖 37 条 9.9 MB** ✅ ——
 `python314.dll` 之外还有 **tcl90.dll / tcl9tk90.dll / libcrypto / libssl / sqlite3** ✅，
 而 hello 一行都用不到 ✅（`_tkinter` / `_ssl` / `_sqlite3` 这些标准库 C 扩展被**全量**收进来 ✅）。
 
@@ -4122,7 +4122,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **测试** ✅：`tests/e2e/test_ext_scope.py` ✅ —— 纯 Python 应用（`json` + `re` ✅）用 closure 构建 ✅：
 ① 构建输出里有 `ext_scope=closure` ✅；② 产物能跑、输出正确 ✅；
-③ `cratix payload --json` 里**没有 tcl / libcrypto** ✅、原生条目 ≤ 6 ✅。
+③ `crft payload --json` 里**没有 tcl / libcrypto** ✅、原生条目 ≤ 6 ✅。
 
 **踩坑记录** ✅（诚实 ✅）：第一版把 allow 列表当成"标准库闭包" ✅ —— 实际 `deps.collect` 只收**项目内**模块 ✅，
 于是 `import ssl` 的应用在 closure 下缺 `_ssl`/`_socket` ✅（`PyCapsule_Import could not import module "_socket"` ✅）。
@@ -4168,7 +4168,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**2377.3 s** ✅ / **328 项测试** ✅）。
 
 **门禁插曲（诚实记录）** ✅：
-- 第一次跑门在**仓库自检**失败 ✅ —— 新文件 `src/cratix/packaging/stdlib_closure.py` 还没 `git add` ✅
+- 第一次跑门在**仓库自检**失败 ✅ —— 新文件 `src/crft/packaging/stdlib_closure.py` 还没 `git add` ✅
   （这正是 #209 那条"克隆下来构建不了"的护栏在干活 ✅）；`git add` + 提交后重跑 ✅；
 - 中间有一次重跑被**宿主的作业清理**打断（`Windows Job runner exited with exit code 1073807364` ✅，
   不是门禁失败 ✅），换一轮重新跑才拿到上面的结果 ✅。
@@ -4198,7 +4198,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 ## 追加：#353 构建末的体积建议 ✅
 
 **动机** ✅：`ext_scope` / `stdlib_scope` 两个开关解决"怎么变小" ✅，但用户**不知道什么时候该用** ✅ ——
-得先自己跑 `cratix payload` 看半天 ✅。
+得先自己跑 `crft payload` 看半天 ✅。
 
 **改法** ✅：构建收尾时做一次**廉价判定** ✅：
 
@@ -4230,7 +4230,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **改法** ✅（只动跨类直调这一段 ✅，其余路径不改 ✅）：
 
-1. **零参** ✅：`Py_TYPE` 守卫成立时用共享空元组 `cratix_empty_args()` ✅ —— 一次分配都不做 ✅；
+1. **零参** ✅：`Py_TYPE` 守卫成立时用共享空元组 `crft_empty_args()` ✅ —— 一次分配都不做 ✅；
    守卫不成立时走 `PyObject_GetAttr` + `PyObject_CallNoArgs` ✅（这条路径本来就不需要元组 ✅）；
 2. **单参** ✅：守卫成立时复用静态元组 ✅（与 `self.foo(x)` 直调同口径 ✅ —— 调完把槽位放回 `None` ✅，
    不把最后一个参数一直吊在静态变量里 ✅）；
@@ -4281,7 +4281,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **改法** ✅：
 
-1. 缓存根 `%LOCALAPPDATA%\cratix\stdlibcache` ✅（`CRATIX_STDLIB_CACHE` 可覆盖 ✅）；
+1. 缓存根 `%LOCALAPPDATA%\crft\stdlibcache` ✅（`CRFT_STDLIB_CACHE` 可覆盖 ✅）；
 2. 键 = 原有标记字符串的 **sha1 前 16 位** ✅（解释器 + base_prefix ✅ + optimize ✅ + scope ✅ + 剪裁目录 ✅）；
 3. 未命中：在 `<key>.tmp` 里复制 + 编译 ✅ -> 写 `.done` ✅ -> **`os.replace` 原子改名**进缓存 ✅
    （别的进程只会看到"没有"或"完整树" ✅，不会读到半棵树 ✅）；并发时别人先完成就复用它 ✅；
@@ -4296,8 +4296,8 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 | 其中"标准库"步骤 | 6.8 s ✅ | **0.7 s** ✅ |
 | closure 口径第二次 | 20.4 s ✅ | **14.3 s** ✅（独立缓存条目 ✅） |
 
-**`--clean` 的语义微调** ✅：它清的是**本工程**的 `build/cratix` ✅；共享标准库缓存保留 ✅
-（标准库不是项目代码 ✅，重编它纯属浪费 ✅）。要连它一起清就删缓存目录或设 `CRATIX_STDLIB_CACHE` ✅。
+**`--clean` 的语义微调** ✅：它清的是**本工程**的 `build/crft` ✅；共享标准库缓存保留 ✅
+（标准库不是项目代码 ✅，重编它纯属浪费 ✅）。要连它一起清就删缓存目录或设 `CRFT_STDLIB_CACHE` ✅。
 
 **复现性** ✅：缓存只影响"要不要重编" ✅，**收集顺序与内容不变** ✅（仍按 `sorted(rglob)` ✅）——
 门禁里的两次构建 sha256 一致检查照样守住 ✅。
@@ -4317,10 +4317,10 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **改法** ✅：
 
-- `CRATIX_COMPRESS_CACHE` ✅：默认 `%LOCALAPPDATA%\cratix\compresscache` ✅（ZSTD 与 DEFLATE 缓存都挪到这儿 ✅）；
-- `CRATIX_STUB_CACHE` ✅：默认 `%LOCALAPPDATA%\cratix\stubcache\<变体>` ✅，
+- `CRFT_COMPRESS_CACHE` ✅：默认 `%LOCALAPPDATA%\crft\compresscache` ✅（ZSTD 与 DEFLATE 缓存都挪到这儿 ✅）；
+- `CRFT_STUB_CACHE` ✅：默认 `%LOCALAPPDATA%\crft\stubcache\<变体>` ✅，
   变体 = `console|gui` + `_icon<图标 sha 前 8 位>` ✅（不同变体不会互相覆盖 ✅）；
-  stub 编完**复制一份**进工程 `build/cratix/stub.exe` ✅（拼装/报告仍可自描述 ✅）。
+  stub 编完**复制一份**进工程 `build/crft/stub.exe` ✅（拼装/报告仍可自描述 ✅）。
 
 **实测（hello ✅ 同机 ✅）** ✅：
 
@@ -4332,8 +4332,8 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **复现性复验** ✅：连续两次 `--clean` 构建的 `exe_sha256` **完全一致** ✅（共享缓存只影响"要不要重算" ✅）。
 
-**顺带修掉一个真 bug** ✅：`cratix build --clean --json` 的 stdout 被 `--clean` 提示污染 ✅
-（`[cratix] --clean：已清空构建缓存 …` 直接打在 JSON 前面 ✅）—— 现在 `--json` 时它走 stderr ✅，
+**顺带修掉一个真 bug** ✅：`crft build --clean --json` 的 stdout 被 `--clean` 提示污染 ✅
+（`[crft] --clean：已清空构建缓存 …` 直接打在 JSON 前面 ✅）—— 现在 `--json` 时它走 stderr ✅，
 并用 `ConvertFrom-Json` + 两次 sha256 比对实测通过 ✅。
 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**975.7 s** ✅ / **329 项测试** ✅）。
@@ -4367,7 +4367,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 **结论（下一轮的方向）** ✅：最慢的这批全是 **e2e 构建类** ✅ ——
 单次 3–13 s ✅，主要由"AOT 编译 + 载荷写出 + 起产物"构成 ✅；
 要再压就得在这些共享/合并上做文章 ✅（把同一工程的多条断言合并到一次构建 ✅）。
-## 追加：#359 `cratix build --compile-only` ✅（CI 只验 AOT 覆盖率 ✅）
+## 追加：#359 `crft build --compile-only` ✅（CI 只验 AOT 覆盖率 ✅）
 
 **动机** ✅：CI 里最常见的一条加固是"**每个函数都必须 AOT**" ✅（`--strict-aot` ✅）——
 但为了这条断言要付**整个打包**的钱 ✅：写 15 MB 载荷 ✅、编 stub ✅、拼装产物 ✅。
@@ -4375,7 +4375,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **改法** ✅：
 
-1. `cratix build --compile-only` ✅：闭包之后**直接进编译** ✅（`backend=aot` ✅，
+1. `crft build --compile-only` ✅：闭包之后**直接进编译** ✅（`backend=aot` ✅，
    `--jobs` / 差分探针 / `--strict-aot` / `--strict-aot-allow` 语义**完全一致** ✅），不收集载荷、不写 stub、不拼装 ✅；
 2. 严格判定抽成 `_strict_aot_problem()` ✅ —— 主流程与 compile-only **共用一份逻辑** ✅（两份必漂 ✅）；
 3. `report.json` 带 `compile_only: true` ✅，且**失败也落盘** ✅（CI 解析报告就能看到哪个函数、为什么回退 ✅）。
@@ -4422,7 +4422,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 ## 追加：#361 宿主环境隔离的回归护栏 ✅（敌意 PYTHONPATH / cwd / PYTHONHOME ✅）
 
-**动机** ✅：`cratix` 的卖点是**零落盘 + 自包含** ✅ —— 产物必须**只**吃自己载荷里的东西 ✅。
+**动机** ✅：`crft` 的卖点是**零落盘 + 自包含** ✅ —— 产物必须**只**吃自己载荷里的东西 ✅。
 反例很致命 ✅：产物启动时顺手捡宿主的 `PYTHONPATH` / 当前目录 / 用户 site ✅ ->
 **本机能跑、换台机器 ModuleNotFoundError** ✅（或者被宿主同名模块顶替 ✅，行为静默改变 ✅）。
 
@@ -4461,8 +4461,8 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 | 情形 | 退出码 | 输出 |
 | --- | --- | --- |
 | 正常 onedir ✅ | 0 ✅ | `alive` ✅ |
-| 删掉 `payload.zip` ✅ | 2 ✅ | `[cratix] 启动失败：找不到旁置载荷 payload.zip —— 目录发行版不完整` ✅ |
-| 载荷截断一半 ✅ | 2 ✅ | `[cratix] 启动失败：打包载荷解析失败（zip 中央目录损坏）` ✅ |
+| 删掉 `payload.zip` ✅ | 2 ✅ | `[crft] 启动失败：找不到旁置载荷 payload.zip —— 目录发行版不完整` ✅ |
+| 载荷截断一半 ✅ | 2 ✅ | `[crft] 启动失败：打包载荷解析失败（zip 中央目录损坏）` ✅ |
 | 载荷写成垃圾字节 ✅ | 2 ✅ | 同上 ✅ |
 
 **结论** ✅：行为本来就对 ✅ —— 但**没有测试守** ✅（这类"安静的正确"最容易被改坏 ✅）。
@@ -4504,7 +4504,7 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **待办（诚实记一笔）** ✅：这次偶发失败的真凶还没定位 ✅ —— 有了这份日志 ✅，
 下次再偶发就能直接看到用例名与断言 ✅，再决定是修测试的时间假设还是修代码 ✅。
-## 追加：#364 `cratix doctor` 报共享缓存体积 ✅（44 MB + 18 MB + 4 MB ✅）
+## 追加：#364 `crft doctor` 报共享缓存体积 ✅（44 MB + 18 MB + 4 MB ✅）
 
 **动机** ✅：前几轮为了加速构建引入了**三处用户级共享缓存** ✅（#356 / #357 ✅）：
 
@@ -4519,57 +4519,57 @@ hello 根本不用 tkinter/openssl ✅ 却带着 tcl/tk/libcrypto ✅ -> 原生�
 
 **改法** ✅：
 
-1. 新增 `packaging/caches.py` ✅：三个缓存根的**唯一定义** ✅（`CRATIX_*_CACHE` 覆盖 + `%LOCALAPPDATA%` 默认 ✅）、
+1. 新增 `packaging/caches.py` ✅：三个缓存根的**唯一定义** ✅（`CRFT_*_CACHE` 覆盖 + `%LOCALAPPDATA%` 默认 ✅）、
    `dir_size()` ✅、`human_size()` ✅、`report()` ✅；
 2. `pipeline.py` / `payload.py` 改为调用它 ✅（以前两处各抄了一份默认值逻辑 ✅ —— 抄错就会"报的不是实际用的" ✅）；
-3. `cratix doctor` 末尾打印这三处 ✅（名字 + 体积 + 路径 ✅），`--json` 增加 `caches` 字段 ✅。
+3. `crft doctor` 末尾打印这三处 ✅（名字 + 体积 + 路径 ✅），`--json` 增加 `caches` 字段 ✅。
 
 **实测** ✅：
 
 ```
   共享缓存（跨工程复用；`--clean` 不清这些）：
-    · 标准库  43.6 MB  C:\Users\…\cratix\stdlibcache
-    · 压缩  18.2 MB  C:\Users\…\cratix\compresscache
-    · stub  4.2 MB  C:\Users\…\cratix\stubcache
+    · 标准库  43.6 MB  C:\Users\…\crft\stdlibcache
+    · 压缩  18.2 MB  C:\Users\…\crft\compresscache
+    · stub  4.2 MB  C:\Users\…\crft\stubcache
 ```
 
 **测试** ✅：`tests/test_doctor_json.py` 扩了断言 ✅ —— `caches` 三项名字固定 ✅、
 路径是绝对路径 ✅、字节数 ≥ 0 ✅（`--json` 的 stdout 仍是纯 JSON ✅）。
 
-**本轮验收** ✅：第一次跑门在**第 5 步（仓库自检）**失败 ✅ —— 新文件 `src/cratix/packaging/caches.py` 还没 `git add` ✅
+**本轮验收** ✅：第一次跑门在**第 5 步（仓库自检）**失败 ✅ —— 新文件 `src/crft/packaging/caches.py` 还没 `git add` ✅
 （#209 那条护栏第二次抓到同类问题 ✅）；`git add` 后重跑：**质量门 PASS ✅**（**1237.2 s** ✅ / **340 项测试** ✅）。
 
 
-## 追加：#365 `cratix cache` ✅（共享缓存看得见、删得掉 ✅）
+## 追加：#365 `crft cache` ✅（共享缓存看得见、删得掉 ✅）
 
 **动机** ✅：#364 让 `doctor` **报出**了三处共享缓存（本机 66.6 MB ✅），但只报不给出口 ✅ ——
-用户想清理还得自己去翻 `%LOCALAPPDATA%\cratix` ✅，或者以为 `build --clean` 会顺手清掉 ✅（并不会 ✅）。
+用户想清理还得自己去翻 `%LOCALAPPDATA%\crft` ✅，或者以为 `build --clean` 会顺手清掉 ✅（并不会 ✅）。
 
-**改法** ✅：新增子命令 `cratix cache` ✅ ——
+**改法** ✅：新增子命令 `crft cache` ✅ ——
 
 ```
-cratix cache                           # 三处缓存：名字 + 体积 + 路径 + 合计 + 清理提示
-cratix cache clear                     # 全清（打印每一项释放量 + 合计）
-cratix cache clear --name compress     # 只清一处（stdlib / compress / stub）
-cratix cache list --json               # {"caches":[{name,path,bytes}], "total_bytes": …}
-cratix cache clear --json              # {"cleared":[{name,path,freed_bytes}], "freed_bytes": …}
+crft cache                           # 三处缓存：名字 + 体积 + 路径 + 合计 + 清理提示
+crft cache clear                     # 全清（打印每一项释放量 + 合计）
+crft cache clear --name compress     # 只清一处（stdlib / compress / stub）
+crft cache list --json               # {"caches":[{name,path,bytes}], "total_bytes": …}
+crft cache clear --json              # {"cleared":[{name,path,freed_bytes}], "freed_bytes": …}
 ```
 
 **实测（本机 ✅）** ✅：
 
 ```
-[cratix] 共享缓存（跨工程复用；`cratix build --clean` 不清这些）：
-  · 标准库   43.6 MB  C:\Users\…\cratix\stdlibcache
-  · 压缩    18.8 MB  C:\Users\…\cratix\compresscache
-  · stub   4.2 MB  C:\Users\…\cratix\stubcache
+[crft] 共享缓存（跨工程复用；`crft build --clean` 不清这些）：
+  · 标准库   43.6 MB  C:\Users\…\crft\stdlibcache
+  · 压缩    18.8 MB  C:\Users\…\crft\compresscache
+  · stub   4.2 MB  C:\Users\…\crft\stubcache
   合计 66.6 MB
-  清理：cratix cache clear [--name stdlib|compress|stub|all]
+  清理：crft cache clear [--name stdlib|compress|stub|all]
 ```
 
 **安全** ✅：`--name` 非法值 = 用法错误（退出码 **3** ✅）；删不掉的目录只记 `error` ✅、不抛 ✅；
 删除目标**只**来自 `caches.report()` ✅（不接受任意路径 ✅）。
 
-**测试** ✅：`tests/test_cache_cmd.py` 两条 ✅ —— 全程用 `CRATIX_*_CACHE` 指到**临时目录** ✅（绝不动真实缓存 ✅）：
+**测试** ✅：`tests/test_cache_cmd.py` 两条 ✅ —— 全程用 `CRFT_*_CACHE` 指到**临时目录** ✅（绝不动真实缓存 ✅）：
 ① `list --json` 三项名字/字节/合计 ✅ + 人类模式有清理提示 ✅；
 ② `clear --name compress` 只删压缩 ✅（其余两处仍在 ✅）-> `clear` 全清 ✅ -> 非法名退出码 3 ✅。
 
@@ -4584,7 +4584,7 @@ cratix cache clear --json              # {"cleared":[{name,path,freed_bytes}], "
 
 ## 追加：#366 启动阶段计时修好了三个坑 ✅（现在能一眼看出时间花在哪 ✅）
 
-**动机** ✅：`CRATIX_STARTUP_TIMING=1` 号称"打印 stub + 引导模块各阶段" ✅，
+**动机** ✅：`CRFT_STARTUP_TIMING=1` 号称"打印 stub + 引导模块各阶段" ✅，
 本轮实测发现 **stub 那半边一行都没打印过** ✅ —— 只有 Python 引导那几行 ✅。
 
 **三个坑（都在 `stub.c` ✅）** ✅：
@@ -4592,7 +4592,7 @@ cratix cache clear --json              # {"cleared":[{name,path,freed_bytes}], "
 | # | 坑 ✅ | 后果 ✅ |
 | --- | --- | --- |
 | 1 ✅ | `cy_stamp` 里 **先** `if (g_timing != 1) return;` **后** `cy_tick()` ✅ | `g_timing` 初值 -1 ✅ -> 第一次调用直接返回 ✅ -> 永远 -1 ✅ |
-| 2 ✅ | 走 `cy_log` ✅，而它要 `CRATIX_DEBUG=1` ✅ | 只设计时开关时仍然静默 ✅ |
+| 2 ✅ | 走 `cy_log` ✅，而它要 `CRFT_DEBUG=1` ✅ | 只设计时开关时仍然静默 ✅ |
 | 3 ✅ | 写 **stdout** ✅，而引导模块写 **stderr** ✅ | 重定向 stderr 只拿到一半时间线 ✅ |
 
 **额外修** ✅：`cy_tick()` 挪到 `main()` 开头 ✅ —— 否则第一次 stamp（映射解释器 ✅）显示 0.00 ms ✅，
@@ -4601,13 +4601,13 @@ cratix cache clear --json              # {"cleared":[{name,path,freed_bytes}], "
 **修好后 hello 的真实时间线** ✅（stderr ✅）✅：
 
 ```
-[cratix] 启动 stub 映射解释器/准备完毕    60.18 ms
-[cratix] 启动 stub Py_InitializeEx      109.35 ms
-[cratix] 启动 读取 meta.marshal           5.08 ms
-[cratix] 启动 引导完成                   5.34 ms
-[cratix] 启动 stub bootstrap            126.68 ms
-[cratix] 启动 stub 导入入口模块         130.30 ms
-[cratix] 启动 stub 入口返回             130.35 ms
+[crft] 启动 stub 映射解释器/准备完毕    60.18 ms
+[crft] 启动 stub Py_InitializeEx      109.35 ms
+[crft] 启动 读取 meta.marshal           5.08 ms
+[crft] 启动 引导完成                   5.34 ms
+[crft] 启动 stub bootstrap            126.68 ms
+[crft] 启动 stub 导入入口模块         130.30 ms
+[crft] 启动 stub 入口返回             130.35 ms
 ```
 
 结论 ✅：进程内到入口跑完约 **130 ms** ✅ —— 大头是**映射解释器 60 ms** ✅ + **`Py_InitializeEx` 49 ms** ✅，
@@ -4619,32 +4619,32 @@ Python 层（读清单 + 装 finder + 导入入口）只占 **~10 ms** ✅。（
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1195.9 s** ✅ / **342 项测试** ✅）。
 
 
-## 追加：#367 `CRATIX_NO_SITE=1` 实验开关 ✅（`site` 导入省几毫秒 ✅）
+## 追加：#367 `CRFT_NO_SITE=1` 实验开关 ✅（`site` 导入省几毫秒 ✅）
 
 **动机** ✅：#366 把启动时间线补全后 ✅，`Py_InitializeEx` 那一段占了 **~49 ms** ✅（映射解释器之后 ✅），
 其中一部分是 CPython 启动期**导入 `site`** ✅（扫 site-packages ✅、跑 `sitecustomize` ✅）——
 而对零落盘产物来说 ✅，`sys.path` 是我们自己在引导模块里装的 ✅，`site` 的贡献可疑 ✅。
 
 **做法** ✅：stub 解析 CPython 的数据导出 `Py_NoSiteFlag` ✅（`GetProcAddress` / `mem_get_export` 都能拿数据符号 ✅），
-`CRATIX_NO_SITE=1` 时置 1 ✅。**默认关闭** ✅（行为不变 ✅）。
+`CRFT_NO_SITE=1` 时置 1 ✅。**默认关闭** ✅（行为不变 ✅）。
 
 **实测（hello ✅ 各 3-5 次 ✅）** ✅：
 
 | 口径 | `Py_InitializeEx` 段（累计 ✅） |
 | --- | --- |
 | 默认 ✅ | 115.2 / 121.5 / 119.4 ms ✅ |
-| `CRATIX_NO_SITE=1` ✅ | 96.7 / 112.8 / 107.8 ms ✅（后面几轮 91–108 ✅） |
+| `CRFT_NO_SITE=1` ✅ | 96.7 / 112.8 / 107.8 ms ✅（后面几轮 91–108 ✅） |
 
 墙钟（含进程创建 ✅）163–168 ms vs 155–174 ms —— **噪声大于信号** ✅，所以口径只认**阶段计时** ✅。
 
 **结论 ✅**：省 **~5–20 ms（≈3–8%）** ✅，但代价是 `site` 语义整体缺省 ✅（`site.getsitepackages()` ✅、
-`CRATIX_ALLOW_USER_SITE=1` 的逃生舱 ✅ 都会受影响 ✅）—— **不值得做默认** ✅，
+`CRFT_ALLOW_USER_SITE=1` 的逃生舱 ✅ 都会受影响 ✅）—— **不值得做默认** ✅，
 所以只保留成**实验开关** ✅ 并写清适用/禁用场景 ✅。
 
 **测试** ✅：`tests/e2e/test_no_site_flag.py` 两条 ✅ ——
-① 默认产物 `sys.flags.no_site == 0` ✅（行为不变 ✅）；② `CRATIX_NO_SITE=1` 时变 1 ✅ 且产物照常跑 ✅。
+① 默认产物 `sys.flags.no_site == 0` ✅（行为不变 ✅）；② `CRFT_NO_SITE=1` 时变 1 ✅ 且产物照常跑 ✅。
 
-**文档** ✅：`docs/env-vars.md` 增加一行 ✅（含"`CRATIX_ALLOW_USER_SITE=1` 的场景不要开" ✅）。
+**文档** ✅：`docs/env-vars.md` 增加一行 ✅（含"`CRFT_ALLOW_USER_SITE=1` 的场景不要开" ✅）。
 
 **测试数** ✅：342 -> **344** ✅（README / CHANGELOG 同步 ✅）。
 ## 追加：#368 门禁偶发失败的**真凶**找到了 ✅（共享缓存并发写 ✅）
@@ -4657,7 +4657,7 @@ failfast 重跑又全绿 ✅ —— 当时只加了"失败时整份输出落盘 
 ```
 FAIL: test_verify_json_reports_checks (tests.e2e.test_verify_json.VerifyJsonTest.…)
 PermissionError: [WinError 5] 拒绝访问。:
-  …\cratix\deflatecache\deflate.d9.p3.14.zip.tmp.46632.1796… -> …\deflate.d9.p3.14.zip
+  …\crft\deflatecache\deflate.d9.p3.14.zip.tmp.46632.1796… -> …\deflate.d9.p3.14.zip
 ```
 
 **真因** ✅：`deflatecache` / `zstdcache` 现在是**跨工程共享**的 ✅（#357 ✅）。
@@ -4678,7 +4678,7 @@ PermissionError: [WinError 5] 拒绝访问。:
 ② 目标已有内容 + 源不存在 ✅ -> 不抛、返回 False ✅、原内容没被破坏 ✅；
 ③ 源和目标都不在 ✅ -> **必须抛** ✅。
 
-**测试数** ✅：342 -> **347** ✅（含 #367 的两条 `CRATIX_NO_SITE` 用例 ✅）。
+**测试数** ✅：342 -> **347** ✅（含 #367 的两条 `CRFT_NO_SITE` 用例 ✅）。
 
 **本轮验收** ✅：第一次跑门**又**在第 1 步失败（同一个 `PermissionError` ✅）—— 但这次日志完整 ✅，当场定位 ✅；
 修好后重跑：**质量门 PASS ✅**（**1126.3 s** ✅ / **347 项测试** ✅）。
@@ -4758,7 +4758,7 @@ f10: raise ValueError("cause") from KeyError("root")
 
 **改法** ✅：
 
-1. 运行时新增 `cratix_raise_from(value, cause)` ✅：cause 是类就实例化 ✅、是实例就复用 ✅；
+1. 运行时新增 `crft_raise_from(value, cause)` ✅：cause 是类就实例化 ✅、是实例就复用 ✅；
    调 `PyException_SetCause` ✅ + 设 `__suppress_context__ = True` ✅（CPython 没有公开 setter ✅ -> 直接设属性 ✅）；
 2. **`raise X from None`** ✅ 也是合法写法 ✅ —— `__cause__` 保持 None ✅、只压掉上下文 ✅（第一版漏了它 ✅，
    被 fuzz 里新加的一条模板当场抓住 ✅）；
@@ -4824,7 +4824,7 @@ def f6(items):
             return get
 ```
 
-生成的类工厂源码里 `return get` 被改写成 `_cratix_cells['get']` ✅ -> 运行期 `KeyError: 'get'` ✅。
+生成的类工厂源码里 `return get` 被改写成 `_crft_cells['get']` ✅ -> 运行期 `KeyError: 'get'` ✅。
 **根因** ✅：判定"类捕获了外层哪些名字"时 ✅，把**类体内自己绑定的名字**也算了进去 ✅
 （`get` 明明是方法 `make` 的局部 ✅）。**修法** ✅：捕获集减去"类体内绑定的名字" ✅
 （参数 ✅ / 赋值 ✅ / 嵌套 def/class ✅ / except ✅ / global-nonlocal ✅）。
@@ -4850,8 +4850,8 @@ def constant_default(items):
     return double()
 ```
 
-**根因** ✅：闭包 helper 有**隐藏首参** `_cratix_cells` ✅，而 `defaults` 表是原样搬过来的 ✅
--> 整表**错位一格** ✅（`_cratix_cells` 拿到默认 2 ✅、`v` 变成没有默认 ✅）。
+**根因** ✅：闭包 helper 有**隐藏首参** `_crft_cells` ✅，而 `defaults` 表是原样搬过来的 ✅
+-> 整表**错位一格** ✅（`_crft_cells` 拿到默认 2 ✅、`v` 变成没有默认 ✅）。
 **修法** ✅：`defaults` 右对齐补 `None` ✅。
 
 **收益与代价（诚实 ✅）** ✅：
@@ -4943,7 +4943,7 @@ raise Unsupported("match 条件（嵌套的 " + kind + " 模式）")
 顺带把类模式那条也改成"**嵌套的**类模式带子模式" ✅（顶层不是问题 ✅，别再误导 ✅）。
 
 **效果** ✅：同一批 60 个函数 ✅，回退原因从"13 × `match 条件`"变成"**13 × `match 条件（嵌套的 sequence 模式）`**" ✅；
-`cratix explain --only fallback` / 构建摘要里直接可读 ✅。
+`crft explain --only fallback` / 构建摘要里直接可读 ✅。
 
 **#374 的文字已就地修正** ✅（把"类模式带子模式"改成"嵌套序列模式" ✅，并注明由 #375 复查 ✅）——
 留痕比悄悄改掉更诚实 ✅。
@@ -4966,7 +4966,7 @@ raise Unsupported("match 条件（嵌套的 " + kind + " 模式）")
 **改法** ✅（`codegen.py` ✅）：
 
 1. 新增 `_match_check(pattern, subject, fail)` ✅ —— **语句级**逐层检查 ✅：
-   不匹配就 `goto fail` ✅（跳到下一个 case ✅），真错误仍然 `goto cratix_error` ✅；
+   不匹配就 `goto fail` ✅（跳到下一个 case ✅），真错误仍然 `goto crft_error` ✅；
    支持 capture ✅ / value ✅ / singleton ✅ / **as** ✅ / **or** ✅ / 序列（含 `*rest`）✅ /
    映射（含 `**rest`）✅ / 类模式（`__match_args__` 位置 + 关键字 ✅，可**任意嵌套** ✅）；
 2. **整 case 匹配成功才绑定** ✅：检查阶段只把 `(模式, 变量)` 记进 `_mbind_pairs` ✅，
@@ -5030,7 +5030,7 @@ codegen 直接报"嵌套 def 的默认值不是字面量（需要外层作用域
 
 1. 在 **def 语句处**（外层函数里 ✅）求值这些默认表达式 ✅ —— 那时外层局部都还活着 ✅；
 2. 把值塞进**外层函数的 cell 字典** ✅（键 `__dflt_<序号>` ✅，与现有 cell 机制同源 ✅）；
-3. 内层 helper 的参数绑定代码改成：该参数缺省时 ✅ 从 `_cratix_cells["__dflt_<序号>"]` 取 ✅
+3. 内层 helper 的参数绑定代码改成：该参数缺省时 ✅ 从 `_crft_cells["__dflt_<序号>"]` 取 ✅
    （而不是"在内层作用域重算表达式" ✅ —— 那正是 #148 访问违例的根源 ✅）；
 4. 于是这 45 个函数（`_threading_local.create_dict` ✅ / `asyncio.tasks.gather` ✅ …）**全部能 AOT** ✅。
 
@@ -5053,7 +5053,7 @@ codegen 直接报"嵌套 def 的默认值不是字面量（需要外层作用域
 2. 值塞进**这个 def 专属的小 cell 字典** ✅ —— 不是共享外层 cells ✅，
    否则循环里第二次 `def` 会把第一次的值覆盖掉 ✅（那就不是"各自记住"了 ✅）；
    字典里同时挂 `\001parent` 指向外层 cells ✅ -> **捕获照旧沿父链找** ✅；
-3. 内层 helper 的参数绑定改成：该参数**缺省**时从 `_cratix_cells["__dflt_k"]` 取 ✅
+3. 内层 helper 的参数绑定改成：该参数**缺省**时从 `_crft_cells["__dflt_k"]` 取 ✅
    （而不是在内层作用域重算表达式 ✅ —— 那正是 #148 访问违例的根源 ✅）；
 4. def 语句处把这份字典作为**隐藏首参** `functools.partial` 传给 helper ✅。
 
@@ -5110,7 +5110,7 @@ AOT 报 `NameError: name 'Local' is not defined` ✅ —— 方法被编成**模
 
 1. **捕获集要包含类自己的名字** ✅（`driver.py` ✅）：原来 `used - _bound_in_class` 把类名减掉了 ✅，
    理由是"类体自己绑定它" ✅ —— 但类名其实绑定在**外层** ✅，属于外层局部 ✅；
-   补 `_self_ref` 后 ✅，就走上了已有的**晚绑定路径** ✅（类源码里 `Local` 改写为 `_cratix_cells["Local"]` ✅）；
+   补 `_self_ref` 后 ✅，就走上了已有的**晚绑定路径** ✅（类源码里 `Local` 改写为 `_crft_cells["Local"]` ✅）；
 2. **类创建后要把类对象写进 cell 字典** ✅（`codegen.py` ✅）：晚绑定路径在**方法调用时**读 ✅，
    没人写就 `KeyError: 'Local'` ✅。
 
@@ -5152,7 +5152,7 @@ def f(log):
 **根因** ✅：`emit_try_handlers()` 的开头是 ✅
 `if not self.try_blocks and not self.with_blocks: return []` ✅ —— **只看 try_blocks / with_blocks** ✅，
 而**纯 try/finally** 的帧编号只进 `finally_all` ✅ -> 这个函数**根本没生成错误分派** ✅ ->
-`cratix_error:` 直接 `result = NULL; goto cratix_done` ✅。
+`crft_error:` 直接 `result = NULL; goto crft_done` ✅。
 **修法** ✅：条件补上 `finally_all` ✅。以前没被发现 ✅，是因为现有用例的 try/finally 都带 except ✅（那时 `try_blocks` 非空 ✅，分派恰好生成了 ✅）。
 
 **bug 2 ✅：`assert` 的消息是垃圾字节** ✅
@@ -5168,7 +5168,7 @@ assert 1 == 2, "never"     # AOT：str(exc) == '\x03' ✅ 源码：'never' ✅
 **已知缺口（本轮未修，已记）** ✅：`raise X from None` 在**已经捕获着另一个异常**时 ✅，
 AOT 的 `__suppress_context__` 是 False ✅、`__context__` 是 None ✅；源码是 True ✅ / `ValueError` ✅。
 不在 handler 里时（纯 `try: raise ... from None` ✅）AOT **是对的** ✅ —— 说明问题出在"handler 里的异常状态" ✅：
-我们用自己的 `cratix_cur_exc` 记当前异常 ✅，但**没同步解释器的 exc_info** ✅，
+我们用自己的 `crft_cur_exc` 记当前异常 ✅，但**没同步解释器的 exc_info** ✅，
 `PyErr_SetObject` 因此拿不到上下文 ✅；`__suppress_context__` 后续大概被某次 normalize 抹掉 ✅。
 fuzz 里这一项**暂时移出**并记在这里 ✅（诚实标缺口 ✅，不假装通过 ✅）。
 
@@ -5185,7 +5185,7 @@ fuzz 里这一项**暂时移出**并记在这里 ✅（诚实标缺口 ✅，不
 
 **目标** ✅：把 #380 的缺口（`raise X from None` 在 handler 里上下文不对 ✅）修掉 ✅。
 **结果** ✅：**没修成** ✅ —— 两条修法都试了 ✅，实测都没让 `__context__` 变对 ✅，
-为保持主干净 ✅ **整体回滚** ✅（`git checkout -- src/cratix/compiler/backend/` ✅）。
+为保持主干净 ✅ **整体回滚** ✅（`git checkout -- src/crft/compiler/backend/` ✅）。
 
 **先把缺口钉住** ✅：新增 `tests/test_exception_context_gap.py` ✅ —— 两个 `expectedFailure` ✅：
 
@@ -5200,10 +5200,10 @@ fuzz 里这一项**暂时移出**并记在这里 ✅（诚实标缺口 ✅，不
 **试过的两条修法（都没成）** ✅：
 
 1. **handler 进入时同步解释器的 handled 状态** ✅：命中 handler 后 `PyErr_GetHandledException()` 存档 ✅、
-   `PyErr_SetHandledException(cratix_ev)` 设置 ✅，离开时恢复 ✅ —— 生成代码编译通过 ✅、跑起来也对 ✅，
+   `PyErr_SetHandledException(crft_ev)` 设置 ✅，离开时恢复 ✅ —— 生成代码编译通过 ✅、跑起来也对 ✅，
    但 `__context__` 依然是 None ✅。说明**隐式上下文不是在这个点取值的** ✅
    （CPython 的 `_PyErr_SetObject` 走的是 `tstate->exc_info` 那条路 ✅）。
-2. **`cratix_raise_from` 里先 `PyErr_SetObject`、再写 `__context__`/`__suppress_context__`** ✅：
+2. **`crft_raise_from` 里先 `PyErr_SetObject`、再写 `__context__`/`__suppress_context__`** ✅：
    依据是"SetObject 之后属性才不会被重设" ✅ —— 实测 `__suppress_context__` 仍是 False ✅、
    `__context__` 反而指向了**它自己** ✅（自引用 ✅）。
 
@@ -5225,21 +5225,21 @@ fuzz 里这一项**暂时移出**并记在这里 ✅（诚实标缺口 ✅，不
 两个 expectedFailure 正常计为预期失败 ✅）。覆盖率不变 ✅：AOT 15030 / 回退 436 ✅、640 / 642 ✅、**0 崩溃** ✅。
 
 
-## 追加：#382 `cratix explain --top N` ✅（+ 又一次"没修成"的如实记录 ✅）
+## 追加：#382 `crft explain --top N` ✅（+ 又一次"没修成"的如实记录 ✅）
 
-**异常上下文缺口** ✅：本轮又试了一轮 ✅（把 `handled` 一路传进 `cratix_raise_ctx` ✅、
-并在 handler 分派处 `cratix_link_context(ev, prev)` 补 `__context__` ✅）✅ ——
-生成出来的 C **完全符合预期** ✅（`cratix_raise_ctx(cratix_t9, cratix_cur_exc)` ✅、
-`cratix_link_context(cratix_ev, cratix_prev_exc)` 都在 ✅），但运行期观察值**一点没变** ✅。
+**异常上下文缺口** ✅：本轮又试了一轮 ✅（把 `handled` 一路传进 `crft_raise_ctx` ✅、
+并在 handler 分派处 `crft_link_context(ev, prev)` 补 `__context__` ✅）✅ ——
+生成出来的 C **完全符合预期** ✅（`crft_raise_ctx(crft_t9, crft_cur_exc)` ✅、
+`crft_link_context(crft_ev, crft_prev_exc)` 都在 ✅），但运行期观察值**一点没变** ✅。
 为保持主干净 ✅ **再次整体回滚** ✅（`git checkout -- src/` ✅）—— 这个坑比预想的深 ✅，
 下次要么先用最小 C 扩展复现（不经 codegen ✅）、要么直接读 CPython 3.14 的 `_PyErr_SetObject` 实现 ✅。
 缺口仍由 `tests/test_exception_context_gap.py` 的两个 `expectedFailure` 钉住 ✅。
 
-**本轮真正落地的** ✅：`cratix explain --top N` ✅（默认 10 ✅）✅ ——
+**本轮真正落地的** ✅：`crft explain --top N` ✅（默认 10 ✅）✅ ——
 
 ```
-cratix explain --top 3      # 回退原因只列前 3 条
-cratix explain --json --top 3   # JSON 里多一个 top_reasons（全量仍在 reasons）
+crft explain --top 3      # 回退原因只列前 3 条
+crft explain --json --top 3   # JSON 里多一个 top_reasons（全量仍在 reasons）
 ```
 
 **为什么值得加** ✅：真实项目跑 `explain` 常常几十种回退原因 ✅，
@@ -5385,10 +5385,10 @@ class Range:
 
     def __post_init__(self):
         if self.length < 0:
-            self.length = abs(self.stop - self.start)   # AOT: AttributeError: cratix: unset slot 'length'
+            self.length = abs(self.stop - self.start)   # AOT: AttributeError: crft: unset slot 'length'
 ```
 
-源码 `Range(3, 8).length` 是 5 ✅；AOT 报 **`cratix: unset slot 'length'`** ✅ ——
+源码 `Range(3, 8).length` 是 5 ✅；AOT 报 **`crft: unset slot 'length'`** ✅ ——
 说明 `__post_init__` 里读 `self.length` 时，**槽位还是 NULL** ✅（`@dataclass` 生成的 `__init__` 写字段的方式
 和我们 AOT 实例槽的写入路径对不上 ✅，最可能是它走 `object.__setattr__` 之类的间接写 ✅）。
 fuzz 里这一项**暂时移出** ✅，缺口写在这里 ✅；下一轮按"先看 `@dataclass` 生成的 `__init__` 到底怎么写字段"入手 ✅。
@@ -5408,9 +5408,9 @@ fuzz 里这一项**暂时移出** ✅，缺口写在这里 ✅；下一轮按"�
 **根因** ✅：属性读的**槽位快路径**太武断 ✅ ——
 
 ```c
-if (Py_TYPE(obj) == cratix_type_R) {
+if (Py_TYPE(obj) == crft_type_R) {
     v = ((struct *)obj)->ln;
-    if (v == NULL) { AttributeError("cratix: unset slot 'ln'"); }   // ← 这里
+    if (v == NULL) { AttributeError("crft: unset slot 'ln'"); }   // ← 这里
 }
 ```
 
@@ -5422,7 +5422,7 @@ Python 语义是**继续找类属性** ✅，而我们在第一步就报错了 �
 ```c
     if (v == NULL) {
         v = PyObject_GetAttr(obj, name);       /* 类属性 / 实例字典 / 描述符 兜底 */
-        if (v == NULL) goto cratix_error;      /* 真的没有才报错 */
+        if (v == NULL) goto crft_error;      /* 真的没有才报错 */
     } else { Py_INCREF(v); }
 ```
 
@@ -5540,7 +5540,7 @@ type(R.__dict__['length']).__name__    # -> 'int'   ← 本该是 member_descrip
 | 推导式 ✅ | 嵌套 `for` + 条件、集合推导、字典推导 ✅ |
 
 **第一遍就红了一处（有价值 ✅）** ✅：两边的 `ValueError` **消息不同** ✅ ——
-CPython 是 `not enough values to unpack (expected 2, got 1)` ✅，我们是 `cratix: unpack count mismatch` ✅。
+CPython 是 `not enough values to unpack (expected 2, got 1)` ✅，我们是 `crft: unpack count mismatch` ✅。
 对用户可见的文本 ✅，于是**对齐文案** ✅（4 个发射点 ✅）。
 
 **顺手修掉一个真崩溃** ✅：星号解包（`a, *b, c = seq`）的错误分支原本是 ✅
@@ -5589,8 +5589,8 @@ PyErr_Format(..., PyList_GET_SIZE(seq));   // ← 已经是 NULL 了
 已**整体回滚** ✅（`git checkout -- src/` ✅），主保持绿色 ✅。
 
 **下一步思路（记清楚 ✅）** ✅：不再在 codegen 里"顺手加两句" ✅，而是**先把 AOT 生成的最小复现缩到单函数** ✅，
-再逐条比对 C 扩展与生成代码的差异（尤其：RAII 清理块 `cratix_done` 里 `Py_XDECREF(cratix_ev)` 与
-`PyErr_Fetch` 之后 `cratix_ev` 的**归属** ✅ —— C 扩展里我用完就 `Py_DECREF(v)` ✅，生成代码里却留到出口 ✅，
+再逐条比对 C 扩展与生成代码的差异（尤其：RAII 清理块 `crft_done` 里 `Py_XDECREF(crft_ev)` 与
+`PyErr_Fetch` 之后 `crft_ev` 的**归属** ✅ —— C 扩展里我用完就 `Py_DECREF(v)` ✅，生成代码里却留到出口 ✅，
 "谁拥有"很可能就是 `SystemError` 的来源 ✅）。
 
 **测试数** ✅：366 -> **367** ✅。
@@ -5620,7 +5620,7 @@ def exc_info_state():
 
 | 加了什么 | 结果 |
 | --- | --- |
-| 只在 handler 命中处 `PyErr_SetHandledException(cratix_ev)`（不加恢复 ✅） | 上下文**仍是 None** ✅，且 `sys.exc_info()` 变成 **`SystemError: null argument to internal routine`** ✅ |
+| 只在 handler 命中处 `PyErr_SetHandledException(crft_ev)`（不加恢复 ✅） | 上下文**仍是 None** ✅，且 `sys.exc_info()` 变成 **`SystemError: null argument to internal routine`** ✅ |
 
 **`SystemError` 的线索（重要 ✅）** ✅：`PyErr_SetHandledException` 只设置 `exc_value` ✅，
 而 3.14 的 `sys.exc_info()` 还会读 `exc_type`/`exc_tb` 一侧的状态 ✅ —— "只设 value" 会让它撞到 NULL ✅。
@@ -5643,7 +5643,7 @@ C 扩展里能用 ✅（因为那里是 CPython 自己 `PyErr_SetObject` 建的�
 
 ## 追加：#393 缩小包围圈 ✅：`SetHandledException` 本身**不**破坏 `sys.exc_info` ✅
 
-**上一轮的悬案** ✅：加了 "handler 命中处 `PyErr_SetHandledException(cratix_ev)`" 之后 ✅，
+**上一轮的悬案** ✅：加了 "handler 命中处 `PyErr_SetHandledException(crft_ev)`" 之后 ✅，
 `sys.exc_info()` 变成 `SystemError: null argument to internal routine` ✅ ——
 当时怀疑是"只设了 `exc_value`、没设完整三元组" ✅。
 
@@ -5662,12 +5662,12 @@ info = PyObject_CallMethod(sys, "exc_info", NULL);
 
 **排除法之后剩下的可能（下一轮的清单 ✅）** ✅：
 
-1. **`cratix_ev` 的归属** ✅：分派里 `PyErr_Fetch` 拿到三元组 ✅，随后 `Py_XDECREF(et/ev/etb)` ✅；
-   而 `handled` 持有的是 `Py_NewRef(cratix_ev)` ✅ —— 若某条路径先 DECREF 再取 ✅ 就会拿到悬垂指针 ✅；
+1. **`crft_ev` 的归属** ✅：分派里 `PyErr_Fetch` 拿到三元组 ✅，随后 `Py_XDECREF(et/ev/etb)` ✅；
+   而 `handled` 持有的是 `Py_NewRef(crft_ev)` ✅ —— 若某条路径先 DECREF 再取 ✅ 就会拿到悬垂指针 ✅；
 2. **handled 的恢复时机** ✅：handler 里嵌套 try 时 ✅，"恢复"会把外层 handled 清成 NULL ✅，
    内层再 `SetHandledException` 就少一层上下文 ✅（不过这次只加了 sync、没加恢复 ✅ 仍然崩 ✅，所以还有别的原因 ✅）；
 3. **`sys.exc_info()` 的调用路径** ✅：我们走 `PyObject_CallMethod`/快速属性缓存 ✅ ——
-   需要确认调用时 `sys` 模块对象与 `exc_info` 属性引用都非 NULL ✅（`cratix_an_*` 缓存初始化时机 ✅）。
+   需要确认调用时 `sys` 模块对象与 `exc_info` 属性引用都非 NULL ✅（`crft_an_*` 缓存初始化时机 ✅）。
 
 **为什么值得继续** ✅：这三条都不是"概念做不到" ✅，而是**实现细节** ✅ ——
 而 C 扩展已经证明"概念可行" ✅（#391 ✅ / 本条 ✅）。
@@ -5699,7 +5699,7 @@ pkg/main.py       from . import util / from .core import Thing, add
 
 **怎么验** ✅：
 
-1. `cratix build`（`strict_aot = true` ✅）必须成功 ✅；
+1. `crft build`（`strict_aot = true` ✅）必须成功 ✅；
 2. `report.json` 里 `functions_aot > 0` 且 **`functions_fallback == 0`** ✅（真 AOT ✅，不是悄悄回退 ✅）；
 3. 跑 onefile 产物 ✅，stdout **逐行**与期望一致 ✅：
    `twice=14` ✅ `add=3` ✅ `version=1.2.3` ✅ `label=thing:4` ✅ `kind=thing` ✅ `alias=7` ✅ `local=6` ✅ `star=30` ✅。
@@ -5724,9 +5724,9 @@ pkg/main.py       from . import util / from .core import Thing, add
 
 | 命令 | 断言 |
 | --- | --- |
-| `cratix verify --entry --json` ✅ | `ok == true` ✅、退出码 0 ✅、输出里含入口打印的 `spans=5,-1,0` ✅ |
-| `cratix deps --json` ✅ | 4 个应用模块都在 ✅、`unresolved == []` ✅ |
-| `cratix explain --json` ✅ | `aot == 3` ✅、`fallback == 0` ✅、`ratio == 1.0` ✅、`reasons == []` ✅ |
+| `crft verify --entry --json` ✅ | `ok == true` ✅、退出码 0 ✅、输出里含入口打印的 `spans=5,-1,0` ✅ |
+| `crft deps --json` ✅ | 4 个应用模块都在 ✅、`unresolved == []` ✅ |
+| `crft explain --json` ✅ | `aot == 3` ✅、`fallback == 0` ✅、`ratio == 1.0` ✅、`reasons == []` ✅ |
 
 **被测的应用** ✅：`app/model.py`（`@dataclass` + 自定义异常 `RangeError` ✅）✅、
 `app/service.py`（跨模块 `try/except` ✅）✅、`app/main.py`（生成器表达式 `join` ✅）✅。
@@ -5752,7 +5752,7 @@ pkg/main.py       from . import util / from .core import Thing, add
 
 **问题**（上一轮踩到的 ✅）：同一份 AOT 覆盖率数据 ✅ ——
 `build` 写的 `report.json` 里叫 `aot.functions_aot` / `aot.functions_fallback` ✅，
-而 `cratix explain --json` 里叫 `aot` / `fallback` ✅。用户在两个命令之间切换就要换字段名 ✅，CI 脚本容易写错 ✅。
+而 `crft explain --json` 里叫 `aot` / `fallback` ✅。用户在两个命令之间切换就要换字段名 ✅，CI 脚本容易写错 ✅。
 
 **为什么不全改名** ✅：`aot` / `fallback` 已经在文档和他人脚本里 ✅ ——
 直接改名是**破坏性**的 ✅。所以选**加别名** ✅：
@@ -5842,7 +5842,7 @@ AOT 报 `KeyError: 'abc'` ✅；修完 `abc` 又报 `KeyError: 'Shape'` ✅ —�
 
 | 漏掉的绑定 | 后果 |
 | --- | --- |
-| `import abc` / `from x import y` ✅ | `abc` 被当成晚绑定 ✅ -> 工厂生成 `_cratix_cells['abc']` ✅ -> `KeyError` ✅ |
+| `import abc` / `from x import y` ✅ | `abc` 被当成晚绑定 ✅ -> 工厂生成 `_crft_cells['abc']` ✅ -> `KeyError` ✅ |
 | **嵌套 `def` / `class` 的名字** ✅ | `class Square(Shape)` 里的 `Shape` 被当成晚绑定 ✅ -> `KeyError: 'Shape'` ✅ |
 
 **修法** ✅（8 行 ✅）：`_bound_before` 里 —— ①`Import`/`ImportFrom`（带 asname ✅ / 点号取首段 ✅ / `*` 跳过 ✅）
@@ -5920,7 +5920,7 @@ PyErr_SetExcInfo(Py_NewRef((PyObject *)PyExc_ValueError), Py_NewRef(inst), Py_Ne
 ```
 
 **落地** ✅：handler **命中**时 `PyErr_GetExcInfo` 存档旧的 ✅、`PyErr_SetExcInfo` 设本次捕获的完整三元组 ✅；
-handler **结束**（`goto cratix_try_end` 前）恢复存档 ✅ —— 嵌套 try 天然按栈配对 ✅。
+handler **结束**（`goto crft_try_end` 前）恢复存档 ✅ —— 嵌套 try 天然按栈配对 ✅。
 
 **效果** ✅：
 
@@ -5967,8 +5967,8 @@ def f():
 
 ```
 322 行；`v_before` 相关只有三处：
-  129 | cratix_t2 = v_before;   ← **读**（在 return 里）
-  166 | v_before = cratix_t0;   ← **写**（before = 42）
+  129 | crft_t2 = v_before;   ← **读**（在 return 里）
+  166 | v_before = crft_t0;   ← **写**（before = 42）
 ```
 
 **读在写之前** ✅ —— 嵌套 `try` 的 handler 体被**提前发射**了 ✅，
@@ -6093,7 +6093,7 @@ pip **396 / 404** ✅、函数 **AOT 4220 / 回退 299** ✅；**崩溃 0** ✅ 
 | 形状 | 源码 | AOT |
 | --- | --- | --- |
 | 内层 `@functools.wraps(fn)` 的 wrapper ✅ | `add.__name__ == "add"` ✅ | **`functools.partial` 没有 `__name__`** ✅ |
-| `@outer` 包内层 `named` ✅ | `__name__`/`__doc__` 保留 ✅ | `_cratix_inner_4` / `None` ✅ |
+| `@outer` 包内层 `named` ✅ | `__name__`/`__doc__` 保留 ✅ | `_crft_inner_4` / `None` ✅ |
 | `@first @second` 叠加 ✅ | `first(second(1))` ✅ | **`1`**（装饰器整个丢了 ✅） |
 | `functools.partial(...)` 当装饰器 ✅ | 源码 `TypeError` ✅ | AOT 跑通 ✅（语义不一致 ✅） |
 | `@singledispatch` + `.register` ✅ | `int`/`str`/`obj` ✅ | 全 `obj` ✅ |
@@ -6156,7 +6156,7 @@ gap 组继续用 `expectedFailure` 钉住 ✅，修好会报 unexpected success 
 **这轮换成"真函数对象"** ✅：模块 init 时用 `PyRun_String` 建一个**闭包工厂** ✅，
 
 ```python
-def _cratix_make_closure(fn, cells):
+def _crft_make_closure(fn, cells):
     def wrapper(*args, **kwargs):
         return fn(cells, *args, **kwargs)
     return wrapper
@@ -6165,9 +6165,9 @@ def _cratix_make_closure(fn, cells):
 带捕获的内层 `def` 改成调这个工厂 ✅ —— 拿到的是**普通函数对象** ✅，
 `functools.wraps` / `update_wrapper` / 往上面挂属性 ✅ 全都正常 ✅。
 
-**顺手修的一个"看得见的错"** ✅：模块级装饰器走的是 `_cratix_dtb_<name>` **跳板** ✅，
-以前 `functools.wraps(fn)` 会把 `fn.__name__` 抄成 **`_cratix_dtb_add`** ✅；
-现在建完跳板就显式设 `__name__` / `__qualname__` 回公开名 ✅ —— 实测从 `_cratix_dtb_add` 变回 **`add`** ✅。
+**顺手修的一个"看得见的错"** ✅：模块级装饰器走的是 `_crft_dtb_<name>` **跳板** ✅，
+以前 `functools.wraps(fn)` 会把 `fn.__name__` 抄成 **`_crft_dtb_add`** ✅；
+现在建完跳板就显式设 `__name__` / `__qualname__` 回公开名 ✅ —— 实测从 `_crft_dtb_add` 变回 **`add`** ✅。
 
 **回归** ✅：`test_differential_fuzz_decorators` ✅ / `..._closures` ✅ / `test_nested_def_defaults` ✅ /
 `..._classes` ✅ / `..._stdlib_classes` ✅ —— **6 项全绿** ✅（1 个 expectedFailure 是 gap 组 ✅）。
@@ -6177,8 +6177,8 @@ def _cratix_make_closure(fn, cells):
 | 差 | 说明 |
 | --- | --- |
 | `__doc__` 是 None ✅ | AOT 函数没带 docstring ✅（源码有 ✅）—— 下一步把 `ml_doc` 填上 ✅ |
-| `op_wraps_metadata` ✅ | 两层嵌套（内层 def 里再 def）报 `cratix: closure helper missing` ✅ —— helper 没登记进 helper ns ✅ |
-| `partial` 当装饰器 ✅ | 两边都 `TypeError` ✅，只是**文案不同** ✅（`cratix: missing required argument` vs CPython 的 ✅）|
+| `op_wraps_metadata` ✅ | 两层嵌套（内层 def 里再 def）报 `crft: closure helper missing` ✅ —— helper 没登记进 helper ns ✅ |
+| `partial` 当装饰器 ✅ | 两边都 `TypeError` ✅，只是**文案不同** ✅（`crft: missing required argument` vs CPython 的 ✅）|
 
 **测试数** ✅：374（不变 ✅）。
 
@@ -6198,14 +6198,14 @@ def _cratix_make_closure(fn, cells):
 （`PyUnicode_FromStringAndSize` + 字节长度 ✅，中文安全 ✅）。
 
 **效果** ✅：装饰器 fuzz 的 `op_simple_decorator` **从 gap 组转进正向组** ✅ ——
-`[5, 'add', '两数相加。', [2]]` **完全一致** ✅（修前是 `[5, '_cratix_dtb_add', None, [2]]` ✅）。
+`[5, 'add', '两数相加。', [2]]` **完全一致** ✅（修前是 `[5, '_crft_dtb_add', None, [2]]` ✅）。
 
 **正向组现在 5 个 op ✅、gap 组剩 4 个 ✅**：
 
 | gap | 现状 ✅ |
 | --- | --- |
 | `op_method_decorators` ✅ | 用 `@trace`（装饰器里 `@functools.wraps(fn)` 是**调用表达式**）✅ -> 整体回退（语义正确 ✅）|
-| `op_wraps_metadata` ✅ | **两层嵌套**（内层 def 里再 def）报 `cratix: closure helper missing` ✅ —— helper 只为"顶层函数的直接内层 def"生成 ✅ |
+| `op_wraps_metadata` ✅ | **两层嵌套**（内层 def 里再 def）报 `crft: closure helper missing` ✅ —— helper 只为"顶层函数的直接内层 def"生成 ✅ |
 | `op_partial_as_decorator` ✅ | 两边都 `TypeError` ✅，只是文案不同 ✅ |
 | `op_singledispatch` ✅ | `@describe.register` 是属性表达式 ✅ -> 回退（语义正确 ✅）|
 
@@ -6224,7 +6224,7 @@ def _cratix_make_closure(fn, cells):
 **这轮改法** ✅：表达式装饰器不再直接回退 ✅，而是 ——
 
 1. 把当前作用域的**局部变量 + cell 字典**建成一个临时字典 ✅；
-2. `PyRun_String(装饰器源码, Py_eval_input, cratix_globals, 临时字典)` 求值 ✅；
+2. `PyRun_String(装饰器源码, Py_eval_input, crft_globals, 临时字典)` 求值 ✅；
 3. 调用它包住刚建的函数对象 ✅。
 
 这样 `@functools.wraps(fn)` ✅ / `@abc.register` ✅ / `@mod.attr` ✅ 都能用 ✅；
@@ -6235,10 +6235,10 @@ def _cratix_make_closure(fn, cells):
 | 改动 | 效果 |
 | --- | --- |
 | 工厂额外收 `name` / `doc` ✅，建完包装函数就设 `__name__`/`__qualname__`/`__doc__` ✅ | `functools.wraps` 抄到真名字/真文档 ✅ |
-| 有装饰器但**没有捕获**的内层 def 也走工厂（`_cratix_make_closure0` ✅，不传 cells ✅） ✅ | 装饰器拿到的是**真函数对象** ✅（C 函数 `__name__` 只读 ✅、`singledispatch` 也不收 ✅） |
+| 有装饰器但**没有捕获**的内层 def 也走工厂（`_crft_make_closure0` ✅，不传 cells ✅） ✅ | 装饰器拿到的是**真函数对象** ✅（C 函数 `__name__` 只读 ✅、`singledispatch` 也不收 ✅） |
 
 **效果** ✅：`op_wraps_metadata` 从 gap 组 **转进正向组** ✅ ——
-`['named', '文档。', 2]` 与源码一致 ✅（修前是 `['_cratix_inner_4', None, 2]` ✅）。
+`['named', '文档。', 2]` 与源码一致 ✅（修前是 `['_crft_inner_4', None, 2]` ✅）。
 正向组现在 **6 个 op** ✅，gap 组剩 **3 个** ✅。
 
 **gap 组剩下的（都不影响语义正确性 ✅）** ✅：
@@ -6336,8 +6336,8 @@ if argnames:
 | bug ✅ | 症状 ✅ | 修法 ✅ |
 | --- | --- | --- |
 | **带注解的内层 def 崩** ✅ | `def describe(value: int | str)` 里设 `__annotations__` 到**裸 C 函数**上 ✅ -> `AttributeError: 'builtin_function_or_method' object has no attribute '__annotations__'` ✅ | 有注解就**走闭包工厂**（包成普通函数对象 ✅） |
-| **内联类的 `__qualname__` 泄露内部名** ✅ | `@dataclass` 的 `repr()` 打出 `_cratix_cls_factory_0.<locals>.Point` ✅ | 类工厂里显式设 `<外层函数>.<locals>.<类>` ✅ |
-| **缺参数文案** ✅ | `cratix: missing required argument: a` ✅ | `f() missing 1 required positional argument: 'a'` ✅（与 CPython 一致 ✅） |
+| **内联类的 `__qualname__` 泄露内部名** ✅ | `@dataclass` 的 `repr()` 打出 `_crft_cls_factory_0.<locals>.Point` ✅ | 类工厂里显式设 `<外层函数>.<locals>.<类>` ✅ |
+| **缺参数文案** ✅ | `crft: missing required argument: a` ✅ | `f() missing 1 required positional argument: 'a'` ✅（与 CPython 一致 ✅） |
 
 **为什么 fuzz 没落地** ✅：最后一个 op 是"缺 2 个参数" ✅ —— CPython 文案是
 `missing 2 required positional arguments: 'a' and 'b'` ✅，而我们只报**第一个** ✅（单参数已经对齐 ✅）。
@@ -6395,7 +6395,7 @@ if argnames:
 
 | 块 ✅ | 内容 ✅ |
 | --- | --- |
-| 1. 一律回退的语法 ✅ | 生成器/async ✅、复杂类 ✅、or 模式带捕获 ✅ —— **每条都标"语义正确"** ✅，并给出 `cratix explain --only fallback` 查法 ✅ |
+| 1. 一律回退的语法 ✅ | 生成器/async ✅、复杂类 ✅、or 模式带捕获 ✅ —— **每条都标"语义正确"** ✅，并给出 `crft explain --only fallback` 查法 ✅ |
 | 2. 反射元数据差别 ✅ | traceback 无 AOT 帧 ✅、闭包签名无默认值 ✅、裸内层 def 没有元数据 ✅、`singledispatch.register(func)` ✅、`__slots__` 只认字面量 ✅ |
 | 3. 已修好的历史坑 ✅ | 防止旧文档/旧印象误导 ✅（`sys.exc_info` ✅、`from None` ✅、嵌套 try 顺序 ✅、`@dataclass` ✅、`__eq__` 不可哈希 ✅、解包/缺参数文案 ✅）|
 | 4. 平台与打包 ✅ | Windows 完整 ✅、Linux/macOS 未实测 ✅、路径 >260 字符 ✅、零落盘 ✅ |
@@ -6471,20 +6471,20 @@ if argnames:
 3. **引导器的模块查找** ✅（onefile 解包后的相对路径 ✅）。
 
 **新测试** ✅：`tests/e2e/test_unicode_paths.py` ✅ ——
-在 `中文 目录/我的 项目` 下**从零写**一个最小项目（`app/main.py` + `cratix.toml` ✅，`strict_aot = true` ✅）✅，然后：
+在 `中文 目录/我的 项目` 下**从零写**一个最小项目（`app/main.py` + `crft.toml` ✅，`strict_aot = true` ✅）✅，然后：
 
 | 步骤 ✅ | 断言 ✅ |
 | --- | --- |
-| `cratix build` ✅ | 退出码 0 ✅ |
+| `crft build` ✅ | 退出码 0 ✅ |
 | 跑产物 ✅ | 退出码 0 ✅、stdout 含 **`中文=ok`** ✅ 与 `sum=5` ✅ |
-| `cratix verify --entry --json` ✅ | 退出码 0 ✅、`"ok": true` ✅ |
-| `cratix explain --json` ✅ | 退出码 0 ✅、`"fallback": 0` ✅ |
+| `crft verify --entry --json` ✅ | 退出码 0 ✅、`"ok": true` ✅ |
+| `crft explain --json` ✅ | 退出码 0 ✅、`"fallback": 0` ✅ |
 
 **结论** ✅：**一次通过** ✅ —— 说明这几处路径处理本来就是对的 ✅（不是"修了 bug" ✅，而是"补上了缺失的证据" ✅）。
 这也很正常：路径处理的坑早在 #100 前后就踩平了 ✅，但**没有一条测试钉住它** ✅ ✅。
 
 **顺手记一个测试自身的坑** ✅：`ROOT = Path(__file__).resolve().parents[1]` 在 `tests/e2e/` 下是 `tests/` ✅，
-不是仓库根 ✅ —— 第一次跑直接 `No module named cratix` ✅；改成 `parents[2]` 才对 ✅（其它 e2e 测试都是 `parents[2]` ✅）。
+不是仓库根 ✅ —— 第一次跑直接 `No module named crft` ✅；改成 `parents[2]` 才对 ✅（其它 e2e 测试都是 `parents[2]` ✅）。
 
 **测试数** ✅：376 -> **377** ✅。
 
@@ -6545,7 +6545,7 @@ def _design_fallback_count(reasons) -> int: ...   # 大小写不敏感（YieldFr
 
 **测试形态** ✅：`tests/e2e/test_import_semantics.py` ✅ —— 同一份项目 ✅
 **先用 CPython 源码跑一遍** ✅（`python -c "import app.main as m; m.main()"` ✅），
-**再用 `cratix build` + 产物跑一遍** ✅，**逐行比较 stdout** ✅。
+**再用 `crft build` + 产物跑一遍** ✅，**逐行比较 stdout** ✅。
 
 **覆盖的形态** ✅：
 
@@ -6585,7 +6585,7 @@ AOT 报 `AttributeError: 'builtin_function_or_method' object has no attribute 'a
    而「两个等值字符串是不是同一个对象」取决于**进程里已有的驻留状态** ✅ —— 第一次构建时某些字符串还没驻留 ✅，
    写入引用表的方式就不同 ✅ -> 字节不同 ✅。
 
-**修法** ✅（`src/cratix/packaging/payload.py` ✅）：
+**修法** ✅（`src/crft/packaging/payload.py` ✅）：
 
 ```python
 def _canonical_manifest(obj):
@@ -6617,7 +6617,7 @@ def _canonical_manifest(obj):
 | --- | --- |
 | 同一项目连跑两次 ✅ | **一致** ✅（#423 已修 ✅）|
 | `build --clean` 之后 ✅ | **一致** ✅（`a47570ec` ✅ ×3 ✅）|
-| 换一份**空的**标准库缓存（`CRATIX_STDLIB_CACHE` ✅）跑 ✅ | **不一致** ✅（`e7416910` vs `e2da5c18` ✅）|
+| 换一份**空的**标准库缓存（`CRFT_STDLIB_CACHE` ✅）跑 ✅ | **不一致** ✅（`e7416910` vs `e2da5c18` ✅）|
 | **两份全新的空缓存**各跑一次 ✅ | **不一致** ✅（`1fc5ed5e` vs `e7028b6a` ✅）|
 
 **定位** ✅：把两包当 zip 逐条目比 CRC ✅ —— **558 个标准库 `.pyc` 全不同** ✅（其它条目一致 ✅）。
@@ -6658,7 +6658,7 @@ y  ...\Temp\canon196b_xxx\cb\4d184dc5cc5617eb.tmp.38392.1796129858035615400\_
 **标准库是复制到 `<key>.tmp.<pid>.<time_ns>` 的临时目录里编译的** ✅ —— 那串名字进了
 `co_filename` ✅ -> 每个进程编出来的 `.pyc` 都不同 ✅ -> 整包 sha256 不同 ✅。
 
-**修法** ✅（`src/cratix/packaging/payload.py` ✅）：
+**修法** ✅（`src/crft/packaging/payload.py` ✅）：
 
 1. `compileall` 之后**遍历整棵标准库树** ✅，把每个 `.pyc` 规范化 ✅：
    `co_filename` -> **`<stdlib>/<相对路径>`** ✅（含嵌套 code ✅，`_replace_filename` 递归 ✅）；
@@ -6679,7 +6679,7 @@ y  ...\Temp\canon196b_xxx\cb\4d184dc5cc5617eb.tmp.38392.1796129858035615400\_
   （同时覆盖 #423 的"热缓存连跑两次" ✅）。
 
 **一个如实记的口径** ✅：**热缓存**如果是在**修复之前**填充的 ✅，里面还是带临时路径的旧 `.pyc` ✅ ——
-所以「旧缓存 vs 新空缓存」仍可能不同 ✅；`cratix cache clear --name stdlib` 重建即可 ✅。
+所以「旧缓存 vs 新空缓存」仍可能不同 ✅；`crft cache clear --name stdlib` 重建即可 ✅。
 测试因此不比较"旧热缓存" ✅，而是比较**同一次运行里新建的两份缓存** ✅。
 
 **测试数** ✅：382 -> **385** ✅。
@@ -6749,7 +6749,7 @@ f(1, 2, 3)
 | 实现 ✅ | 结果 ✅ |
 | --- | --- |
 | CPython ✅ | `TypeError: f() takes 2 positional arguments but 3 were given` ✅ |
-| cratix AOT（修前） ✅ | **`3`** ✅ —— 多出来的参数**被静默丢掉** ✅ |
+| crft AOT（修前） ✅ | **`3`** ✅ —— 多出来的参数**被静默丢掉** ✅ |
 
 **这比崩溃危险得多** ✅：调用方把参数个数写错 ✅，AOT 会**悄悄给出一个看起来正常的结果** ✅。
 这也说明为什么"结果一致"的差分测试要覆盖**错误路径** ✅，而不只是 happy path ✅。
@@ -6758,7 +6758,7 @@ f(1, 2, 3)
 
 - **多余位置参数** ✅：`PyTuple_GET_SIZE(args) > 位置参数个数` -> `%s() takes N positional arguments but M were given` ✅
   （方法模式下 unbound 调用会多一个 self ✅ -> 阈值 `+ ((self != NULL) ? 0 : 1)` ✅ —— 不然 `__init_subclass__` 会被误伤 ✅，实测踩到过 ✅）✅；
-- **未知关键字** ✅：`PyDict_Next` 取第一个多余键 ✅ -> `%s() got an unexpected keyword argument 'k'` ✅（以前是 `cratix: unexpected keyword argument` ✅）；
+- **未知关键字** ✅：`PyDict_Next` 取第一个多余键 ✅ -> `%s() got an unexpected keyword argument 'k'` ✅（以前是 `crft: unexpected keyword argument` ✅）；
 - **位置-only 参数按关键字传** ✅：builder 现在把 `posonly` 个数带进 IR ✅（`ir.py` 的 `params` 字段表也加了 ✅），
   这些名字不再参与关键字查找 ✅ -> `%s() got some positional-only arguments passed as keyword arguments: 'a'` ✅；
 - **同一参数传两次** ✅：位置分支里发现同名关键词 ✅ -> `%s() got multiple values for argument 'a'` ✅。
@@ -6792,7 +6792,7 @@ raise RuntimeError('plain') ✅ / next(iter([])) ✅ / 1 < 'a' ✅ / chr(-1) ✅
 | 实现 ✅ | 文案 ✅ |
 | --- | --- |
 | CPython 3.14 ✅ | `too many values to unpack (expected 2, got 3)` ✅ |
-| cratix（修前） ✅ | `too many values to unpack (expected 2)` ✅ |
+| crft（修前） ✅ | `too many values to unpack (expected 2)` ✅ |
 
 **修法** ✅：两处解包（语句级 ✅ / 类体内 ✅）都把 `PySequence_Fast_GET_SIZE` 带上 ✅；
 类体内那处以前**不管多少都用"too many"** ✅ -> 现在也区分"not enough" ✅。
@@ -6884,7 +6884,7 @@ raise RuntimeError('plain') ✅ / next(iter([])) ✅ / 1 < 'a' ✅ / chr(-1) ✅
 | `while flag: ...`（bool 变量 ✅） | ❌ **访问违例** ✅ |
 
 **触发器** ✅：循环体内对**整数优化变量**的赋值 ✅（`count += 1` ✅）。
-看生成的 C ✅：条件里的 `cratix_t1` 与 `_cont:` 处的清理顺序不匹配 ✅ ——
+看生成的 C ✅：条件里的 `crft_t1` 与 `_cont:` 处的清理顺序不匹配 ✅ ——
 但**根因还没查透** ✅（这轮时间用完了 ✅）。
 
 **处置（止血 ✅ 不是修复 ✅）** ✅：`intflow` 里把"**while 循环体内被赋值/删除的名字**"
@@ -6918,7 +6918,7 @@ raise RuntimeError('plain') ✅ / next(iter([])) ✅ / 1 < 'a' ✅ / chr(-1) ✅
 **看生成代码就明白了** ✅：
 
 ```c
-cratix_t5 = PyNumber_InPlaceAdd(v_count, cratix_t4);   /* ← v_count 可能是 NULL */
+crft_t5 = PyNumber_InPlaceAdd(v_count, crft_t4);   /* ← v_count 可能是 NULL */
 ```
 
 整数优化把"只住 C 值"的变量的**对象槽置空** ✅（`ib=1` 时 `v_count == NULL` ✅）；
@@ -7036,12 +7036,12 @@ cratix_t5 = PyNumber_InPlaceAdd(v_count, cratix_t4);   /* ← v_count 可能是 
 **本轮验收** ✅：`python scripts/check.py` -> **质量门 PASS ✅**（**1547.7 s** ✅ / **392 项测试** ✅）。
 
 
-## 追加：#439 `cratix cache` 的 e2e + 机器标识 ✅
+## 追加：#439 `crft cache` 的 e2e + 机器标识 ✅
 
 **为什么挑这个** ✅：`cache clear` 是**删东西**的命令 ✅ —— 删错目录、或清完构建起不来 ✅，
 用户会直接丢工作环境 ✅。而它以前**没有一条测试** ✅。
 
-**新测试** ✅（`tests/e2e/test_cache_command.py` ✅，三处缓存都用 `CRATIX_*_CACHE` 指到临时目录 ✅）：
+**新测试** ✅（`tests/e2e/test_cache_command.py` ✅，三处缓存都用 `CRFT_*_CACHE` 指到临时目录 ✅）：
 
 | 步骤 ✅ | 断言 ✅ |
 | --- | --- |
@@ -7126,15 +7126,15 @@ TypeError: metaclass conflict: _DeprecateByteStringMeta
 `dataclasses` 的构建直接报错 ✅：
 
 ```
-error C2374: “cratix_dk”: 重定义；多次初始化
+error C2374: “crft_dk”: 重定义；多次初始化
 ```
 
 **根因（看代码就能定位 ✅）** ✅：类体 `del` 的生成代码把 `{ ... }` 块放在**循环外** ✅：
 
 | 场景 ✅ | 结果 ✅ |
 | --- | --- |
-| `del first` ✅ | 一个 `cratix_dk` ✅ 编得过 ✅ |
-| `del first` + `del second, third` ✅ | **三个 `cratix_dk`** ✅ -> 重复声明 ✅ |
+| `del first` ✅ | 一个 `crft_dk` ✅ 编得过 ✅ |
+| `del first` + `del second, third` ✅ | **三个 `crft_dk`** ✅ -> 重复声明 ✅ |
 
 **修法** ✅：每个名字一个独立块 ✅（声明在块内 ✅）。
 
@@ -7214,7 +7214,7 @@ error C2374: “cratix_dk”: 重定义；多次初始化
 | 互相递归 ✅ | AOT -> 回退（生成器表达式求和 ✅）-> 回 AOT ✅ |
 | async ✅ | AOT 里 `asyncio.run(main())` 逐个 `await` ✅ |
 
-**第 447 条：异常控制流** ✅ —— try 栈（`cratix_try_idx` / `cratix_try_types` / `cratix_try_nh` ✅）
+**第 447 条：异常控制流** ✅ —— try 栈（`crft_try_idx` / `crft_try_types` / `crft_try_nh` ✅）
 是 AOT 里最容易出**隐性错**的机器 ✅：
 
 `except (A, B)` ✅、裸 `except` ✅、`raise` 重抛（保留原异常对象 ✅）✅、
@@ -7245,7 +7245,7 @@ error C2374: “cratix_dk”: 重定义；多次初始化
 
 ```python
 ('ab' + 'c') is 'abc'      # CPython: True（常量折叠成同一个对象）
-                          # cratix: False（运行时拼接 -> 新对象）
+                          # crft: False（运行时拼接 -> 新对象）
 ```
 
 **怎么处理** ✅：**不追** ✅。理由 ✅：
@@ -7479,7 +7479,7 @@ while w6 < 1:
 第一条就是 `exe 路径 > 260` ✅。在深层目录里构建 ✅，结果是 ✅：
 
 ```
-[cratix] 警告：产物路径长度 286 超过 Windows MAX_PATH 上限（260）…
+[crft] 警告：产物路径长度 286 超过 Windows MAX_PATH 上限（260）…
 ...（继续跑 20 多秒，编译 ✅ 载荷 ✅ 全做完了 ✅）
 命令失败（退出码 1）:
 The current directory is invalid.
@@ -7499,7 +7499,7 @@ The current directory is invalid.
 所以这里**只能**报错 ✅，把"为什么"和"怎么办"说清楚 ✅。
 
 **顺带一个发现** ✅：`CreateProcess` 的 `cwd` 也受 MAX_PATH 限制 ✅ ——
-想"在超长目录里跑 cratix"连**启动**都做不到 ✅（`NotADirectoryError: WinError 267` ✅）✅，
+想"在超长目录里跑 crft"连**启动**都做不到 ✅（`NotADirectoryError: WinError 267` ✅）✅，
 所以真实触发场景是**项目路径正常、但 name/version 太长** ✅（这条测试就是这么构造的 ✅）。
 
 **一条旧测试跟着改了** ✅：`tests/e2e/test_long_path.py` 以前断言"长路径**能**构建出来 + 警告 `WinError 206`" ✅，
@@ -7524,7 +7524,7 @@ The current directory is invalid.
 | 单元测试五类 ✅ | 差分 ✅ / 随机 fuzz ✅ / e2e 打包 ✅ / 语义细节 ✅ / 前端与 CLI 文案 ✅，各举真实文件名 ✅ |
 | 差分测试模板 ✅ | 可直接抄的 20 行 ✅（含"要么比 `repr(返回值)` ✅、要么比异常类型 ✅"的要点 ✅） |
 | 什么时候跑哪个 ✅ | 边写边跑 ✅ -> 改编译器核心 ✅ -> 提交前 ✅ -> 性能改动必须 `--repeat 5` ✅ |
-| 卡住先看哪儿 ✅ | `build/check-fail-<步骤>.log` ✅、最慢用例表 ✅、`cratix explain --only fallback` ✅ |
+| 卡住先看哪儿 ✅ | `build/check-fail-<步骤>.log` ✅、最慢用例表 ✅、`crft explain --only fallback` ✅ |
 
 **一条被写进文档的教训** ✅：随机 fuzz 必须**保证生成的程序能终止** ✅ ——
 我们踩过"生成器把 `while` 计数器当随机变量改 ✅ -> fuzz 卡 30 分钟 ✅" ✅。
@@ -7559,7 +7559,7 @@ def op_inner_default(flag):
 
 | 位置 ✅ | 改动 ✅ |
 | --- | --- |
-| 工厂模板 ✅ | `_cratix_make_closure(..., dflt_keys=None)` ✅，按 `参数名 -> cells 键` 从 cells 取默认值 ✅、填进 `inspect.Parameter(default=...)` ✅ |
+| 工厂模板 ✅ | `_crft_make_closure(..., dflt_keys=None)` ✅，按 `参数名 -> cells 键` 从 cells 取默认值 ✅、填进 `inspect.Parameter(default=...)` ✅ |
 | C 侧调用点 ✅ | 有非常量默认值时 ✅，构造 `{参数名: cells 键}` 字典 📦 传下去 ✅（`PyDict_SetItemString` ✅ + 用完 DECREF ✅） |
 
 **验证** ✅：`helper(1)` / `helper(1, 5)` 结果 ✅、两个分支（`base=10` / `base=20` ✅）的 `__signature__` ✅ ——
@@ -7583,7 +7583,7 @@ def op_inner_default(flag):
 | 尝试 ✅ | 结果 ✅ |
 | --- | --- |
 | 给模块级**被装饰**的函数补 `__annotations__`（按 `func_meta` 里的注解源码 ✅、用 `PyRun_String` 求值 ✅）✅ | **还是失败** ✅ |
-| 改成同时设 **`__annotate__`**（PEP 649 ✅，工厂 `_cratix_make_annotate(anns)` ✅）✅ | **单注册通了** ✅（`conv(1)` → `'int'` ✅、`conv(1.5)` → `'base'` ✅）✅ |
+| 改成同时设 **`__annotate__`**（PEP 649 ✅，工厂 `_crft_make_annotate(anns)` ✅）✅ | **单注册通了** ✅（`conv(1)` → `'int'` ✅、`conv(1.5)` → `'base'` ✅）✅ |
 | 再把这个改动复制到**内层带注解的函数**路径 ✅ | **访问违例** ✅（`0xC0000005` ✅）—— 引入得太急 ✅ |
 | 同上 + 一个 `@conv.register` 上挂**两个**注解函数 ✅ | `conv` 还没被 `singledispatch` 包好就用了 ✅ -> `.register` 缺失 ✅（**安装顺序**打架 ✅）✅ |
 
@@ -7599,7 +7599,7 @@ def op_inner_default(flag):
 **下一轮怎么接着做** ✅（写清楚了 ✅）：
 
 - 只改**模块级被装饰函数**这一条路 ✅（已验证单注册通过 ✅），内层路径**单独**一轮 ✅；
-- `__annotate__` 的工厂已经在 `_cratix_make_annotate` 里验证过写法 ✅，照抄即可 ✅；
+- `__annotate__` 的工厂已经在 `_crft_make_annotate` 里验证过写法 ✅，照抄即可 ✅；
 - 多注册的顺序问题单独拆：让"模块级装饰器安装"发生在**任何源码回退 exec 之前** ✅。
 
 **本轮没留半成品** ✅：代码改动已 `git checkout` 回滚 ✅、试验测试已删除 ✅、门禁跑过确认绿 ✅。
@@ -7618,7 +7618,7 @@ def op_inner_default(flag):
 | 属性 ✅ | 值 ✅ |
 | --- | --- |
 | `__annotations__` ✅ | 注解**求值后的真值** ✅（`PyRun_String(源码, Py_eval_input, globals, globals)` ✅） |
-| `__annotate__` ✅ | `_cratix_make_annotate(anns)` 造出来的可调用 ✅（PEP 649 ✅，`format=1` 返回 dict ✅） |
+| `__annotate__` ✅ | `_crft_make_annotate(anns)` 造出来的可调用 ✅（PEP 649 ✅，`format=1` 返回 dict ✅） |
 
 **顺序是关键** ✅：`singledispatch.register(func)` 在**装饰那一刻**就读注解 ✅ —— 所以设属性的代码必须排在
 `for segment in reversed(decorators)` **之前** ✅（上一轮没意识到这点 ✅）。
@@ -7713,7 +7713,7 @@ def op_inner_default(flag):
 
 | 改动 ✅ | 说明 ✅ |
 | --- | --- |
-| 内层 `__annotate__` ✅ | 与模块级共用 `_cratix_make_annotate` ✅；**只设可调用对象** ✅（`PyCallable_Check` ✅）—— 设成 dict 会让 `get_annotations()` 抛 `TypeError` ✅，那比不设更糟 ✅ |
+| 内层 `__annotate__` ✅ | 与模块级共用 `_crft_make_annotate` ✅；**只设可调用对象** ✅（`PyCallable_Check` ✅）—— 设成 dict 会让 `get_annotations()` 抛 `TypeError` ✅，那比不设更糟 ✅ |
 | **返回值注解** ✅ | `__annotations__` 里补上 `"return"` 键 ✅（`annotationlib.get_annotations()` 就是这么取的 ✅） |
 
 **验证** ✅（`tests/test_annotations_readable.py` 扩到 4 组 ✅）：
@@ -7767,7 +7767,7 @@ def op_inner_default(flag):
 | 证据 ✅ | 内容 ✅ |
 | --- | --- |
 | 生成的 C 第 418~431 行 ✅ | 模块体的 `from functools import singledispatch` ✅ |
-| 第 437 行 ✅ | **装饰器安装块**开始（`PyDict_GetItemString(cratix_globals, "conv")` ✅） |
+| 第 437 行 ✅ | **装饰器安装块**开始（`PyDict_GetItemString(crft_globals, "conv")` ✅） |
 | 第 465 行 ✅ | 把装饰后的 `conv` 写回 globals ✅ |
 
 **顺序是"模块体全部跑完 -> 再统一套装饰器"** ✅。所以 ✅：
@@ -7795,7 +7795,7 @@ def op_inner_default(flag):
 
 ## 追加：#465 AOT 异常备注补**回归测试** ✅，并改正一处**写错的文档** ✅
 
-`cratix AOT: 模块:函数` 这个异常备注是 #312 加的 ✅ —— 文档里写了三处（`limitations.md` ✅、`compat.md` ✅、`architecture.md` ✅），
+`crft AOT: 模块:函数` 这个异常备注是 #312 加的 ✅ —— 文档里写了三处（`limitations.md` ✅、`compat.md` ✅、`architecture.md` ✅），
 **但一条测试都没有** ✅：谁把错误出口的顺序换了 ✅，这个"没有 traceback 时的唯一线索"会**静默消失** ✅。
 
 **这轮补 `tests/test_exception_notes.py`** ✅，钉住三条 ✅：
@@ -7811,7 +7811,7 @@ def op_inner_default(flag):
 两处文档已改正 ✅，测试也按**真实语义**钉 ✅（而不是按旧文案钉 ✅ —— 那会让测试变成"钉住一个错误" ✅）。
 
 **这条经验值得记** ✅：**写测试时先按实测跑一遍再写断言** ✅ ——
-我第一版就是照文档写的 ✅（"已捕获的不该带" ✅），跑出一条 `['cratix AOT: notes_mod:boom']` 才发现**文档错了** ✅。
+我第一版就是照文档写的 ✅（"已捕获的不该带" ✅），跑出一条 `['crft AOT: notes_mod:boom']` 才发现**文档错了** ✅。
 如果当时为了"让测试过"去改代码 ✅，那就是**把正确行为改坏** ✅。
 
 **测试数** ✅：410 -> **411** ✅。
@@ -7823,15 +7823,15 @@ def op_inner_default(flag):
 **怎么发现的** ✅：这轮想找"文档承诺但没测试"的地方 ✅，顺手拿一个**空 `__init__.py` + 一个生成器**的小工程跑 `--strict-aot` ✅：
 
 ```
-[cratix] AOT 编译：1 个模块成功 / 1 个回退 .pyc
-[cratix] 严格 AOT 失败：1 个函数回退
+[crft] AOT 编译：1 个模块成功 / 1 个回退 .pyc
+[crft] 严格 AOT 失败：1 个函数回退
   strictapp -> 没有可 AOT 化的函数      # ← 噪声：那是空的 __init__.py
 ```
 
 **两个问题** ✅：
 
 1. 打出来的那一行是**空 `__init__.py`** 的提示 ✅ —— 它本来就没有函数 ✅，却长得像"这里坏了" ✅；
-2. **真正回退的函数（`gen` ✅ 生成器 ✅）没被说出来** ✅ —— 用户还得再跑一次 `cratix explain` ✅。
+2. **真正回退的函数（`gen` ✅ 生成器 ✅）没被说出来** ✅ —— 用户还得再跑一次 `crft explain` ✅。
 
 **改法** ✅：
 
@@ -7843,9 +7843,9 @@ def op_inner_default(flag):
 **改完** ✅：
 
 ```
-[cratix] AOT 编译：1 个模块成功 / 1 个回退 .pyc
+[crft] AOT 编译：1 个模块成功 / 1 个回退 .pyc
   ⬜ strictapp.app.gen：生成器（yield）
-[cratix] 严格 AOT 失败：1 个函数回退
+[crft] 严格 AOT 失败：1 个函数回退
 ```
 
 **一条命令就能看出下一步该干嘛** ✅：要么改代码（别用生成器 ✅），要么 `--strict-aot-allow 生成器` ✅。
@@ -7874,15 +7874,15 @@ def op_inner_default(flag):
 | 6 ✅ | GUI 闪黑框 / 没有控制台 ✅ -> `console` ✅ |
 | 7 ✅ | 换图标不重建 ✅ -> stub 缓存按图标**内容**做键 ✅ |
 | 8 ✅ | 改了代码没变化 ✅ -> 指纹是**源码内容** + 编译器版本 + 解释器 + 选项 ✅ |
-| 9 ✅ | traceback 里只有 `cratix AOT: 模块:函数` ✅ -> 那是调用链 ✅ |
-| 10 ✅ | 产物太大 ✅ -> `cratix payload` + `--ext-scope closure` ✅ |
-| 11 ✅ | `cratix doctor` 红项 ✅ -> 每行都带它查到的路径 ✅ |
-| 12 ✅ | 覆盖率怎么看 ✅ -> `cratix explain` 三种用法 ✅ |
+| 9 ✅ | traceback 里只有 `crft AOT: 模块:函数` ✅ -> 那是调用链 ✅ |
+| 10 ✅ | 产物太大 ✅ -> `crft payload` + `--ext-scope closure` ✅ |
+| 11 ✅ | `crft doctor` 红项 ✅ -> 每行都带它查到的路径 ✅ |
+| 12 ✅ | 覆盖率怎么看 ✅ -> `crft explain` 三种用法 ✅ |
 
 **两条口径都**先验证再写** ✅**：
 
 - "AOT 缓存按内容做键" ✅ —— 去读了 `driver.fingerprint` ✅：`源码内容 + COMPILER_VERSION + 解释器身份 + 选项` ✅；
-- `cratix doctor` 的输出 ✅ —— 真跑了一遍 ✅，按实际行文写（"每行带它查到的路径" ✅），没有凭印象编 ✅。
+- `crft doctor` 的输出 ✅ —— 真跑了一遍 ✅，按实际行文写（"每行带它查到的路径" ✅），没有凭印象编 ✅。
 
 **为什么这条重要** ✅：上一轮就吃过"照文档写断言 ✅ -> 文档是错的 ✅"的亏 ✅。
 **文档里的每句可验证的话，写之前先跑一遍** ✅ —— 这次两处都是先跑后写 ✅。
@@ -7978,7 +7978,7 @@ def op_inner_default(flag):
 
 **顺带确认了两件已经做好的事** ✅（本来想补 ✅，一查已经有 ✅）：
 
-1. **GUI 崩溃不再是"双击没反应"** ✅：stub 里 `cratix_py_fail_dialog` 会弹窗 ✅，并 `cratix_error_log_write` 写 `stub_error.log` ✅（exe 目录只读时回退 `%TEMP%` ✅），带 `traceback.format_exception` 的完整栈 ✅；
+1. **GUI 崩溃不再是"双击没反应"** ✅：stub 里 `crft_py_fail_dialog` 会弹窗 ✅，并 `crft_error_log_write` 写 `stub_error.log` ✅（exe 目录只读时回退 `%TEMP%` ✅），带 `traceback.format_exception` 的完整栈 ✅；
 2. `SystemExit` 与"入口返回 int" 都按退出码处理 ✅（不算异常 ✅）。
 
 **测试数** ✅：414 -> **415** ✅。
@@ -7998,7 +7998,7 @@ def op_inner_default(flag):
 | --- | --- |
 | `find_rc_exe()` ✅ | 跑一次 `call vcvars64.bat && where rc.exe` ✅，取第一条 ✅；找不到抛带**指导**的 `RuntimeError` ✅（"装 Build Tools 时勾上 Windows 10/11 SDK" ✅） |
 | `build_stub()` ✅ | 编之前**预检**一次 ✅（只在真正要编时付这 0.3 s ✅，命中缓存不付 ✅） |
-| `cratix doctor` ✅ | 新增 `Resource Compiler (rc.exe)` 一条 ✅，红项直接显示具体原因 ✅ |
+| `crft doctor` ✅ | 新增 `Resource Compiler (rc.exe)` 一条 ✅，红项直接显示具体原因 ✅ |
 
 **实测** ✅：
 
@@ -8047,7 +8047,7 @@ CI / 编辑器集成只能靠读源码 ✅ 或试错 ✅；某个键被改名 �
 
 1. `pyproject.toml` 只有 `name/version/description/dependencies/scripts` ✅ —— **没有 `readme`** ✅
    （PyPI / `pip show` 的长描述为空 ✅）、**没有 `classifiers`** ✅（按平台/版本筛选不到我们 ✅）；
-2. **没人验证过"装出来的包能不能用"** ✅ —— `cratix build` 要读 `src/cratix/stub/*.c` 与 `runtime/*.py` ✅，
+2. **没人验证过"装出来的包能不能用"** ✅ —— `crft build` 要读 `src/crft/stub/*.c` 与 `runtime/*.py` ✅，
    这靠 `[tool.setuptools.package-data]` 的 glob ✅；**glob 写错只在安装形态下暴露** ✅，仓库里跑测试永远看不见 ✅。
 
 **做了什么** ✅：
@@ -8087,7 +8087,7 @@ CI / 编辑器集成只能靠读源码 ✅ 或试错 ✅；某个键被改名 �
 
 ```
 入口属性在源码里找不到：entapp.app:nope（app.py 里没有叫 'nope' 的绑定）
-  检查 cratix.toml 的 entry 拼写；入口必须是模块级 def/class/赋值/导入。
+  检查 crft.toml 的 entry 拼写；入口必须是模块级 def/class/赋值/导入。
   属性若是运行期动态注入（exec/globals/模块 __getattr__/import *），此检查会自动跳过。
 ```
 
@@ -8275,7 +8275,7 @@ def op():
 2. 第一次全量并行**有一个模块失败** ✅（`test_decorator_order` ✅），单独跑却过 ✅ -> 并发下的偶发 ✅；
    修完打印后重跑**全量 0 失败** ✅ —— 说明那次是**旧的打印崩**把结果搞乱了 ✅，不是真的并发 bug ✅（但这条要盯着 ✅）。
 
-**另外** ✅：`scripts/check.py` 里默认 `max(1, min(4, cpu-1))` 路 ✅，`CRATIX_TEST_JOBS=1` 可强制串行 ✅（老机器 / CI 排查用 ✅）。
+**另外** ✅：`scripts/check.py` 里默认 `max(1, min(4, cpu-1))` 路 ✅，`CRFT_TEST_JOBS=1` 可强制串行 ✅（老机器 / CI 排查用 ✅）。
 
 **测试数** ✅：426（不变 ✅）。
 ## 追加：#481 稳定性抽查 ✅ + 清单文本单测 ✅
@@ -8330,15 +8330,15 @@ def op():
 
 | 步骤 ✅ | 实测 ✅ | 教程里写的 ✅ |
 | --- | --- | --- |
-| `cratix init demo` ✅ | 生成 `cratix.toml` ✅ / `app/__init__.py` ✅ / `app/app.py` ✅ / `README.md` ✅ | 一致 ✅ |
-| `cratix build` ✅ | 14.8 MB ✅、onefile + onedir ✅、8.67 s ✅ | 一致 ✅ |
+| `crft init demo` ✅ | 生成 `crft.toml` ✅ / `app/__init__.py` ✅ / `app/app.py` ✅ / `README.md` ✅ | 一致 ✅ |
+| `crft build` ✅ | 14.8 MB ✅、onefile + onedir ✅、8.67 s ✅ | 一致 ✅ |
 | 直接跑产物 ✅ | `hello, world` ✅、退出码 0 ✅ | 一致 ✅ |
-| `cratix verify` ✅ | `cratix smoke ok` ✅、PASS ✅ | 一致 ✅ |
-| `cratix verify --entry` ✅ | `stdout: hello, world` ✅、PASS ✅ | **逐字符一致** ✅ |
+| `crft verify` ✅ | `crft smoke ok` ✅、PASS ✅ | 一致 ✅ |
+| `crft verify --entry` ✅ | `stdout: hello, world` ✅、PASS ✅ | **逐字符一致** ✅ |
 
 **然后把这几个步骤固化成测试** ✅（`tests/e2e/test_scaffold_journey.py` ✅，20.5 s ✅）：
 
-1. `init demo` ✅ -> 断言 `cratix.toml` 与 `app/app.py` 真的生成 ✅；
+1. `init demo` ✅ -> 断言 `crft.toml` 与 `app/app.py` 真的生成 ✅；
 2. `build` ✅ -> 断言出 exe ✅ 并记下 sha256 ✅；
 3. **直接跑 exe** ✅ -> 断言 `hello, world` ✅、退出码 0 ✅；
 4. `verify --entry` ✅ -> 断言输出里有 `hello, world` ✅；
@@ -8381,7 +8381,7 @@ CI 里想知道"这份 14.8 MB 的 exe 是 GUI 还是控制台 ✅、要不要�
 
 ## 追加：#485 `info` 与教程补上"会编进 exe 的开关" ✅
 
-**怎么发现的** ✅：上一轮给 `build --json` 补 `settings` ✅，顺手查 `cratix info` ✅ —— 它有 `console` ✅、`backend` ✅、`targets` ✅，
+**怎么发现的** ✅：上一轮给 `build --json` 补 `settings` ✅，顺手查 `crft info` ✅ —— 它有 `console` ✅、`backend` ✅、`targets` ✅，
 但**没有 `uac`** ✗、**没有 `icon`** ✗。而这三个（`console` ✅ / `icon` ✅ / `uac` ✅）**都会编进 exe** ✅ ——
 `info` 的定位就是"**我现在这套配置是什么**" ✅，漏掉最不该漏的那几个 ✅。
 
@@ -8396,7 +8396,7 @@ CI 里想知道"这份 14.8 MB 的 exe 是 GUI 还是控制台 ✅、要不要�
 **文档上还有个更大的洞** ✅：`docs/tutorial.md` 的"发布前建议"只写了 `[compiler]` 一段 ✅ ——
 `[build] console/icon/uac` **一个都没写** ✅（`uac` 以前只在 `troubleshooting.md` 里出现过 ✅）。
 补一张最小表 ✅：`console`（子系统 ✅）、`icon`（资源管理器图标 ✅）、`uac`（清单里的提权级别 ✅），
-外加一句"想知道手上这份产物按什么配置打的 ✅ -> `cratix info` ✅ + `build --json` 的 `settings` ✅"。
+外加一句"想知道手上这份产物按什么配置打的 ✅ -> `crft info` ✅ + `build --json` 的 `settings` ✅"。
 
 **契约同步** ✅：`tests/test_json_contract.py` 的 info 键集合加 `uac` / `icon` ✅。
 
@@ -8409,7 +8409,7 @@ CI 里想知道"这份 14.8 MB 的 exe 是 GUI 还是控制台 ✅、要不要�
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**1006.5 s** ✅ / **430 项测试** ✅）。
 ## 追加：#486 `info` 的**文本模式**也是漏的 ✅（`--json` 补了不等于补全 ✅）
 
-上一轮给 `info --json` 补了 `uac` / `icon` ✅ —— 这轮才发现 **文本模式还是没显示** ✗（`cratix info` ✅ 是给人看的那条路 ✅）。
+上一轮给 `info --json` 补了 `uac` / `icon` ✅ —— 这轮才发现 **文本模式还是没显示** ✗（`crft info` ✅ 是给人看的那条路 ✅）。
 
 **补上** ✅：
 
@@ -8434,7 +8434,7 @@ UAC     ：普通权限（asInvoker）
 | 教程 / 故障排查 ✅ | 补了 ✅（#485） | — ✅ |
 
 **教训** ✅：**"补了一半"比没补更危险** ✅ —— 因为 `--json` 有了 ✅、文档也写了 ✅，
-看起来"这件事做完了" ✅，**默认路径**（不带 `--json` 的 `cratix info`）反而还是空的 ✗。
+看起来"这件事做完了" ✅，**默认路径**（不带 `--json` 的 `crft info`）反而还是空的 ✗。
 以后给 `info` 加字段 ✅，**两个出口一起改** ✅。
 
 **测试数** ✅：**430**（不变 ✅ —— 是在既有用例里加断言 ✅，没有新增用例 ✅）。
@@ -8502,14 +8502,14 @@ for value in re.findall(r'\*\*([0-9]+) 项测试\*\*', readme):
 **修法** ✅：上限**按模式自适应** ✅ ——
 
 ```python
-_jobs = int(os.environ.get('CRATIX_TEST_JOBS', '0') or 0)
+_jobs = int(os.environ.get('CRFT_TEST_JOBS', '0') or 0)
 _limit = 900.0 if _jobs > 1 else 180.0   # 并行只防挂死；串行仍是 180 s
 ```
 
 **为什么不干脆删掉耗时断言** ✅：它是**唯一**守住"快档别再变成 30 分钟"的机制 ✅（#456 的初衷 ✅）；
 串行下照旧卡 180 s ✅，并行下只保留"**没挂死**"这一层 ✅。
 
-**验证** ✅：`CRATIX_TEST_JOBS=4 python -m unittest tests.test_fast_gate` -> **OK** ✅（140.8 s ✅）。
+**验证** ✅：`CRFT_TEST_JOBS=4 python -m unittest tests.test_fast_gate` -> **OK** ✅（140.8 s ✅）。
 `docs/testing.md` 补了一句说明 ✅（为什么并行时这条会慢 ✅、上限怎么变 ✅）。
 
 **测试数** ✅：434（不变 ✅）。
@@ -8527,12 +8527,12 @@ _limit = 900.0 if _jobs > 1 else 180.0   # 并行只防挂死；串行仍是 180
 但门禁**实际是 4 路并行** ✅（上一轮 #489 的修复只能在"测试自己知道并行"时生效 ✅）。
 
 **真因** ✅：`check.py` 算出了 `_test_jobs` ✅，把它写成 `--jobs N` 传给了 `run_tests.py` ✅ ——
-但**没有写回环境变量** ✅，于是子进程里的 `tests/test_fast_gate.py` 读 `CRATIX_TEST_JOBS` 得到 **0** ✅ -> 当成串行 ✗。
+但**没有写回环境变量** ✅，于是子进程里的 `tests/test_fast_gate.py` 读 `CRFT_TEST_JOBS` 得到 **0** ✅ -> 当成串行 ✗。
 
 **修** ✅：`check.py` 里一行 ✅ ——
 
 ```python
-os.environ['CRATIX_TEST_JOBS'] = str(_test_jobs)
+os.environ['CRFT_TEST_JOBS'] = str(_test_jobs)
 ```
 
 **教训** ✅（和 #484 的取舍是同一类 ✅）：**"传参"和"环境"是两条路** ✅ ——

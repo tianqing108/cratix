@@ -32,7 +32,7 @@ class CliDocSyncTest(unittest.TestCase):
         missing = {}
         for cmd in COMMANDS:
             proc = subprocess.run(
-                [sys.executable, '-m', 'cratix', cmd, '--help'],
+                [sys.executable, '-m', 'crft', cmd, '--help'],
                 cwd=str(ROOT), env=_env(), capture_output=True, text=True,
                 encoding='utf-8', errors='replace', timeout=300,
             )

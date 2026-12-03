@@ -1,6 +1,6 @@
 """产物的**宿主环境隔离** —— PYTHONPATH / cwd / sitecustomize / PYTHONHOME 都不该影响产物。
 
-动机：`cratix` 的卖点是"零落盘 + 自包含"。如果产物启动时会顺手捡宿主的东西，就会出现"本机能跑、换台机器 ModuleNotFoundError"（或者更糟：被宿主的同名模块顶替）。
+动机：`crft` 的卖点是"零落盘 + 自包含"。如果产物启动时会顺手捡宿主的东西，就会出现"本机能跑、换台机器 ModuleNotFoundError"（或者更糟：被宿主的同名模块顶替）。
 """
 from __future__ import annotations
 
@@ -35,13 +35,13 @@ class HostEnvIsolationTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_hostenv_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_hostenv_")
         root = Path(cls._tmp.name)
         cls.proj = root / "proj"
         (cls.proj / "app").mkdir(parents=True)
         (cls.proj / "app" / "__init__.py").write_text("", encoding="utf-8")
         (cls.proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-        (cls.proj / "cratix.toml").write_text(
+        (cls.proj / "crft.toml").write_text(
             '[project]\nname = "hostenv"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -51,7 +51,7 @@ class HostEnvIsolationTest(unittest.TestCase):
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         cls.build_env = env
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(cls.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )

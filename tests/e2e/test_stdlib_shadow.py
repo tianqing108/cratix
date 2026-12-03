@@ -5,7 +5,7 @@
 2. 项目根 `json/` 包：载荷里**覆盖**标准库条目 -> 连 bootstrap 的 json.loads 都没了
    -> 产物 "bootstrap 装载失败"（退出码 2，启动即崩）。
 
-另外：`python -m cratix` 从项目根运行时，cwd 在 sys.path[0] 上，
+另外：`python -m crft` 从项目根运行时，cwd 在 sys.path[0] 上，
 项目里的 json.py 会把**构建工具自己**的 `import json` 搞崩（AttributeError）；
 这个测试同时在守 sys.path 消毒。
 """
@@ -36,8 +36,8 @@ def _have_msvc() -> bool:
 def _env() -> dict:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-    env.pop("CRATIX_ENTRY", None)
-    env["CRATIX_NO_ERRORBOX"] = "1"
+    env.pop("CRFT_ENTRY", None)
+    env["CRFT_NO_ERRORBOX"] = "1"
     return env
 
 
@@ -46,7 +46,7 @@ class StdlibShadowTest(unittest.TestCase):
 
     def _run_build(self, proj: Path):
         return subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(proj), env=_env(), capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=600,
         )
@@ -55,12 +55,12 @@ class StdlibShadowTest(unittest.TestCase):
         (proj / "app").mkdir(parents=True, exist_ok=True)
         (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
         (proj / "app" / "main.py").write_text(main_src, encoding="utf-8")
-        (proj / "cratix.toml").write_text(TOML.format(name=name), encoding="utf-8")
+        (proj / "crft.toml").write_text(TOML.format(name=name), encoding="utf-8")
 
     def test_01_top_level_stdlib_name_fails_fast(self):
         main_src = "import json\n\ndef main():\n    print(json.dumps({'a': 1}))\n    return 0\n"
         for kind in ("module", "package"):
-            with self.subTest(kind=kind), tempfile.TemporaryDirectory(prefix="cratix_shadow_") as tmp:
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory(prefix="crft_shadow_") as tmp:
                 proj = Path(tmp) / "proj"
                 proj.mkdir()
                 self._write_app(proj, main_src, "shadow")
@@ -91,7 +91,7 @@ class StdlibShadowTest(unittest.TestCase):
                 print('stdlib=' + json.dumps({'a': 1}))
                 return 0
         """)
-        with tempfile.TemporaryDirectory(prefix="cratix_nested_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_nested_") as tmp:
             proj = Path(tmp) / "proj"
             proj.mkdir()
             self._write_app(proj, main_src, "nested")

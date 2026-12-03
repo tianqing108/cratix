@@ -5,7 +5,7 @@ Windows 上中文目录、带空格的目录都很常见 ✅ —— 这类路径
 - 缓存目录 / 临时目录的拼接 ✅
 - 引导器里的模块查找 ✅
 
-这里在 `中文 目录/我的 项目` 下**从零写一个最小项目**并 `cratix build` + 跑产物 ✅。
+这里在 `中文 目录/我的 项目` 下**从零写一个最小项目**并 `crft build` + 跑产物 ✅。
 """
 from __future__ import annotations
 
@@ -32,17 +32,17 @@ def _have_msvc() -> bool:
 class UnicodePathBuildTest(unittest.TestCase):
 
     def test_build_in_unicode_and_space_path(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_uni_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_uni_") as tmp:
             root = Path(tmp) / "中文 目录" / "我的 项目"
             (root / "app").mkdir(parents=True)
             (root / "app" / "__init__.py").write_text("", encoding="utf-8")
             (root / "app" / "main.py").write_text(MAIN, encoding="utf-8")
-            (root / "cratix.toml").write_text(CONFIG, encoding="utf-8")
+            (root / "crft.toml").write_text(CONFIG, encoding="utf-8")
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
             build = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1200,
             )
@@ -59,7 +59,7 @@ class UnicodePathBuildTest(unittest.TestCase):
             self.assertIn("sum=5", run.stdout or "", out[-800:])
             # **CLI 也要能在这种路径下工作**：verify 跑真实入口 + explain 读覆盖率。
             verify = subprocess.run(
-                [sys.executable, "-m", "cratix", "verify", "--config", "cratix.toml", "--entry", "--json"],
+                [sys.executable, "-m", "crft", "verify", "--config", "crft.toml", "--entry", "--json"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=600,
             )
@@ -67,7 +67,7 @@ class UnicodePathBuildTest(unittest.TestCase):
             self.assertEqual(verify.returncode, 0, vblob[-1500:])
             self.assertIn("\"ok\": true", vblob, vblob[-1200:])
             explain = subprocess.run(
-                [sys.executable, "-m", "cratix", "explain", "--config", "cratix.toml", "--json"],
+                [sys.executable, "-m", "crft", "explain", "--config", "crft.toml", "--json"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=600,
             )

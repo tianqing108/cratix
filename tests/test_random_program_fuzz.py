@@ -127,12 +127,12 @@ CHILD_TEMPLATE = """import json, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[2])
-from cratix.compiler import driver, loader
+from crft.compiler import driver, loader
 
 SOURCE = open(sys.argv[3], encoding='utf-8').read()
 FUNCS = json.loads(sys.argv[4])
 
-tmp = Path(tempfile.mkdtemp(prefix='cratix_fuzz_'))
+tmp = Path(tempfile.mkdtemp(prefix='crft_fuzz_'))
 src_path = tmp / 'fuzz_mod.py'
 src_path.write_text(SOURCE, encoding='utf-8')
 mc = driver.compile_module(src_path, 'fuzz_mod')
@@ -166,7 +166,7 @@ class RandomProgramFuzzTest(unittest.TestCase):
 
     def test_random_programs_match_source(self):
         source, funcs = build_source()
-        with tempfile.TemporaryDirectory(prefix="cratix_fuzzrun_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_fuzzrun_") as tmp:
             src_path = Path(tmp) / "fuzz_source.py"
             src_path.write_text(source, encoding="utf-8")
             script = Path(tmp) / "child.py"

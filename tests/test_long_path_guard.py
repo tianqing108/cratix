@@ -24,19 +24,19 @@ SRC = ROOT / "src"
 class LongArtifactPathTest(unittest.TestCase):
 
     def test_build_fails_fast_with_clear_message(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_longpath_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_longpath_") as tmp:
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             env["PYTHONIOENCODING"] = "utf-8"
             base = Path(tmp)
             init = subprocess.run(
-                [sys.executable, "-m", "cratix", "init", "demo"],
+                [sys.executable, "-m", "crft", "init", "demo"],
                 cwd=str(base), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=300,
             )
             self.assertEqual(init.returncode, 0, (init.stdout or "") + (init.stderr or ""))
             project = base / "demo"
-            config = project / "cratix.toml"
+            config = project / "crft.toml"
             text = config.read_text(encoding="utf-8")
             text = text.replace('backend = "pyc"', 'backend = "aot"')
             text = text.replace('name = "demo"', 'name = "' + "d" * 200 + '"', 1)
@@ -44,7 +44,7 @@ class LongArtifactPathTest(unittest.TestCase):
 
             started = time.perf_counter()
             build = subprocess.run(
-                [sys.executable, "-m", "cratix", "build"],
+                [sys.executable, "-m", "crft", "build"],
                 cwd=str(project), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=600,
             )

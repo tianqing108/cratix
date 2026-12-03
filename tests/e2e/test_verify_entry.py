@@ -1,4 +1,4 @@
-"""`cratix verify --entry` 的端到端测试（跑应用真实入口）。
+"""`crft verify --entry` 的端到端测试（跑应用真实入口）。
 
 默认的 verify 只跑内置冒烟入口，所以应用入口坏掉也能 PASS；--entry 必须能抓到：
 1. 入口正常 -> PASS；
@@ -40,13 +40,13 @@ class VerifyEntryTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._tmp = tempfile.TemporaryDirectory(prefix="cratix_ventry_")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="crft_ventry_")
         cls.proj = Path(cls._tmp.name) / "proj"
         (cls.proj / "app").mkdir(parents=True)
         (cls.proj / "app" / "__init__.py").write_text('"""app"""\n', encoding="utf-8")
         (cls.proj / "app" / "ok.py").write_text(OK_SRC, encoding="utf-8")
         (cls.proj / "app" / "bad.py").write_text(BAD_SRC, encoding="utf-8")
-        (cls.proj / "cratix.toml").write_text(
+        (cls.proj / "crft.toml").write_text(
             '[project]\nname = "ventry"\nversion = "0.1.0"\nentry = "app.ok:main"\n\n'
             '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
             '[compiler]\nbackend = "aot"\nprobe = "off"\n\n[payload]\n',
@@ -56,7 +56,7 @@ class VerifyEntryTest(unittest.TestCase):
         env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
         cls.env = env
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(cls.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
@@ -69,10 +69,10 @@ class VerifyEntryTest(unittest.TestCase):
 
     def _verify(self, extra_env=None):
         env = dict(self.env)
-        env.pop("CRATIX_ENTRY", None)
+        env.pop("CRFT_ENTRY", None)
         env.update(extra_env or {})
         return subprocess.run(
-            [sys.executable, "-m", "cratix", "verify", "--config", "cratix.toml", "--entry"],
+            [sys.executable, "-m", "crft", "verify", "--config", "crft.toml", "--entry"],
             cwd=str(self.proj), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=900,
         )
@@ -85,33 +85,33 @@ class VerifyEntryTest(unittest.TestCase):
         self.assertIn("PASS", out)
 
     def test_02_bad_entry_fails(self):
-        # **改成坏入口后重新构建**（sanitized_env 会过滤掉外部 CRATIX_ENTRY，所以不能靠环境变量）
-        config = self.proj / "cratix.toml"
+        # **改成坏入口后重新构建**（sanitized_env 会过滤掉外部 CRFT_ENTRY，所以不能靠环境变量）
+        config = self.proj / "crft.toml"
         text = config.read_text(encoding="utf-8").replace("app.ok:main", "app.bad:main")
         config.write_text(text, encoding="utf-8")
         proc = subprocess.run(
-            [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+            [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
             cwd=str(self.proj), env=self.env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
         self.assertEqual(proc.returncode, 0, (proc.stdout or "")[-800:])
-        proc = self._verify({"CRATIX_NO_ERRORBOX": "1"})
+        proc = self._verify({"CRFT_NO_ERRORBOX": "1"})
         out = (proc.stdout or "") + (proc.stderr or "")
         self.assertNotEqual(proc.returncode, 0, out[-1200:])
         self.assertIn("FAIL", out)
         self.assertIn("boom-from-entry", out)
 
 
-    # **发行/CI 场景** ✅：拿到一个现成 exe ✅（没有 cratix.toml）也要能验 ✅。
-    # 以前无条件 load_config ✅ -> 被“找不到 cratix.toml”挡住 ✅。
+    # **发行/CI 场景** ✅：拿到一个现成 exe ✅（没有 crft.toml）也要能验 ✅。
+    # 以前无条件 load_config ✅ -> 被“找不到 crft.toml”挡住 ✅。
     def test_03_explicit_exe_without_config(self):
         exe = next((self.proj / "build").rglob("ventry_0.1.0.exe"), None)
         self.assertIsNotNone(exe, "没找到 onefile 产物")
-        with tempfile.TemporaryDirectory(prefix="cratix_nocfg_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_nocfg_") as tmp:
             env = dict(self.env)
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "verify", "--exe", str(exe)],
+                [sys.executable, "-m", "crft", "verify", "--exe", str(exe)],
                 cwd=tmp, env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=600,
             )
@@ -120,17 +120,17 @@ class VerifyEntryTest(unittest.TestCase):
         self.assertIn("PASS", out)
 
     def test_04_no_config_and_no_exe_is_usage_error(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_nocfg2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_nocfg2_") as tmp:
             env = dict(self.env)
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "verify"],
+                [sys.executable, "-m", "crft", "verify"],
                 cwd=tmp, env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=300,
             )
         out = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 3, out[-1200:])
-        self.assertIn("cratix.toml", out)
+        self.assertIn("crft.toml", out)
 
 
 if __name__ == "__main__":

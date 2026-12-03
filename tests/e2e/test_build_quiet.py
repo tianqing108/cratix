@@ -1,4 +1,4 @@
-"""`cratix build --quiet`：只留警告/错误 + 精简摘要（CI 用）。"""
+"""`crft build --quiet`：只留警告/错误 + 精简摘要（CI 用）。"""
 from __future__ import annotations
 
 import os
@@ -20,14 +20,14 @@ def _have_msvc() -> bool:
 class QuietBuildTest(unittest.TestCase):
 
     def test_quiet_keeps_warnings_and_compact_summary(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_quiet_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_quiet_") as tmp:
             proj = Path(tmp) / "proj"
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(
                 "def main():\n    print('quiet-ok')\n    return 0\n", encoding="utf-8"
             )
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "qt"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n'
@@ -36,11 +36,11 @@ class QuietBuildTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
 
             def build(*extra):
                 proc = subprocess.run(
-                    [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml", *extra],
+                    [sys.executable, "-m", "crft", "build", "--config", "crft.toml", *extra],
                     cwd=str(proj), env=env, capture_output=True, text=True,
                     encoding="utf-8", errors="replace", timeout=1800,
                 )

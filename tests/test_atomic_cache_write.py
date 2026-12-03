@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from cratix.packaging import payload  # noqa: E402
+from crft.packaging import payload  # noqa: E402
 
 
 class AtomicCacheWriteTest(unittest.TestCase):
@@ -24,7 +24,7 @@ class AtomicCacheWriteTest(unittest.TestCase):
         """同一个目标路径被多线程同时写 —— 不能抛（缓存有一份就够）。"""
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix="cratix_atomic_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_atomic_") as tmp:
             target = Path(tmp) / "cache.bin"
             errors: list[BaseException] = []
             barrier = threading.Barrier(4)
@@ -57,7 +57,7 @@ class AtomicCacheWriteTest(unittest.TestCase):
         """目标已有内容 + 源文件不存在 -> 不抛，返回 False（当成功）。"""
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix="cratix_atomic2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_atomic2_") as tmp:
             target = Path(tmp) / "exists.bin"
             target.write_bytes(b"keep")
             missing = Path(tmp) / "missing.bin"
@@ -68,7 +68,7 @@ class AtomicCacheWriteTest(unittest.TestCase):
         """两个"进程"同时把各自的临时树发布成同一个缓存键 —— 不能抛、不能半棵树。"""
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix="cratix_publish_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_publish_") as tmp:
             root = Path(tmp)
             target = root / "cache" / "key1"
             errors: list[BaseException] = []
@@ -102,7 +102,7 @@ class AtomicCacheWriteTest(unittest.TestCase):
         """源和目标都不在 -> 真有错误，必须抛出来（不能装没事）。"""
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix="cratix_atomic3_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_atomic3_") as tmp:
             missing = Path(tmp) / "missing.bin"
             target = Path(tmp) / "absent.bin"
             with self.assertRaises(OSError):

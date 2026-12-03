@@ -1,4 +1,4 @@
-"""`CRATIX_SITE_PACKAGES`（可多根）+ 第三方**包数据文件**。
+"""`CRFT_SITE_PACKAGES`（可多根）+ 第三方**包数据文件**。
 
 两个一起测的原因：
 - 自定义 site 根是文档里的逃生口，但之前没有端到端覆盖；
@@ -45,7 +45,7 @@ APP = textwrap.dedent("""
 class CustomSitePackagesTest(unittest.TestCase):
 
     def test_two_site_roots_and_package_data(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_sites_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_sites_") as tmp:
             root = Path(tmp)
             site_a = root / "siteA"
             site_b = root / "siteB"
@@ -59,7 +59,7 @@ class CustomSitePackagesTest(unittest.TestCase):
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text(APP, encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "sites"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -67,10 +67,10 @@ class CustomSitePackagesTest(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env["CRATIX_SITE_PACKAGES"] = str(site_a) + os.pathsep + str(site_b)
-            env.pop("CRATIX_ENTRY", None)
+            env["CRFT_SITE_PACKAGES"] = str(site_a) + os.pathsep + str(site_b)
+            env.pop("CRFT_ENTRY", None)
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", "cratix.toml"],
+                [sys.executable, "-m", "crft", "build", "--config", "crft.toml"],
                 cwd=str(proj), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
@@ -79,7 +79,7 @@ class CustomSitePackagesTest(unittest.TestCase):
             exe = next((proj / "build").rglob("sites_0.1.0.exe"), None)
             self.assertIsNotNone(exe, "没找到产物")
             run_env = dict(env)
-            run_env.pop("CRATIX_SITE_PACKAGES", None)  # 运行期不靠宿主 site：依赖必须来自载荷
+            run_env.pop("CRFT_SITE_PACKAGES", None)  # 运行期不靠宿主 site：依赖必须来自载荷
             run_env.pop("PYTHONPATH", None)
             run = subprocess.run([str(exe)], env=run_env, capture_output=True, text=True,
                                  encoding="utf-8", errors="replace", timeout=300)

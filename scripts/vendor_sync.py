@@ -1,14 +1,14 @@
-"""cratix 的 vendor 同步脚本：从 cypack 拷贝打包半边并应用统一改名与去业务化改写。
+"""crft 的 vendor 同步脚本：从 cypack 拷贝打包半边并应用统一改名与去业务化改写。
 
 用法：
     python scripts/vendor_sync.py [--src C:/project/sports-server/tools/cypack]
 
 设计要点：
     1. 可重复执行（幂等）：每次从上游重新拷贝，覆盖本地拷贝结果；
-    2. **stub/stub.c 保留本地版本** ✅ —— 它是 cratix 改动最多的文件 ✅
+    2. **stub/stub.c 保留本地版本** ✅ —— 它是 crft 改动最多的文件 ✅
        （D3 引导双路径 ✅ / D9 版本无关的解释器查找 ✅）——覆盖会冲掉本地改动 ✅；
     3. 改名与去业务化改写集中在本文件（RENAMES / POST_TRANSFORMS）✅ 便于审计；
-    4. 只拷贝"打包半边"，不含 cypack 的编译/探针子系统（那部分由 cratix 自研替代）；
+    4. 只拷贝"打包半边"，不含 cypack 的编译/探针子系统（那部分由 crft 自研替代）；
     5. 保留 LZMA SDK（公有领域；stub.c 链接需要），仅剔除缓存目录；
     6. 同步后**校验**自有 stub.c 的改造标记还在 ✅（上游漂移要暴露 ✅）。
 """
@@ -23,7 +23,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 
-# 上游 Python 模块 -> 本地目标（相对 src/cratix）
+# 上游 Python 模块 -> 本地目标（相对 src/crft）
 PY_FILES = {
     "deps.py": "packaging/deps.py",
     "pe.py": "packaging/pe.py",
@@ -34,15 +34,15 @@ PY_FILES = {
     "native.py": "packaging/native.py",
     "trims.py": "packaging/upstream_trims.py",
     # verify_no_console.py / verify_zero_disk.py **不 vendor**：
-    # 它们是独立脚本（顶层代码 ✅），cratix 需要的是**可导入的函数** ✅
-    # → 重写为 src/cratix/packaging/verify.py ✅（含 CLI 接线 ✅）。
+    # 它们是独立脚本（顶层代码 ✅），crft 需要的是**可导入的函数** ✅
+    # → 重写为 src/crft/packaging/verify.py ✅（含 CLI 接线 ✅）。
 }
 
 # 需要剔除的上游路径（相对上游根，POSIX）✅
 # 注意：stub/xz（LZMA SDK）**必须保留** —— 它是公有领域（7-Zip SDK 的 LZMA 部分由
 # Igor Pavlov 置于公有领域），且 stub.c 无条件引用 LzmaDec_* 符号，剔除会导致编译/链接失败。
 EXCLUDE = {
-    # **stub/stub.c 不覆盖** ✅：它是 cratix 改动最多的文件 ✅（D3 引导双路径 ✅ /
+    # **stub/stub.c 不覆盖** ✅：它是 crft 改动最多的文件 ✅（D3 引导双路径 ✅ /
     # D9 版本无关的解释器查找 ✅）—— 每次同步覆盖会把本地改动冲掉 ✅（实测踩过 ✅）。
     "stub/stub.c",
     "stub/__pycache__",
@@ -52,12 +52,12 @@ EXCLUDE = {
 # 统一改名（大小写敏感，逐条替换；顺序有意义）
 RENAMES = [
     ("CYPK1", "CRTX1"),
-    ("CYPACK", "CRATIX"),
-    ("cypack_bootstrap", "cratix_bootstrap"),
-    ("cypack_loader", "cratix_loader"),
-    ("cypack_smoke", "cratix_smoke"),
-    ("cypack_gui_smoke", "cratix_gui_smoke"),
-    ("cypack", "cratix"),
+    ("CYPACK", "CRFT"),
+    ("cypack_bootstrap", "crft_bootstrap"),
+    ("cypack_loader", "crft_loader"),
+    ("cypack_smoke", "crft_smoke"),
+    ("cypack_gui_smoke", "crft_gui_smoke"),
+    ("cypack", "crft"),
 ]
 
 # 去业务化改写：(目标相对路径, 正则, 替换) —— 在改名之后应用
@@ -73,7 +73,7 @@ POST_TRANSFORMS = [
     (
         "packaging/payload.py",
         r"PYC_PIPELINE_VERSION = \"[^\"]*\"",
-        "PYC_PIPELINE_VERSION = \"cratix-1\"",
+        "PYC_PIPELINE_VERSION = \"crft-1\"",
     ),
     (
         "packaging/stubbuild.py",
@@ -87,11 +87,11 @@ POST_TRANSFORMS = [
     ),
 ]
 
-# cratix 自有的 stub.c 必须保留的改造标记 ✅（缺一个就说明本地改动被覆盖了 ✅）
+# crft 自有的 stub.c 必须保留的改造标记 ✅（缺一个就说明本地改动被覆盖了 ✅）
 STUB_C_REQUIRED = (
     "find_interpreter_entry",
     "bootstrap ok（pyc 兜底路径）",
-    "cratix_loader",
+    "crft_loader",
 )
 # 必须**不存在**的上游标识 ✅（改名必须生效 ✅）
 STUB_C_FORBIDDEN = ("cypack_loader", "cypack_bootstrap", "CYPK1")
@@ -130,7 +130,7 @@ def copy_tree(src, dst, src_root):
         if item.is_dir() or "__pycache__" in item.relative_to(src).as_posix():
             continue
         selected.append(item)
-    # **先保留被排除文件的本地版本** ✅（cratix 自有改造 ✅）
+    # **先保留被排除文件的本地版本** ✅（crft 自有改造 ✅）
     preserved = {}
     for rel in excluded_rel:
         local = dst / rel
@@ -167,10 +167,10 @@ def copy_tree(src, dst, src_root):
 
 
 def _check_stub_c(pkg):
-    """校验我们自有的 stub.c 仍带 cratix 改造（防止同步时本地改动被冲掉 ✅）。"""
+    """校验我们自有的 stub.c 仍带 crft 改造（防止同步时本地改动被冲掉 ✅）。"""
     path = pkg / "stub" / "stub.c"
     if not path.is_file():
-        raise SystemExit("[vendor] 缺少 src/cratix/stub/stub.c（cratix 自有文件 ✅）")
+        raise SystemExit("[vendor] 缺少 src/crft/stub/stub.c（crft 自有文件 ✅）")
     text = path.read_text(encoding="utf-8")
     missing = [m for m in STUB_C_REQUIRED if m not in text]
     if missing:
@@ -188,7 +188,7 @@ def main(argv=None):
     if not src.is_dir():
         print("[vendor] 上游目录不存在: %s" % src, file=sys.stderr)
         return 1
-    pkg = REPO / "src" / "cratix"
+    pkg = REPO / "src" / "crft"
     (pkg / "packaging").mkdir(parents=True, exist_ok=True)
     total = 0
     for name, rel in PY_FILES.items():
@@ -202,12 +202,12 @@ def main(argv=None):
         text = apply_post_transforms(rel, text)
         target.write_text(text, encoding="utf-8", newline="")
         total += 1
-        print("[vendor] %s -> src/cratix/%s" % (name, rel))
+        print("[vendor] %s -> src/crft/%s" % (name, rel))
     stub_src = src / "stub"
     if stub_src.is_dir():
         n = copy_tree(stub_src, pkg / "stub", src)
         total += n
-        print("[vendor] stub/** -> src/cratix/stub/  (%d 个文件)" % n)
+        print("[vendor] stub/** -> src/crft/stub/  (%d 个文件)" % n)
     _check_stub_c(pkg)
     print("[vendor] done, %d files processed" % total)
     return 0

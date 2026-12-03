@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 sys.path.insert(0, str(SRC))
 
-from cratix.compiler import driver, loader  # noqa: E402
+from crft.compiler import driver, loader  # noqa: E402
 
 SOURCE = """
 import sys
@@ -68,7 +68,7 @@ class HandlerExceptionStateTest(unittest.TestCase):
     def test_handler_sees_kind_and_value(self):
         reference = {}
         exec(compile(SOURCE, "excstate_mod.py", "exec"), reference)
-        aot = _build(SOURCE, "excstate_mod", Path(tempfile.mkdtemp(prefix="cratix_excstate_")))
+        aot = _build(SOURCE, "excstate_mod", Path(tempfile.mkdtemp(prefix="crft_excstate_")))
         expected = reference["exc_info_state"]()
         actual = aot.exc_info_state()
         # 只比 kind / value（traceback 是已知限制 #205）。
@@ -77,7 +77,7 @@ class HandlerExceptionStateTest(unittest.TestCase):
     def test_implicit_context_matches_source(self):
         reference = {}
         exec(compile(CONTEXT_SOURCE, "ctxbasic_mod.py", "exec"), reference)
-        aot = _build(CONTEXT_SOURCE, "ctxbasic_mod", Path(tempfile.mkdtemp(prefix="cratix_ctxbasic_")))
+        aot = _build(CONTEXT_SOURCE, "ctxbasic_mod", Path(tempfile.mkdtemp(prefix="crft_ctxbasic_")))
         self.assertEqual(aot.probe(), reference["probe"]())
 
 

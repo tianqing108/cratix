@@ -16,7 +16,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from cratix.build.pipeline import _build_stub_shared  # noqa: E402
+from crft.build.pipeline import _build_stub_shared  # noqa: E402
 
 
 class FakePlatform:
@@ -45,7 +45,7 @@ CFG = SimpleNamespace(console=True, icon=None)
 class SharedStubBuildTest(unittest.TestCase):
 
     def test_second_builder_waits_instead_of_sharing_dir(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_stublock_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_stublock_") as tmp:
             root = Path(tmp)
             variant = root / "stubcache" / "console"
             plat = FakePlatform(delay=0.5)
@@ -77,7 +77,7 @@ class SharedStubBuildTest(unittest.TestCase):
 
     def test_stale_lock_falls_back_to_private_dir(self):
         """锁被占着但迟迟没有 stub.exe -> 编到私有目录，构建照样成。"""
-        with tempfile.TemporaryDirectory(prefix="cratix_stublock2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_stublock2_") as tmp:
             root = Path(tmp)
             variant = root / "stubcache" / "gui"
             variant.mkdir(parents=True)

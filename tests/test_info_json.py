@@ -1,4 +1,4 @@
-"""`cratix info --json` ✅ —— 配置/工具链/上次构建摘要的机器可读输出 ✅。"""
+"""`crft info --json` ✅ —— 配置/工具链/上次构建摘要的机器可读输出 ✅。"""
 from __future__ import annotations
 
 import json
@@ -23,16 +23,16 @@ CONFIG = (
 class InfoJsonTest(unittest.TestCase):
 
     def test_info_json_is_parseable(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_info_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_info_") as tmp:
             root = Path(tmp)
             (root / "app").mkdir()
             (root / "app" / "__init__.py").write_text("", encoding="utf-8")
             (root / "app" / "main.py").write_text("def main():\n    return 0\n", encoding="utf-8")
-            (root / "cratix.toml").write_text(CONFIG, encoding="utf-8")
+            (root / "crft.toml").write_text(CONFIG, encoding="utf-8")
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "info", "--json"],
+                [sys.executable, "-m", "crft", "info", "--json"],
                 cwd=str(root), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=120,
             )
@@ -50,16 +50,16 @@ class InfoJsonTest(unittest.TestCase):
             self.assertIsNone(data["last_build"])
 
     def test_missing_config_still_reports_usage_error(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_info2_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_info2_") as tmp:
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "info", "--json"],
+                [sys.executable, "-m", "crft", "info", "--json"],
                 cwd=tmp, env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=120,
             )
             self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
-            self.assertIn("cratix.toml", proc.stdout + proc.stderr)
+            self.assertIn("crft.toml", proc.stdout + proc.stderr)
 
 
 if __name__ == "__main__":

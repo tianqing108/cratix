@@ -1,12 +1,12 @@
 """**教程承诺的完整旅程**（#483）：`init` -> `build` -> 跑起来 -> `verify` -> 可复现。
 
-为什么单独测：`docs/tutorial.md` 说"从 `cratix init` 到可发布的 exe" —— 这几步**分开都有人测**，
+为什么单独测：`docs/tutorial.md` 说"从 `crft init` 到可发布的 exe" —— 这几步**分开都有人测**，
 但**连起来**没人测过；而真实用户走的就是连起来的这条路。任何一步的默认值变了（模板、默认目标、
 入口名、清理行为），教程就悄悄失效了。
 
 覆盖：
-1. `cratix init demo` 生成工程 ✅；
-2. `cratix build` 出产物 ✅；
+1. `crft init demo` 生成工程 ✅；
+2. `crft build` 出产物 ✅；
 3. **直接跑产物** -> `hello, world` ✅；
 4. `verify --entry` 走真实入口 ✅；
 5. `verify --zero-disk --entry` 零落盘复检 ✅；
@@ -35,7 +35,7 @@ def _run(args, cwd) -> subprocess.CompletedProcess:
     env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
     env["PYTHONIOENCODING"] = "utf-8"
     return subprocess.run(
-        [sys.executable, "-m", "cratix"] + args,
+        [sys.executable, "-m", "crft"] + args,
         cwd=str(cwd), env=env, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=1800,
     )
@@ -53,14 +53,14 @@ def _sha256(path: Path) -> str:
 class ScaffoldJourneyTest(unittest.TestCase):
 
     def test_init_build_run_verify_reproducible(self):
-        with tempfile.TemporaryDirectory(prefix="cratix_journey_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_journey_") as tmp:
             root = Path(tmp)
 
             # 1) 脚手架
             init = _run(["init", "demo"], root)
             self.assertEqual(init.returncode, 0, (init.stdout or "") + (init.stderr or ""))
             project = root / "demo"
-            self.assertTrue((project / "cratix.toml").is_file(), "缺 cratix.toml")
+            self.assertTrue((project / "crft.toml").is_file(), "缺 crft.toml")
             self.assertTrue((project / "app" / "app.py").is_file(), "缺 app/app.py")
 
             # 2) 构建

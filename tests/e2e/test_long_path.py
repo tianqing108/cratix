@@ -27,7 +27,7 @@ class LongPathBuildTest(unittest.TestCase):
         `The current directory is invalid.` ✅ —— 用户看不懂 ✅，还白等 20 多秒 ✅。
         所以 #457 改成**早停** ✅：这条测试跟着改成断言"早停 + 建议 + 不产出" ✅。
         """
-        with tempfile.TemporaryDirectory(prefix="cratix_long_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="crft_long_") as tmp:
             base = Path(tmp)
             deep = base
             for i in range(12):
@@ -36,7 +36,7 @@ class LongPathBuildTest(unittest.TestCase):
             (proj / "app").mkdir(parents=True)
             (proj / "app" / "__init__.py").write_text("", encoding="utf-8")
             (proj / "app" / "main.py").write_text("def main():\n    return 0\n", encoding="utf-8")
-            (proj / "cratix.toml").write_text(
+            (proj / "crft.toml").write_text(
                 '[project]\nname = "lp"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'
                 '[build]\ntargets = ["onefile"]\nconsole = true\n\n'
                 '[compiler]\nbackend = "pyc"\nprobe = "off"\n\n[payload]\n',
@@ -46,10 +46,10 @@ class LongPathBuildTest(unittest.TestCase):
             self.assertGreater(len(str(exe)), 260, "这条用例需要真的超过 MAX_PATH")
             env = dict(os.environ)
             env["PYTHONPATH"] = str(SRC) + os.pathsep + env.get("PYTHONPATH", "")
-            env.pop("CRATIX_ENTRY", None)
+            env.pop("CRFT_ENTRY", None)
             started = time.perf_counter()
             proc = subprocess.run(
-                [sys.executable, "-m", "cratix", "build", "--config", str(proj / "cratix.toml")],
+                [sys.executable, "-m", "crft", "build", "--config", str(proj / "crft.toml")],
                 cwd=str(base), env=env, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=1800,
             )
