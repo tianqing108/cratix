@@ -12,6 +12,10 @@
   旧缓存目录（`%LOCALAPPDATA%\cratix\...`）不再读取；旧 `cratix.toml` 不再自动识别，请改名为 `crft.toml`。
 
 ### 修复
+- **并发 `doctor` 的 stub 编译互踩**：`%TEMP%\crft_doctor_stub` 是跨进程共享的增量缓存，
+  4 路并行门禁下多个 `doctor` 会同时往同一目录写 `cl` 的 `.obj/.exe`，表现为
+  `stub 可编译 -> 命令失败（退出码 1）`。现在用阻塞式文件锁（`O_CREAT|O_EXCL`，带陈旧锁清理）串行化，
+  缓存仍然复用；冷缓存下并发跑两个 `doctor` 已验证都退出 0。
 - **`rc.exe` 找不到时给可执行的错误**（#471）：构建总是要编 `.rc`（清单 + 版本资源），而 `rc.exe` 不在 vcvars 的默认搜索路径里 ——
   以前只会在 cmd 里冒一句「rc 不是内部或外部命令」。现在编 stub 前**先定位** `rc.exe`，缺了就报
   「找不到 rc.exe（Windows SDK 的 Resource Compiler）…装 Build Tools 时勾上 Windows SDK」；`crft doctor` 也加了这一条。

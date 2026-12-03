@@ -13,6 +13,8 @@ import argparse
 import os
 import subprocess
 import sys
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import __version__, platforms
@@ -25,6 +27,42 @@ EXIT_RUNTIME_FAIL = 2
 EXIT_USAGE = 3
 
 VERIFY_TIMEOUT_SEC = 120
+
+
+@contextmanager
+def _build_lock(lock_path: Path, timeout: float = 600.0):
+    """阻塞式文件锁（跨平台）：给并发 `doctor` 的 stub 编译串行化。
+
+    `crft doctor` 把 stub 编到共享的 `%TEMP%\\crft_doctor_stub`（为了跨次复用增量缓存）；
+    并行跑多个 doctor 时（门禁里就是 4 路）会同时往同一个目录写 `cl` 的 .obj/.exe，
+    表现为 `stub 可编译 -> 命令失败（退出码 1）`。这里用 `O_CREAT|O_EXCL` 原子抢锁，
+    抢不到就等；陈旧锁（>10 分钟，进程崩溃遗留）自动清理；`finally` 必删。
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.close(fd)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock_path.stat().st_mtime > 600:
+                    lock_path.unlink(missing_ok=True)
+                    continue
+            except FileNotFoundError:
+                continue
+            except OSError:
+                pass
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"等待 stub 构建锁超时：{lock_path}")
+            time.sleep(0.2)
+    try:
+        yield
+    finally:
+        try:
+            lock_path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _print_config_warnings(cfg) -> None:
@@ -789,8 +827,13 @@ def _cmd_doctor(args) -> int:
 
             # **缓存放 TEMP** ✅：stub 自带增量（源码 + 工具链指纹 ✅）——
             # 第一次 ~8 s ✅，之后基本秒过 ✅；VS 升级/源码改动会自动重编 ✅（正是要验的 ✅）。
+            # 但缓存目录是**跨进程共享**的 ✅：门禁 4 路并行跑 doctor 时会同时写同一个目录 ✅
+            # -> cl 的 .obj/.exe 互踩 ✅（实测：`stub 可编译 -> 命令失败（退出码 1）` ✅）。
+            # 用阻塞式文件锁串行化；缓存仍然复用 ✅（不是每次重编 ✅）。
             _stub_dir = Path(tempfile.gettempdir()) / "crft_doctor_stub"
-            _stub_exe = build_stub(_stub_dir, console=True)
+            _stub_dir.mkdir(parents=True, exist_ok=True)
+            with _build_lock(_stub_dir / ".build.lock"):
+                _stub_exe = build_stub(_stub_dir, console=True)
             check("stub 可编译", _stub_exe.is_file() and _stub_exe.stat().st_size > 0,
                   _stub_exe.name + " " + str(_stub_exe.stat().st_size) + " 字节（缓存 " + str(_stub_dir) + "）")
         except BaseException as exc:  # noqa: BLE001 - 体检项不能把 doctor 本身打断
