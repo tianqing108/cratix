@@ -183,6 +183,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`cratix info` 文本模式也显示 UAC 与图标**（#486）：`UAC     ：普通权限（asInvoker）` / `图标    ：（默认图标）`；
+  `tests/test_info_summary.py` 钉住这两行。上一轮只补了 `--json`，文本模式仍是漏的。
 - **`cratix info` 反映会编进 exe 的开关**（#485）：`--json` 多 `uac` 与 `icon`；`docs/tutorial.md` 的发布前建议
   补上 `[build] console/icon/uac` 三项（此前 `uac` 只在故障排查里出现过）。契约测试同步加键。
 - **`--json` / `report.json` 多一个 `settings` 块**（#484）：`name` / `version` / `console` / `icon` / `uac` / 

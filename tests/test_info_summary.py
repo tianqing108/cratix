@@ -57,7 +57,7 @@ class InfoSummaryTest(unittest.TestCase):
             self.assertIn("AOT 3 / 回退 1 = 0.750", out)
             self.assertIn("缺失第三方模块：nope_pkg", out)
             self.assertIn("空 include_files 模式：app/none-*.txt", out)
-
+            # **会编进 exe 的开关要能直接看到**（#486）：光有 console 不够。            self.assertIn("UAC     ：普通权限（asInvoker）", out)            self.assertIn("图标    ：（默认图标）", out)
     def test_says_no_build_yet(self):
         with tempfile.TemporaryDirectory(prefix="cratix_info2_") as tmp:
             root = Path(tmp)

@@ -1113,6 +1113,13 @@ def _cmd_info(args) -> int:
     print("后端    ：" + cfg.backend + "（探针 " + cfg.probe + "）")
     print("控制台  ：" + ("保留" if cfg.console else "无"))
     print("并发压缩：" + ("自动" if not getattr(cfg, "jobs", 0) else str(cfg.jobs) + " 路"))
+    # **会编进 exe 的开关**（#486）：控制台之外还有 UAC 与图标，`info` 要能直接回答。
+    _uac_text = {"asInvoker": "普通权限（asInvoker）", "requireAdministrator": "需要提权（requireAdministrator）",
+                  "highestAvailable": "能提就提（highestAvailable）"}
+    _uac_value = str(getattr(cfg, "uac", "asInvoker") or "asInvoker")
+    print("UAC     ：" + _uac_text.get(_uac_value, _uac_value))
+    _icon_value = str(getattr(cfg, "icon", "") or "")
+    print("图标    ：" + (_icon_value if _icon_value else "（默认图标）"))
     policy = defaults.apply_policy(cfg.policy)
     print("裁剪模块：" + (", ".join(policy["exclude_modules"]) or "（无）"))
     print("裁剪包  ：" + (", ".join(policy["exclude_packages"]) or "（无）"))
