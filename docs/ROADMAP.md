@@ -8353,6 +8353,32 @@ def op():
 
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**896.4 s** ✅ / **430 项测试** ✅）。
 
+## 追加：#484 `--json` / `report.json` 里补上**构建设置** ✅
+
+**发现过程** ✅：这轮想验证"产物是按什么配置打的" ✅ —— 打开 `build --json` ✅ 发现只有**结果**（sha256 ✅、条目数 ✅、覆盖 ✅），
+**没有配置** ✅。而 `console` ✅ / `icon` ✅ / `uac` ✅ / `version` ✅ 都会**编进 exe** ✅ —— 事后**无法从产物反推** ✅。
+CI 里想知道"这份 14.8 MB 的 exe 是 GUI 还是控制台 ✅、要不要提权 ✅"，只能翻构建日志 ✗。
+
+**加了** ✅（`--json` 与 `report.json` **同一个来源** ✅）：
+
+```json
+"settings": {
+  "name": "demo", "version": "0.1.0",
+  "console": true, "icon": "", "uac": "asInvoker",
+  "backend": "pyc", "targets_requested": ["onefile", "onedir"]
+}
+```
+
+**做法上的一个取舍** ✅：一开始在 `cli.py` 里**用 `cfg` 现算** ✅ —— 能用 ✅，但和 `report.json`（`pipeline` 写的 ✅）**两个来源** ✗，
+迟早会漂 ✅。改成 **`pipeline` 写进 report ✅、`cli` 直接取** ✅ —— 一份数据 ✅、两个出口 ✅。
+
+**顺手加契约** ✅：`tests/test_json_contract.py` 的 build 键集合里加 `settings` ✅；
+`docs/report-json.md` 补一行 ✅（`settings` 的每个键是什么 ✅、为什么要它 ✅）。
+
+**测试数** ✅：430（不变 ✅ —— 契约测试是既有文件 ✅）。
+
+**本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**949.3 s** ✅ / **430 项测试** ✅）。
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

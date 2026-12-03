@@ -183,6 +183,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`--json` / `report.json` 多一个 `settings` 块**（#484）：`name` / `version` / `console` / `icon` / `uac` / 
+  `backend` / `targets_requested` —— 这些值都会**编进 exe**，事后无法从产物反推，CI 需要能看到。
 - **`tests/e2e/test_scaffold_journey.py`：教程承诺的完整旅程**（#483）：`init` -> `build` -> **直接跑产物**（`hello, world`）
   -> `verify --entry` -> `verify --zero-disk --entry` -> `build --clean` 重跑 **sha256 不变**。
   这几步分开都有人测，连起来没人测过 —— 而真实用户走的就是连起来的这条路。

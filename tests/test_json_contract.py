@@ -24,7 +24,8 @@ EXAMPLE = ROOT / "examples" / "notes"
 EXPECTED = {
     "build": ["ok", "error", "product", "version", "targets", "exe", "exe_bytes",
               "exe_sha256", "aot", "modules", "entry_count", "timings", "total_seconds",
-              "strict_aot", "missing_tops", "empty_include_patterns", "report", "artifacts"],
+              "strict_aot", "missing_tops", "empty_include_patterns", "report", "artifacts",
+              "settings"],   # #484：构建时的实际设置（uac/console/icon 等，都会编进 exe）
     "explain": ["modules", "fallbacks", "module_fallbacks", "aot", "fallback", "ratio",
                 "reasons", "top_reasons", "generator_fallbacks", "other_fallbacks"],
     "doctor": ["ok", "checks", "failed", "advisories", "toolchain", "caches"],

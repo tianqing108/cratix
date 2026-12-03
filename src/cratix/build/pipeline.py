@@ -691,6 +691,16 @@ def _compile_only_outcome(cfg, closure, build_dir, prefix, timer, log, summary_l
             "timings": {},
         },
         "strict_aot": bool(cfg.strict_aot),
+        # **构建时的实际设置**（#484）：都会编进 exe，事后无法从产物反推。
+        "settings": {
+            "name": str(cfg.name),
+            "version": str(cfg.version),
+            "console": bool(cfg.console),
+            "icon": str(cfg.icon) if cfg.icon else "",
+            "uac": str(getattr(cfg, "uac", "asInvoker") or "asInvoker"),
+            "backend": str(getattr(cfg, "backend", "") or ""),
+            "targets_requested": [str(item) for item in (cfg.targets or [])],
+        },
         "timings": timer.as_dict(),
         "total_seconds": timer.total,
         "entry_count": 0,
@@ -1208,6 +1218,16 @@ def _build_locked(cfg, timer, prefix, site_packages, stage, out, log, summary_lo
             "timings": {},
         },
         "strict_aot": bool(cfg.strict_aot),
+        # **构建时的实际设置**（#484）：都会编进 exe，事后无法从产物反推。
+        "settings": {
+            "name": str(cfg.name),
+            "version": str(cfg.version),
+            "console": bool(cfg.console),
+            "icon": str(cfg.icon) if cfg.icon else "",
+            "uac": str(getattr(cfg, "uac", "asInvoker") or "asInvoker"),
+            "backend": str(getattr(cfg, "backend", "") or ""),
+            "targets_requested": [str(item) for item in (cfg.targets or [])],
+        },
         "timings": timer.as_dict(),
         "total_seconds": timer.total,
         "entry_count": meta.get("entry_count", 0),

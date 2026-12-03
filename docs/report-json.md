@@ -23,6 +23,7 @@ CI / 编辑器集成只需要看这里：**每个命令的 `--json` 契约**，�
 | `entry_count` | int | 载荷条目数 |
 | `timings` | object | 各阶段耗时（秒） |
 | `total_seconds` | float | 总耗时 |
+| `settings` | object | **构建时的实际设置**（#484）：`name` / `version` / `console` / `icon` / `uac` / `backend` / `targets_requested`。这些值都会**编进 exe**（版本资源 / 清单 / 子系统），事后无法从产物反推 |
 | `strict_aot` | bool | 是否启用了严格 AOT |
 | `missing_tops` | string[] | 静态 import 了但站点里找不到的第三方顶层包 |
 | `empty_include_patterns` | string[] | `include_files` 里没匹配到任何文件的模式 |

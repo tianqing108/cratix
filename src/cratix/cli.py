@@ -144,6 +144,8 @@ def _cmd_build(args) -> int:
                 "functions_total": _cov.get("functions_total"),
                 "ratio": _cov.get("ratio"),
             },
+            # **构建时的实际设置**（#484）：这些都会编进 exe，事后无法从产物反推。
+            "settings": _rep.get("settings"),
             "strict_aot": bool(_rep.get("strict_aot")),
             "missing_tops": [str(x) for x in (_rep.get("missing_tops") or [])],
             "empty_include_patterns": [str(x) for x in (_rep.get("empty_include_patterns") or [])],
