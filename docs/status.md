@@ -18,6 +18,9 @@
 | 字节可复现 | ✅ | `tests/e2e/test_reproducible_build.py` |
 | 零落盘运行 | ✅ | `cratix verify`（零落盘复检） |
 | 严格 AOT（CI 用） | ✅ 失败会**列出函数与原因** | `cratix build --strict-aot` |
+| 资源嵌入 | ✅ 图标 / 版本资源 / DPI 感知清单 / `[build] uac` 提权级别 | `tests/e2e/test_version_resource.py`、`test_manifest.py`、`test_manifest_xml.py` |
+| 测试规模 | ✅ **434 项 / 179 个模块**，并行 4 路约 **17 分钟** | `python scripts/check.py`（`CRATIX_TEST_JOBS=1` 可强制串行） |
+| 性能 | ✅ 几何平均 **1.48×**（加权 1.35×） | `python tests/bench/bench_aot.py --repeat 5` |
 | 差分探针（AOT vs 源码） | ✅ 4 个真实包 **0 差异 / 0 失败** | `python scripts/check.py --full` |
 | 性能 | ✅ 几何平均 **1.50×**（加权 1.35×） | `python tests/bench/bench_aot.py --repeat 5` |
 | 资源嵌入（图标 / 版本 / 清单 / UAC） | ✅ VS_VERSIONINFO + DPI 感知清单 + `[build] uac` | `tests/e2e/test_version_resource.py`、`test_manifest.py` |
