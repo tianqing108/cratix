@@ -8324,6 +8324,35 @@ def op():
 而它们正好覆盖"**安装形态 / 真实包 / 性能回退**"这三类问题 ✅ —— 只在仓库里跑单测是看不见的 ✅。
 
 **测试数** ✅：429（不变 ✅）。**文档数** ✅：20 ✅。
+## 追加：#483 教程承诺的**完整旅程**有了 e2e ✅
+
+**这轮先手动走了一遍新用户流程** ✅（`build/scratch_entry/fresh247` ✅）：
+
+| 步骤 ✅ | 实测 ✅ | 教程里写的 ✅ |
+| --- | --- | --- |
+| `cratix init demo` ✅ | 生成 `cratix.toml` ✅ / `app/__init__.py` ✅ / `app/app.py` ✅ / `README.md` ✅ | 一致 ✅ |
+| `cratix build` ✅ | 14.8 MB ✅、onefile + onedir ✅、8.67 s ✅ | 一致 ✅ |
+| 直接跑产物 ✅ | `hello, world` ✅、退出码 0 ✅ | 一致 ✅ |
+| `cratix verify` ✅ | `cratix smoke ok` ✅、PASS ✅ | 一致 ✅ |
+| `cratix verify --entry` ✅ | `stdout: hello, world` ✅、PASS ✅ | **逐字符一致** ✅ |
+
+**然后把这几个步骤固化成测试** ✅（`tests/e2e/test_scaffold_journey.py` ✅，20.5 s ✅）：
+
+1. `init demo` ✅ -> 断言 `cratix.toml` 与 `app/app.py` 真的生成 ✅；
+2. `build` ✅ -> 断言出 exe ✅ 并记下 sha256 ✅；
+3. **直接跑 exe** ✅ -> 断言 `hello, world` ✅、退出码 0 ✅；
+4. `verify --entry` ✅ -> 断言输出里有 `hello, world` ✅；
+5. `verify --zero-disk --entry` ✅ -> 断言 `零落盘复检：PASS` ✅；
+6. `build --clean` 重跑 ✅ -> 断言 **sha256 与第一次相同** ✅（脚手架产物也**可复现** ✅）。
+
+**为什么这条值得写** ✅：这几步**分开都有人测** ✅，连起来**没人测过** ✅ ——
+而真实用户走的就是连起来的这条路 ✅。模板改了 ✅、默认目标改了 ✅、入口名改了 ✅、清理行为改了 ✅，
+教程都会**悄悄失效** ✅，但单测全绿 ✅。
+
+**测试数** ✅：429 -> **430** ✅。
+
+**本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**896.4 s** ✅ / **430 项测试** ✅）。
+
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

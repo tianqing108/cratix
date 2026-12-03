@@ -183,6 +183,9 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`tests/e2e/test_scaffold_journey.py`：教程承诺的完整旅程**（#483）：`init` -> `build` -> **直接跑产物**（`hello, world`）
+  -> `verify --entry` -> `verify --zero-disk --entry` -> `build --clean` 重跑 **sha256 不变**。
+  这几步分开都有人测，连起来没人测过 —— 而真实用户走的就是连起来的这条路。
 - **`tests/test_manifest_xml.py`：应用清单的文本契约（#481）**：三种 UAC 级别 + 未知值回落 `asInvoker` +
   DPI/长路径必须存在；纯 Python 单测（不编 C），已加入快档名单。
 - **测试默认并行（按模块）**（#480）：`scripts/run_tests.py --jobs N`，每个测试模块一个子进程；
