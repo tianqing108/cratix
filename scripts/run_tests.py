@@ -67,6 +67,7 @@ FAST_MODULES = (
     "tests.test_intflow",
     "tests.test_long_path_guard",
     "tests.test_manifest_xml",
+    "tests.test_doc_numbers",
     "tests.test_platforms",
     "tests.test_policy_state",
     "tests.test_summary",

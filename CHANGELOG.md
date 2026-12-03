@@ -183,6 +183,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`tests/test_doc_numbers.py`：文档里的数字必须自洽**（#487）：README 曾同时写 `97.1%` 与 `97.2%`（同一批数字），
+  这类漂移单测抓不到、渲染也看不出来。测试比对 README 内部的三处说法，以及 README 与 `docs/aot-coverage.md` 的函数 AOT 数。
 - **`cratix info` 文本模式也显示 UAC 与图标**（#486）：`UAC     ：普通权限（asInvoker）` / `图标    ：（默认图标）`；
   `tests/test_info_summary.py` 钉住这两行。上一轮只补了 `--json`，文本模式仍是漏的。
 - **`cratix info` 反映会编进 exe 的开关**（#485）：`--json` 多 `uac` 与 `icon`；`docs/tutorial.md` 的发布前建议
