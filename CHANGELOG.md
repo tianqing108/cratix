@@ -183,6 +183,8 @@
   现在只回退这个方法，类里其余方法照常 AOT。实测 AOT 函数 14508 -> **14671**、比例 **0.969**。
 
 ### 新增
+- **`cratix info` 反映会编进 exe 的开关**（#485）：`--json` 多 `uac` 与 `icon`；`docs/tutorial.md` 的发布前建议
+  补上 `[build] console/icon/uac` 三项（此前 `uac` 只在故障排查里出现过）。契约测试同步加键。
 - **`--json` / `report.json` 多一个 `settings` 块**（#484）：`name` / `version` / `console` / `icon` / `uac` / 
   `backend` / `targets_requested` —— 这些值都会**编进 exe**，事后无法从产物反推，CI 需要能看到。
 - **`tests/e2e/test_scaffold_journey.py`：教程承诺的完整旅程**（#483）：`init` -> `build` -> **直接跑产物**（`hello, world`）

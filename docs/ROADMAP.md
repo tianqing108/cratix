@@ -8379,6 +8379,32 @@ CI 里想知道"这份 14.8 MB 的 exe 是 GUI 还是控制台 ✅、要不要�
 
 **本轮验收** ✅：完整门禁 `python scripts/check.py` -> **PASS ✅**（**949.3 s** ✅ / **430 项测试** ✅）。
 
+## 追加：#485 `info` 与教程补上"会编进 exe 的开关" ✅
+
+**怎么发现的** ✅：上一轮给 `build --json` 补 `settings` ✅，顺手查 `cratix info` ✅ —— 它有 `console` ✅、`backend` ✅、`targets` ✅，
+但**没有 `uac`** ✗、**没有 `icon`** ✗。而这三个（`console` ✅ / `icon` ✅ / `uac` ✅）**都会编进 exe** ✅ ——
+`info` 的定位就是"**我现在这套配置是什么**" ✅，漏掉最不该漏的那几个 ✅。
+
+**补上** ✅（`info --json` ✅）：
+
+```json
+"console": true,
+"uac": "asInvoker",
+"icon": ""
+```
+
+**文档上还有个更大的洞** ✅：`docs/tutorial.md` 的"发布前建议"只写了 `[compiler]` 一段 ✅ ——
+`[build] console/icon/uac` **一个都没写** ✅（`uac` 以前只在 `troubleshooting.md` 里出现过 ✅）。
+补一张最小表 ✅：`console`（子系统 ✅）、`icon`（资源管理器图标 ✅）、`uac`（清单里的提权级别 ✅），
+外加一句"想知道手上这份产物按什么配置打的 ✅ -> `cratix info` ✅ + `build --json` 的 `settings` ✅"。
+
+**契约同步** ✅：`tests/test_json_contract.py` 的 info 键集合加 `uac` / `icon` ✅。
+
+**一个反复出现的模式** ✅：**新配置项加完，最容易漏的是"反射它"的地方** ✅ ——
+`info` ✅、`build --json` ✅、教程 ✅、故障排查 ✅，四处都要照顾 ✅。
+这轮补的正是前两处 ✅；下轮可以再看 `explain` / `deps` 有没有同类遗漏 ✅。
+
+**测试数** ✅：430（不变 ✅ —— 契约测试是既有文件 ✅）。
 ## 下一步
 
 1. 继续按**真实使用形态**找 bug ✅（本轮：用户 site ✅ / 宿主隔离 ✅）；

@@ -233,6 +233,17 @@ cratix verify --zero-disk --entry
 
 CI 里直接 `python scripts/check.py` 就是这个项目自己的门禁 ✅（见 [README](../README.md) 的"质量门"一节 ✅）。
 
+**产物形态也是配置的一部分** ✅（这些值都会**编进 exe** ✅，事后无法从产物反推 ✅）：
+
+```toml
+[build]
+console = false          # GUI 子系统（不弹控制台窗口）；true 则带控制台
+icon = "app.ico"          # 资源管理器里的图标（缺省用 cratix 自带图标）
+uac = "admin"             # asInvoker（默认）/ admin / highest —— 写进应用清单
+```
+
+想知道"手上这份产物是按什么配置打的" ✅：`cratix info`（配置）✅ + `cratix build --json` 的 `settings` ✅。
+
 ---
 
 ## 常见问题

@@ -1061,6 +1061,9 @@ def _info_data(cfg) -> dict:
         "backend": cfg.backend,
         "probe": cfg.probe,
         "console": bool(cfg.console),
+        # **会编进 exe 的开关**（#484/#485）：光看产物反推不出来，`info` 要能直接回答。
+        "uac": str(getattr(cfg, "uac", "asInvoker") or "asInvoker"),
+        "icon": str(getattr(cfg, "icon", "") or ""),
         "jobs": int(getattr(cfg, "jobs", 0) or 0),
         "ext_scope": str(getattr(cfg, "ext_scope", "all")),
         "stdlib_scope": str(getattr(cfg, "stdlib_scope", "all")),

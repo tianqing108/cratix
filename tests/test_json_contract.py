@@ -31,7 +31,8 @@ EXPECTED = {
     "doctor": ["ok", "checks", "failed", "advisories", "toolchain", "caches"],
     "info": ["config", "project_root", "product", "entry", "targets", "console", "backend",
              "probe", "strict_aot", "stdlib_scope", "ext_scope", "include_modules",
-             "include_files", "jobs", "policy", "site_roots", "toolchain", "last_build", "warnings"],
+             "include_files", "jobs", "policy", "site_roots", "toolchain", "last_build", "warnings",
+             "uac", "icon"],   # #485：会编进 exe 的开关，info 要能直接回答
     "payload": ["payload", "total_uncompressed", "total_compressed", "entry_count",
                 "by_category", "by_top", "top_entries"],
     "deps": ["modules", "module_count", "file_count", "unresolved", "include_modules"],
