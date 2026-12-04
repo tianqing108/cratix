@@ -19,7 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 
-APP_SOURCE = "def gen(n):\n    for i in range(n):\n        yield i\n\n\ndef plain(x):\n    return x + 1\n\n\ndef main():\n    return sum(gen(3)) + plain(1)\n"
+APP_SOURCE = 'def _noop(fn):\n    return fn\n\n\n# decorated generator: still falls back (round 59 sample)\n@_noop\ndef gen(n):\n    for i in range(n):\n        yield i\n\n\ndef plain(x):\n    return x + 1\n\n\ndef main():\n    return sum(gen(3)) + plain(1)'
+
 CONFIG = "[project]\nname = \"strictapp\"\nversion = \"0.1.0\"\nentry = \"strictapp.app:main\"\n\n[build]\ntargets = [\"onedir\"]\nconsole = true\n\n[compiler]\nbackend = \"aot\"\n"
 
 

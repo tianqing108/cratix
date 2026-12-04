@@ -37,9 +37,10 @@ def clean(value):
     return value + 1
 
 
-def generatorish(values):
-    for item in values:
-        yield item
+def unsupported_async(values):
+    async def inner():
+        return values
+    return inner
 '''
 
 
@@ -75,7 +76,7 @@ class ExplainTest(unittest.TestCase):
         self.assertIn("demo.main", output)
         # **能 AOT 的函数** ✅ 与**回退的函数** ✅ 都要能看见 ✅
         self.assertIn("AOT", output)
-        self.assertIn("generatorish", output, output)
+        self.assertIn("unsupported_async", output, output)
         self.assertIn("生成器", output, output)
         self.assertIn("合计：", output)
 

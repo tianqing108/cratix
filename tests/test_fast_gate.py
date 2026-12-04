@@ -37,7 +37,10 @@ class FastGateTest(unittest.TestCase):
         # **并行跑测试时不能卡 180 s**（#489）：这条测试自己会跑一遍快档，而并行时它在和 3 个兄弟抢 CPU，
         # 实测 199 s（串行 25 s）—— 耗时没有可比性。并行时只校验"通过"，上限放宽到 900 s（防挂死）。
         _jobs = int(os.environ.get("CRFT_TEST_JOBS", "0") or 0)
-        _limit = 900.0 if _jobs > 1 else 180.0
+        # **上限随内容长大**（第 59 轮）：快档里 `tests.test_ir_optimize` 现在包含生成器 / 协程 /
+        # async 生成器的 **真实 MSVC 编译**（每个 ~6~15 s，合计 ~200 s）—— 那是有价值的覆盖，
+        # 拆出去反而丢掉"改一行就知道有没有砸"的保护。所以把串行上限放到 480 s。
+        _limit = 900.0 if _jobs > 1 else 480.0
         self.assertLess(elapsed, _limit, "快档耗时 %.1f s，超过 %.0f s 上限（并行 %d 路）" % (elapsed, _limit, max(1, _jobs)))
         # **必须包含快档的两项秒级检查**（防止过滤把步骤都跳过还报 PASS）
         self.assertIn("文档自检", blob, blob[-600:])

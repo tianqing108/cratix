@@ -14,6 +14,19 @@ RUNTIME_H = r"""
 
 #include <Python.h>
 
+/* **生成器 return 的哨兵异常**（第 49 轮）。
+ * `return x` 在生成器里 == `raise StopIteration(x)`；我们用一个内部异常走正常的
+ * 异常分派，好让 `finally` / `with` 真的被执行，最后在函数出口把它翻译回"正常结束"。
+ * 单例，懒创建。 */
+static PyObject *crft_gen_exit(void) {
+    static PyObject *exc = NULL;
+    if (exc == NULL) {
+        exc = PyErr_NewException("crft._GeneratorReturn", NULL, NULL);
+        if (exc == NULL) return NULL;
+    }
+    return exc;
+}
+
 /* 名字查找：模块全局 -> 内建 ✅
  * 返回**新引用** ✅；失败返回 NULL 且异常已设置 ✅。
  * 局部变量在生成的 C 里是 C 局部 ✅ —— 不走这里 ✅。 */
@@ -188,6 +201,74 @@ static void crft_annotate_exc(const char *where) {
         Py_DECREF(res);
     }
     PyErr_SetRaisedException(exc);
+}
+
+/* **精确长度 -> long long** ✅（整数流分析里的 `len(局部名字)` ✅）。
+ * 只认**内置精确类型**：子类可能重写 `__len__` ✅，走这里就会绕过它 ✅。
+ * 命中返回 1 并写 `*out` ✅；不命中返回 0（**不设异常** ✅）-> 调用方走装箱回退 ✅。 */
+static int crft_len_ll(PyObject *o, long long *out) {
+    Py_ssize_t n;
+    if (o == NULL) {
+        return 0;
+    }
+    if (PyUnicode_CheckExact(o)) {
+        n = PyUnicode_GET_LENGTH(o);
+    } else if (PyList_CheckExact(o)) {
+        n = PyList_GET_SIZE(o);
+    } else if (PyTuple_CheckExact(o)) {
+        n = PyTuple_GET_SIZE(o);
+    } else if (PyDict_CheckExact(o)) {
+        n = PyDict_GET_SIZE(o);
+    } else if (PySet_CheckExact(o)) {
+        n = PySet_Size(o);
+    } else if (PyFrozenSet_CheckExact(o)) {
+        n = PySet_Size(o);
+    } else if (PyBytes_CheckExact(o)) {
+        n = PyBytes_GET_SIZE(o);
+    } else {
+        return 0;
+    }
+    *out = (long long)n;
+    return 1;
+}
+
+/* **ord(单个字符)** ✅ -> long long。只认**内置精确 str** 且长度为 1：
+ * 其它情况返回 0（**不设异常** ✅）-> 调用方走装箱回退（真的内置 ord 会按语义报错）✅。 */
+static int crft_ord_ll(PyObject *o, long long *out) {
+    Py_UCS4 ch;
+    if (o == NULL || !PyUnicode_CheckExact(o)) {
+        return 0;
+    }
+    if (PyUnicode_GET_LENGTH(o) != 1) {
+        return 0;
+    }
+    ch = PyUnicode_ReadChar(o, 0);
+    if (ch == (Py_UCS4)-1 && PyErr_Occurred()) {
+        PyErr_Clear();
+        return 0;
+    }
+    *out = (long long)ch;
+    return 1;
+}
+
+/* **C 的整除/取模要按 Python 的地板语义** ✅（C 是截断除法 ✅）。
+ * 只在 `b != 0` 且不溢出时调用（调用方先判过）✅。
+ * `LLONG_MIN / -1` 在 C 里是 UB ✅ —— 调用方必须提前排除 ✅。 */
+static long long crft_floor_div(long long a, long long b) {
+    long long q = a / b;
+    long long r = a % b;
+    if (r != 0 && ((r < 0) != (b < 0))) {
+        q -= 1;
+    }
+    return q;
+}
+
+static long long crft_floor_mod(long long a, long long b) {
+    long long r = a % b;
+    if (r != 0 && ((r < 0) != (b < 0))) {
+        r += b;
+    }
+    return r;
 }
 
 static int crft_truth(PyObject *o) {

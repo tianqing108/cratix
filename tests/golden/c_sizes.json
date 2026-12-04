@@ -1,0 +1,138 @@
+{
+  "corpus_attr_branches.py": {
+    "bytes": 47379,
+    "functions": 3
+  },
+  "corpus_basic.py": {
+    "bytes": 66487,
+    "functions": 5
+  },
+  "corpus_classes.py": {
+    "bytes": 41110,
+    "functions": 0
+  },
+  "corpus_closures.py": {
+    "bytes": 77270,
+    "functions": 12
+  },
+  "corpus_comprehensions.py": {
+    "bytes": 79786,
+    "functions": 11
+  },
+  "corpus_consts.py": {
+    "bytes": 29817,
+    "functions": 3
+  },
+  "corpus_decorators.py": {
+    "bytes": 120913,
+    "functions": 10
+  },
+  "corpus_exceptions.py": {
+    "bytes": 35822,
+    "functions": 4
+  },
+  "corpus_extras.py": {
+    "bytes": 69669,
+    "functions": 8
+  },
+  "corpus_finally.py": {
+    "bytes": 116030,
+    "functions": 11
+  },
+  "corpus_forms.py": {
+    "bytes": 226379,
+    "functions": 14
+  },
+  "corpus_genexp.py": {
+    "bytes": 67887,
+    "functions": 7
+  },
+  "corpus_genexp_capture.py": {
+    "bytes": 43610,
+    "functions": 6
+  },
+  "corpus_inherit.py": {
+    "bytes": 94399,
+    "functions": 4
+  },
+  "corpus_lambda.py": {
+    "bytes": 63965,
+    "functions": 13
+  },
+  "corpus_leaks.py": {
+    "bytes": 109811,
+    "functions": 8
+  },
+  "corpus_local_class.py": {
+    "bytes": 20005,
+    "functions": 3
+  },
+  "corpus_match.py": {
+    "bytes": 603705,
+    "functions": 51
+  },
+  "corpus_membership.py": {
+    "bytes": 36056,
+    "functions": 6
+  },
+  "corpus_metadata.py": {
+    "bytes": 44704,
+    "functions": 3
+  },
+  "corpus_methods.py": {
+    "bytes": 89777,
+    "functions": 4
+  },
+  "corpus_modern.py": {
+    "bytes": 87050,
+    "functions": 5
+  },
+  "corpus_module_decorators.py": {
+    "bytes": 59794,
+    "functions": 9
+  },
+  "corpus_module_forms.py": {
+    "bytes": 26423,
+    "functions": 5
+  },
+  "corpus_module_level.py": {
+    "bytes": 54257,
+    "functions": 5
+  },
+  "corpus_operators.py": {
+    "bytes": 190370,
+    "functions": 36
+  },
+  "corpus_real.py": {
+    "bytes": 87259,
+    "functions": 6
+  },
+  "corpus_reraise.py": {
+    "bytes": 49973,
+    "functions": 4
+  },
+  "corpus_robust.py": {
+    "bytes": 25859,
+    "functions": 2
+  },
+  "corpus_statements.py": {
+    "bytes": 586953,
+    "functions": 35
+  },
+  "corpus_try.py": {
+    "bytes": 31909,
+    "functions": 3
+  },
+  "corpus_unpack.py": {
+    "bytes": 38285,
+    "functions": 6
+  },
+  "corpus_unsupported.py": {
+    "bytes": 31674,
+    "functions": 4
+  },
+  "corpus_with.py": {
+    "bytes": 242337,
+    "functions": 17
+  }
+}

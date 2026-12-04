@@ -86,6 +86,39 @@ class ExplainJsonTest(unittest.TestCase):
         with self.assertRaises(json.JSONDecodeError):
             json.loads(proc.stdout)
 
+    # ---------- `--ir`：每个 AOT 函数的 IR 统计 ----------
+
+    def test_ir_field_present_only_with_flag(self):
+        with_flag = json.loads(self._run('--json', '--ir').stdout)
+        self.assertIn('ir', with_flag)
+        self.assertTrue(with_flag["ir"], "示例工程有 AOT 函数，ir 不该是空的")
+        without_flag = json.loads(self._run('--json').stdout)
+        self.assertNotIn('ir', without_flag, '不带 --ir 时不该给 CI 输出加噪声')
+
+    def test_ir_row_shape(self):
+        data = json.loads(self._run('--json', '--ir').stdout)
+        row = data["ir"][0]
+        for key in ("module", "function", "nodes", "kinds", "bindings", "stats"):
+            self.assertIn(key, row)
+        self.assertGreater(row["nodes"], 0)
+        self.assertTrue(row["bindings"], "优化遍跑过之后每个函数都该有名字绑定统计")
+        self.assertTrue(all(value > 0 for value in row["kinds"].values()))
+
+    def test_ir_function_names_are_names(self):
+        """`function` 必须是**函数名** —— 以前这里被内层的 `label`（绑定种类）遮蔽，
+        16 个函数全叫 `local` / `comp`，而结构断言照样通过。"""
+        data = json.loads(self._run('--json', '--ir').stdout)
+        names = {row["function"] for row in data["ir"]}
+        self.assertNotIn('local', names, '函数名被名字绑定统计遮蔽了')
+        self.assertNotIn('comp', names, '函数名被名字绑定统计遮蔽了')
+        self.assertIn('main', names)
+
+    def test_ir_human_section(self):
+        proc = self._run('--ir')
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn('IR 统计', proc.stdout)
+        self.assertIn('nodes=', proc.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

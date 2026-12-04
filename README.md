@@ -19,7 +19,9 @@
 
 构建期/运行期环境变量（诊断开关 ✅、启动耗时 ✅）见 [docs/env-vars.md](docs/env-vars.md)。
 
-实现结构（构建流水线 ✅、AOT 编译器 ✅、载荷格式 ✅、运行期引导 ✅）见 [docs/architecture.md](docs/architecture.md)。
+实现结构（构建流水线 ✅、AOT 编译器 ✅、载荷格式 ✅、运行期引导 ✅）见 [docs/architecture.md](docs/architecture.md)；
+IR 契约、优化管线、每条优化的**实测收益**与**已被证否的方向**见 [docs/ir-optimization.md](docs/ir-optimization.md)；
+要接着往下做（unboxing / 覆盖率 / 交付）看 [交接文档](docs/ir-handoff.md)（现状、切入点、十条坑、每轮开工清单）。
 
 ---
 
@@ -30,7 +32,7 @@
 | M0 骨架 + vendor | ✅ 完成 |
 | M1 运行期 + 双形态 | ✅ 完成（onefile + onedir 双形态 + 零落盘 + 可复现） |
 | M2 AOT 内核 | ✅ 完成（自研编译器产出 .pyd，已接入打包链，运行期从内存加载 ✅） |
-| 真实代码体检 | 🟢 **标准库（不含 test）642 个模块：0 崩溃**、640 个编译成功、函数 AOT **15011 / 97.1%**；**真实第三方包 pip：396 / 404 个模块编译成功 / 0 崩溃 / 函数 AOT 4218 / 93.3%**（其中 8 个模块因"重名顶层 def + 模块级装饰器"整模块回退，语义正确但无加速 —— 见 [已知限制](docs/limitations.md) 的 #461 行）（详见 [覆盖率报告](docs/aot-coverage.md) ✅；限制与取舍见 [已知限制](docs/limitations.md) ✅） |
+| 真实代码体检 | 🟢 **标准库（不含 test）642 个模块：0 崩溃**、640 个编译成功、函数 AOT **15013 / 97.1%**；**真实第三方包 pip：396 / 404 个模块编译成功 / 0 崩溃 / 函数 AOT 4219 / 93.4%**（其中 8 个模块因"重名顶层 def + 模块级装饰器"整模块回退，语义正确但无加速 —— 见 [已知限制](docs/limitations.md) 的 #461 行）（详见 [覆盖率报告](docs/aot-coverage.md) ✅；限制与取舍见 [已知限制](docs/limitations.md) ✅） |
 | 真实模块探针 | 🟢 对 pip / pytest / openpyxl / pluggy 里 **共 110 个真实模块**做 源码版 vs AOT 版的命名空间差分：**0 差异 / 0 失败** （`scripts/probe_package.py --strict`，已进质量门；pip 侧因批量加载偶发崩溃可稳定覆盖 61/78，见 #212） |
 | M3 子集扩展 | ✅ **完成**（含 `from … import` ✅ / `global` ✅ / 非局部复合赋值 ✅；自测语料 AOT 覆盖率 **99.0%**（34 个模块 / 317 个函数，实测））（类 / try-except / **try-else · try-finally ✅** / with / 循环 else / 装饰器 / property / 推导式（含多生成器·解包·嵌套）/ 生成器表达式（真惰性）/ 元数据保真） |
 | M4 增量/可复现 | ✅ 完成（指纹增量 + report.json + 可复现） |
@@ -45,17 +47,17 @@
   漏声明的动态依赖会明确报错；`CRFT_ALLOW_USER_SITE=1` 放行）
   （两个示例连续构建两次，`sha256` 完全一致）；AOT **增量编译**（指纹命中跳过 cl+link，热构建约 3 s）。
 - **AOT**：自研编译器把项目模块编成原生扩展，运行期从**内存**加载；
-  覆盖率 **stdlib 97.1% / pip 93.3%**（0 崩溃）；真实模块探针 **0 差异 / 0 加载失败**。
+  覆盖率 **stdlib 97.1% / pip 93.4%**（0 崩溃）；真实模块探针 **0 差异 / 0 加载失败**。
 - **产物退出码**：入口返回 `int` 就是进程退出码；`raise SystemExit(code)` 按 CPython 顶层语义
   （None→0 / int→该值 / 其他→打印后 1）；其他异常→4。`verify --entry` 现在能真正抓到业务失败。
 - **语言子集**：类（含属性槽位 / 原生方法描述符 / 元类 / 枚举 / `Generic[T]`）、闭包与 `nonlocal`、`try/except/else/finally`、`with`、推导式与生成器表达式、`match`（常用形态）、装饰器跳板、模块级注解。
 - **性能**：全部用例几何平均 **1.50×**（按耗时加权 1.39×；`--full` 内置基准实测 1.50× / 1.39×，`--repeat 5` 实测 1.49×。上一版是 1.51× —— 为修「读未绑定局部」这个 P0 加了 NULL 检查，随后按**数据流**只给「可能未绑定」的名字加，代价收到约 1.3%）
   数字是 `--repeat 5` 的多次实测**区间**（同一份代码在不同机器负载下会差 10%+，所以不写单点值）；方法调用 **1.14–1.29×**（直调 + 元组，见 ROADMAP #191~#193 的取舍记录）。
-- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **434 项测试** + **仓库自检** + **文档自检** +
+- **质量门**：`python scripts/check.py` 默认跑快速步骤 —— **619 项测试** + **仓库自检** + **文档自检** +
   **AOT 覆盖率扫描（642 个标准库模块 + pip 全量编译，崩溃必须为 0）** + 三个示例的严格 AOT 构建 +
   零落盘冒烟 + **产物真实入口运行**（本轮实测 **1500.0 s / PASS**（`--full` 全量 ✅；测试并行 4 路 ✅），其中 **434 项测试 1044.8 s**、覆盖率扫描 27.2 s；**`--full` 全量 1500.0 s 也 PASS**（含 4 个第三方包探针 / 克隆自检 / 基准 1.48×），含 4 个第三方包探针 / 克隆自检 / 基准 ——
   端到端测试会**真打包真运行**，所以它占大头）；
-  **`python scripts/check_fast.py`（约 27 s）** 只跑不编 C 的 120 项用例 + 文档/仓库自检，给「改一行就想知道有没有砸」的场景用（**提交前仍要跑完整门禁**）。
+  **`python scripts/check_fast.py`（约 27 s）** 只跑不编 C 的 309 项用例 + 文档/仓库自检，给「改一行就想知道有没有砸」的场景用（**提交前仍要跑完整门禁**）。
 加 **`--full`** 额外跑**四个**第三方包探针（pip / pytest / openpyxl / pluggy）+ **克隆自检** + 性能基准（带 `--min-geo 1.10` 回归护栏，约 +5 分钟，适合夜间/发版前，一条命令覆盖全部）。
 - **克隆自检**：`python scripts/check_clone.py` —— 克隆到临时目录、**用克隆自己的 `src`** 构建示例并跑一组测试，
   验证仓库自洽（历史上 `.gitignore` 曾把 `src/crft/build/` 源码包忽略掉，本地正常但克隆后无法构建）。
@@ -117,7 +119,7 @@ crft build   [--config crft.toml] [--target onefile|onedir] [--entry mod:attr]
                 [--console|--no-console] [--icon path] [--backend pyc|aot] [--probe on|off|strict]
                 [--strict-aot] [--include-module 顶层模块] [--include-file 通配符] [--jobs N] [--clean] [--ext-scope all|closure] [--stdlib-scope all|closure] [--compile-only]  # N = 并发路数（压缩 + AOT 模块编译；0 自动、1 串行）；--compile-only 只编不打包
 crft deps    [--config crft.toml] [--entry mod:attr] [--json]  # 项目内模块 -> 文件
-crft explain [--config crft.toml] [--module 子串] [--only fallback] [--json] [--limit N] [--top N]   # 为什么没 AOT
+crft explain [--config crft.toml] [--module 子串] [--only fallback] [--json] [--limit N] [--top N] [--ir]  # 为什么没 AOT；--ir 附带每函数 IR 统计
 crft payload [--payload zip/exe] [--top N] [--json]     # 载荷体积解读
 crft verify  [--config crft.toml] [--json] [--exe path|onedir目录] [--zero-disk] [--no-console] [--entry]  # 默认冒烟；--entry 跑应用真实入口
 crft init    <目录> [--name 名称] [--package 包名] [--force]   # 脚手架（默认不覆盖已有文件）
@@ -176,6 +178,9 @@ crft cache   [list|clear] [--name stdlib|compress|stub] [--json]   # 共享缓�
 `explain --json` 的字段：`modules[]`（每模块 `aot` / `fallback` / `module_ok` / `module_reason`）、
 `fallbacks[]`（**函数级**回退：模块/函数/原因）、`module_fallbacks[]`（**模块级**回退：模块/原因）、
 `aot`、`fallback`、`ratio`（0~1）、`reasons[]`（原因与计数）。
+
+加 `--ir` 再多一份 `ir[]`：每个 AOT 函数的**优化后 IR 统计**（`nodes` / `kinds` / `bindings`（local·cell·global·builtin·comp）/ `stats`）。
+不带 `--ir` 时这个字段不出现 —— CI 拿到的 JSON 结构不会被诊断信息污染。
 
 ```powershell
 # PowerShell 例：覆盖率跌破 95% 就失败

@@ -279,6 +279,63 @@ def _cmd_deps(args) -> int:
     return EXIT_OK
 
 
+def _ir_function_stats(mc, module_name: str) -> list:
+    """**每个 AOT 函数的 IR 统计**（`crft explain --ir`）。
+
+    读的是**优化之后**的 IR（`FunctionGen.body`），所以能看到：节点数、节点种类分布、
+    名字绑定分布（local / cell / global / builtin / comp），以及优化遍是否命中
+    （`ir_stats` 里的 propagated / validated）。
+    """
+    from .compiler import ir
+
+    # 模块级函数 + **类方法**（方法不在 mc.functions 里，而在 mc.classes[*]["methods"]）
+    pairs = [(gen.func_name, gen) for gen in getattr(mc, "functions", ()) or ()]
+    for info in getattr(mc, "classes", ()) or ():
+        if not isinstance(info, dict):
+            continue
+        class_name = info.get("name") or ""
+        for entry in info.get("methods") or ():
+            if isinstance(entry, (tuple, list)) and len(entry) == 2:
+                method_name, gen = entry
+                label = (class_name + "." + method_name) if class_name else str(method_name)
+                pairs.append((label, gen))
+    rows = []
+    for label, gen in pairs:
+        body = list(getattr(gen, "body", ()) or ())
+        if not body:
+            continue
+        root = ir.node("module", body=body)
+        walker = list(ir.walk(root))
+        kinds: dict = {}
+        bindings: dict = {}
+        types: dict = {}
+        int_loads = 0
+        for node in walker:
+            kinds[node.kind] = kinds.get(node.kind, 0) + 1
+            if node.kind == "name":
+                # 注意：别叫 label —— 外层那个 label 是**函数名**（踩过一次）
+                binding = node.get("binding") or "unknown"
+                bindings[binding] = bindings.get(binding, 0) + 1
+                if node.get("int_safe"):
+                    int_loads += 1
+                ty = node.get("ty")
+                if ty:
+                    types[ty] = types.get(ty, 0) + 1
+        rows.append({
+            "module": module_name,
+            "function": label,
+            "nodes": max(0, len(walker) - 1),   # 去掉外面这层 module
+            "kinds": dict(sorted(kinds.items(), key=lambda kv: -kv[1])[:6]),
+            "bindings": dict(sorted(bindings.items())),
+            # **标了 `int_safe` 的读**（整数流分析判定不装箱）
+            "int_loads": int_loads,
+            # **类型事实**（int / str / none / cls:名字）
+            "types": dict(sorted(types.items())),
+            "stats": dict(getattr(gen, "ir_stats", {}) or {}),
+        })
+    return rows
+
+
 def _cmd_explain(args) -> int:
     """**解释 AOT 覆盖率** ✅ —— 每个函数为什么能/不能 AOT ✅（开发者工具 ✅）。
 
@@ -308,6 +365,8 @@ def _cmd_explain(args) -> int:
     rows = []
     fallbacks = []
     module_fallbacks = []
+    want_ir = bool(getattr(args, "ir", False))
+    ir_rows = [] if want_ir else None
 
     totals = {"ok": 0, "fallback": 0}
     reasons: dict = {}
@@ -342,6 +401,8 @@ def _cmd_explain(args) -> int:
                 "module_reason": mc.module_reason,
             })
             continue
+        if ir_rows is not None:
+            ir_rows.extend(_ir_function_stats(mc, module_name))
         bad = [plan for plan in mc.plans if not plan.supported]
         rows.append({
             "module": module_name,
@@ -383,6 +444,17 @@ def _cmd_explain(args) -> int:
             say("== 怎么处理 ==")
             for hint in hints:
                 say("  · " + hint)
+    if ir_rows is not None and not as_json:
+        say()
+        say("== IR 统计（每函数）==")
+        for row in ir_rows[: max(1, int(getattr(args, "limit", 200) or 200))]:
+            binds = " ".join(k + "=" + str(v) for k, v in row["bindings"].items())
+            hit = "，".join(k for k in ("propagated", "validated") if row["stats"].get(k))
+            say("  " + row["module"] + "." + row["function"] + "  nodes=" + str(row["nodes"])
+                + "  名字：" + (binds or "-")
+                + (("  整数读=" + str(row["int_loads"])) if row["int_loads"] else "")
+                + (("  类型=" + " ".join(k + ":" + str(v) for k, v in row["types"].items())) if row["types"] else "")
+                + (("  [" + hit + "]") if hit else ""))
     if as_json:
         total_n = totals["ok"] + totals["fallback"]
         print(_json.dumps({
@@ -407,6 +479,8 @@ def _cmd_explain(args) -> int:
                 {"reason": r, "count": c}
                 for r, c in sorted(reasons.items(), key=lambda kv: -kv[1])[:max(1, int(getattr(args, "top", 10) or 10))]
             ],
+            # **`--ir`：每个 AOT 函数的 IR 统计**（只在这次编译里拿得到，不落盘）
+            **({"ir": ir_rows} if ir_rows is not None else {}),
         }, ensure_ascii=False, indent=2))
     return EXIT_OK
 
@@ -1312,6 +1386,8 @@ def main(argv: list[str] | None = None) -> int:
     p_explain.add_argument("--only", choices=["fallback"], help="只列回退函数")
     p_explain.add_argument("--limit", type=int, default=200, help="最多列多少个函数")
     p_explain.add_argument("--top", type=int, default=10, help="回退原因 top N（默认 10）")
+    p_explain.add_argument("--ir", action="store_true",
+                            help="额外列出每个 AOT 函数的 IR 统计（节点数 / 名字绑定 / 优化遍命中）")
     p_explain.set_defaults(func=_cmd_explain)
 
     p_doctor = sub.add_parser("doctor", help="环境体检：逐条判定能不能构建")

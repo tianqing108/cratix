@@ -65,6 +65,10 @@ FAST_MODULES = (
     "tests.test_info_toolchain",
     "tests.test_init_safety",
     "tests.test_intflow",
+    "tests.test_compiler",
+    "tests.test_ir_optimize",
+    "tests.test_ir_fingerprint",
+    "tests.test_c_size_fingerprint",
     "tests.test_long_path_guard",
     "tests.test_manifest_xml",
     "tests.test_doc_numbers",
@@ -146,7 +150,9 @@ def _run_parallel(modules: list[str], jobs: int, top: int) -> int:
     failed = [item for item in results if item[1] != 0]
     elapsed = _time.perf_counter() - started
     for module, code, seconds, output in sorted(results, key=lambda item: item[2], reverse=True)[:max(0, top)]:
-        print("  %8.2f s  %s%s" % (seconds, module, "" if code == 0 else "  ❌"), flush=True)
+        # **不能裸 print**（#480）：GBK 控制台编不了 ❌，会在"报告失败的路上"再抛一次异常，
+        # 把真正的失败模块名字盖掉（本轮正是因此看不出哪个模块失败）。
+        _safe_print("  %8.2f s  %s%s\n" % (seconds, module, "" if code == 0 else "  [FAIL]"))
     if failed:
         print("", flush=True)
         for module, code, seconds, output in failed:

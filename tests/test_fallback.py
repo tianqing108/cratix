@@ -41,9 +41,10 @@ def run_worker(op: str) -> dict:
 class FunctionFallbackTest(unittest.TestCase):
     def test_01_unsupported_functions_are_embedded(self):
         data = run_worker("fallback")
-        # **global 现在能 AOT 了** ✅（只剩闭包与生成器回退 ✅）
-        # **闭包现在能 AOT 了** ✅（cell 字典 + functools.partial ✅）-> 只剩生成器回退 ✅
-        self.assertEqual(data["fallback"], ["gen"])
+        # **第 59 轮更新**：闭包 / `global` / **生成器**现在都能 AOT 了，语料里只剩
+        # `nested_async`（函数里嵌套 `async def`）仍然回退 ✅ —— 而这正是这条用例要守的东西：
+        # "不支持的东西必须显式回退，而不是静默编错"。
+        self.assertEqual(data["fallback"], ["nested_async"])
         # **顶层回退 def 现在在源码位置执行** ✅（IR `fallback_def` ✅）——
         # 不再进“模块体之后统一 exec”的表 ✅（那是模块体里调用回退函数 NameError 的根因 ✅）。
         self.assertEqual(data["embedded"], [])

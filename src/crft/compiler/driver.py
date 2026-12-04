@@ -23,6 +23,7 @@ from . import builder, ir
 from .backend import codegen
 from .backend.runtime import HEADER_NAME, RUNTIME_H
 from .frontend.scope import Scope, analyze_function, module_bindings
+from .frontend import subset
 from .frontend.subset import Unsupported, check_class, check_function
 
 # 编译器版本 ✅ —— 改动编译器时 ✅ 指纹要变 ✅（否则会复用旧产物 ✅ ✅）。
@@ -278,6 +279,24 @@ def _decorator_segment(source: str, node) -> str | None:
     return textwrap.dedent(segment).strip()
 
 
+def _own_sites(table: dict, func_node) -> dict:
+    """**只留这个函数体里的站点**（表里的 key 是 `(行, 列)`）。
+
+    为什么必须过滤：`inner_sites` / `lambda_captures` / `genexp_captures` 都是**模块级**的表，
+    而 codegen 里"有内层 def/lambda/推导式就不做整数优化"的守卫是**按函数**成立的 ——
+    以前整表传进去，于是**模块里任何一处有内嵌函数，全模块的整数优化全被关掉**（覆盖率损失很大）。
+    """
+    if not table or func_node is None:
+        return {}
+    own: set = set()
+    for sub in ast.walk(func_node):
+        lineno = getattr(sub, "lineno", None)
+        if lineno is None:
+            continue
+        own.add((lineno, getattr(sub, "col_offset", 0)))
+    return {key: value for key, value in table.items() if key in own}
+
+
 def _int_safe(func_node, scope) -> set:
     """**哪些局部可以只用 int64 表示** ✅（intflow 分析 ✅ —— 出任何问题都返回空集 ✅）。"""
     try:
@@ -290,7 +309,9 @@ def _int_safe(func_node, scope) -> set:
                 return set()
         from .intflow import analyze_int_locals
 
-        return set(analyze_int_locals(func_node, scope.locals_)["safe"])
+        # **参数也参与**（第 25 轮）：codegen 会给他们发入口守卫（只认精确 int 且装得进 int64），
+        # 非整数实参自动退回装箱。前置条件（复合赋值的 C 值路径）已在第 24 轮补上。
+        return set(analyze_int_locals(func_node, scope.locals_, allow_params=True)["safe"])
     except Exception:  # noqa: BLE001 - 分析失败就不优化 ✅ 绝不能影响正确性 ✅
         return set()
 
@@ -328,6 +349,274 @@ def _str_safe(func_node) -> set:
             other_assign.add(sub.target.id)
     return (first_literal & self_add) - other_assign
 
+
+#: **`await` 不能提升的位置**（短路/条件/推导式 —— 提升会改变求值时机）。
+_AWAIT_HOIST_BLOCKED = (ast.BoolOp, ast.IfExp, ast.Lambda,
+                        ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+_AWAIT_TEMP_IDS = {}
+
+
+def _await_counter(func_node):
+    # give hoisted temporaries per-function ids
+    key = (getattr(func_node, 'lineno', 0), func_node.name)
+    _AWAIT_TEMP_IDS.setdefault(key, iter(range(10000)))
+    return _AWAIT_TEMP_IDS[key]
+
+
+def _hoist_awaits(func_node, counter) -> None:
+    """把表达式里的 `await` **提升成"整句 await"**（第 55 轮）。
+
+    协程只支持"整句 await"（`await f()` / `x = await f()` / `return await f()`）。
+    但真实代码里 `return 1 + await f()`、`d = await a + await b` 很常见 ——
+    与其在 codegen 里做"表达式内部挂起"，不如在 **AST 上做一次等价改写**：
+
+    ```python
+    1 + await f()      ->   _crft_aw0 = await f()
+                            1 + _crft_aw0
+    ```
+
+    求值顺序被保住（提升语句按从左到右的顺序插在原语句之前）；短路/条件表达式里出现 `await`
+    则**拒绝**（提升会无条件求值，语义就变了）-> 调用方回退。
+    """
+
+    def hoist_expr(node, blocked=False):
+        if isinstance(node, ast.Await):
+            if blocked:
+            
+                raise Unsupported("await 在短路/条件表达式里（提升会改变求值时机）")
+            value = hoist_expr(node.value, blocked)
+            name = "_crft_aw" + str(next(counter))
+            pending.append(ast.Assign(targets=[ast.Name(id=name, ctx=ast.Store())],
+                                       value=ast.Await(value=value)))
+            return ast.Name(id=name, ctx=ast.Load())
+        if isinstance(node, _AWAIT_HOIST_BLOCKED):
+            blocked = True
+        for field, value in ast.iter_fields(node):
+            if isinstance(value, list):
+                for index, item in enumerate(value):
+                    if isinstance(item, ast.expr):
+                        value[index] = hoist_expr(item, blocked)
+            elif isinstance(value, ast.expr):
+                setattr(node, field, hoist_expr(value, blocked))
+        return node
+
+    def hoist_block(stmts):
+        out = []
+        for stmt in stmts:
+            if isinstance(stmt, ast.While) and any(isinstance(n, ast.Await) for n in ast.walk(stmt.test)):
+                # `while <含 await 的条件>:` -> `while True:` + 每轮重新求值 + `if not c: break`
+                # （第 56 轮）：条件是每轮都要重新算的，所以只能**在循环体内**求值。
+                cond_name = "_crft_wc" + str(next(counter))
+                pending.clear()
+                new_test = hoist_expr(stmt.test)
+                cond_pre = list(pending)
+                body = list(cond_pre)
+                body.append(ast.Assign(targets=[ast.Name(id=cond_name, ctx=ast.Store())], value=new_test))
+                body.append(ast.If(
+                    test=ast.UnaryOp(op=ast.Not(), operand=ast.Name(id=cond_name, ctx=ast.Load())),
+                    body=[ast.Break()],
+                    orelse=[],
+                ))
+                body.extend(stmt.body)
+                rewritten = ast.While(test=ast.Constant(value=True), body=body, orelse=[])
+                ast.copy_location(rewritten, stmt)
+                for child in body:
+                    ast.copy_location(child, stmt)
+                out.append(rewritten)
+                continue
+            pending.clear()
+            for field, value in ast.iter_fields(stmt):
+                if isinstance(value, list):
+                    for index, item in enumerate(value):
+                        if isinstance(item, ast.expr):
+                            value[index] = hoist_expr(item)
+                elif isinstance(value, ast.expr):
+                    setattr(stmt, field, hoist_expr(value))
+            out.extend(pending)
+            out.append(stmt)
+            for field in ("body", "orelse", "finalbody"):
+                sub = getattr(stmt, field, None)
+                if isinstance(sub, list) and sub:
+                    setattr(stmt, field, hoist_block(sub))
+            for handler in getattr(stmt, "handlers", []) or []:
+                handler.body = hoist_block(handler.body)
+        return out
+
+    pending = []
+    func_node.body = hoist_block(func_node.body)
+
+def _lower_async_with(func_node, counter) -> None:
+    """把 `async with` **降级成等价的 try/except + 两段 await**（第 57 轮）。
+
+    为什么要降级：`async with` 的"退出"要 `await mgr.__aexit__(...)`，而异常路径在我们的实现里
+    走的是**错误分派**（`crft_error:` 里的 switch）—— 在分派块里挂起会 `goto` 进 switch 内部，
+    `crft_ti` / 异常三元组都是未初始化的（与第 43/46 轮同源的坑）。
+
+    所以改成"**异常先只记下来，退出在正常路径上 await**"：
+
+    ```python
+    async with mgr as x:        ->   _m = mgr
+        <body>                       x = await _m.__aenter__()
+                                     _exc = None
+                                     try:
+                                         <body>
+                                     except BaseException as _e:
+                                         _exc = _e
+                                     if _exc is None:
+                                         await _m.__aexit__(None, None, None)
+                                     else:
+                                         _sup = await _m.__aexit__(type(_exc), _exc, _exc.__traceback__)
+                                         if not _sup:
+                                             raise _exc
+    ```
+
+    形状限制（不满足就回退，语义优先）：循环体里不能有 `return` / `break` / `continue`
+    —— 那些路径在等价改写里会跳过 `__aexit__`（CPython 是会调用的）。
+    """
+
+    def has_jump_in_body(body) -> bool:
+        for stmt in body:
+            if isinstance(stmt, (ast.Return, ast.Break, ast.Continue)):
+                return True
+            for field in ("body", "orelse", "finalbody"):
+                sub = getattr(stmt, field, None)
+                if isinstance(sub, list) and sub and has_jump_in_body(sub):
+                    return True
+            for inner in getattr(stmt, "handlers", []) or []:
+                if has_jump_in_body(inner.body):
+                    return True
+        return False
+
+    def walk_block(stmts):
+        out = []
+        for stmt in stmts:
+            if isinstance(stmt, ast.AsyncWith):
+                out.extend(_lower_one(stmt))
+                continue
+            for field in ("body", "orelse", "finalbody"):
+                sub = getattr(stmt, field, None)
+                if isinstance(sub, list) and sub:
+                    setattr(stmt, field, walk_block(sub))
+            for handler in getattr(stmt, "handlers", []) or []:
+                handler.body = walk_block(handler.body)
+            out.append(stmt)
+        return out
+
+    def _lower_one(stmt: ast.AsyncWith):
+        item = stmt.items[0]
+        mgr = "_crft_awm" + str(next(counter))
+        exc = "_crft_awe" + str(next(counter))
+        sup = "_crft_aws" + str(next(counter))
+        err = "_crft_awx" + str(next(counter))
+        if has_jump_in_body(stmt.body):
+            raise Unsupported("async with 循环体里有 return/break/continue")
+        pre = [ast.Assign(targets=[ast.Name(id=mgr, ctx=ast.Store())], value=item.context_expr)]
+        enter = ast.Await(value=ast.Call(
+            func=ast.Attribute(value=ast.Name(id=mgr, ctx=ast.Load()), attr="__aenter__", ctx=ast.Load()),
+            args=[], keywords=[]))
+        if item.optional_vars is not None:
+            pre.append(ast.Assign(targets=[item.optional_vars], value=enter))
+        else:
+            pre.append(ast.Expr(value=enter))
+        pre.append(ast.Assign(targets=[ast.Name(id=exc, ctx=ast.Store())], value=ast.Constant(value=None)))
+        handler = ast.ExceptHandler(
+            type=ast.Name(id="BaseException", ctx=ast.Load()),
+            name=err,
+            body=[ast.Assign(targets=[ast.Name(id=exc, ctx=ast.Store())],
+                             value=ast.Name(id=err, ctx=ast.Load()))],
+        )
+        guard = ast.Try(body=list(stmt.body), handlers=[handler], orelse=[], finalbody=[])
+        exit_args = [ast.Constant(value=None)] * 3
+        normal = ast.Expr(value=ast.Await(value=ast.Call(
+            func=ast.Attribute(value=ast.Name(id=mgr, ctx=ast.Load()), attr="__aexit__", ctx=ast.Load()),
+            args=exit_args, keywords=[])))
+        exit_exc = ast.Await(value=ast.Call(
+            func=ast.Attribute(value=ast.Name(id=mgr, ctx=ast.Load()), attr="__aexit__", ctx=ast.Load()),
+            args=[ast.Call(func=ast.Name(id="type", ctx=ast.Load()),
+                           args=[ast.Name(id=exc, ctx=ast.Load())], keywords=[]),
+                  ast.Name(id=exc, ctx=ast.Load()),
+                  ast.Attribute(value=ast.Name(id=exc, ctx=ast.Load()), attr="__traceback__", ctx=ast.Load())],
+            keywords=[]))
+        tail = ast.If(
+            test=ast.Compare(left=ast.Name(id=exc, ctx=ast.Load()),
+                             ops=[ast.Is()], comparators=[ast.Constant(value=None)]),
+            body=[normal],
+            orelse=[
+                ast.Assign(targets=[ast.Name(id=sup, ctx=ast.Store())], value=exit_exc),
+                ast.If(test=ast.UnaryOp(op=ast.Not(), operand=ast.Name(id=sup, ctx=ast.Load())),
+                       body=[ast.Raise(exc=ast.Name(id=exc, ctx=ast.Load()), cause=None)],
+                       orelse=[]),
+            ],
+        )
+        return pre + [guard, tail]
+
+    func_node.body = walk_block(func_node.body)
+    ast.fix_missing_locations(func_node)
+
+def _await_shape_supported(func_node) -> bool:
+    """**`await` 允许的形状**（第 52 轮）：只支持"整句就是 await"的三种形态。
+
+    - `await f(...)`（结果丢弃）；
+    - `x = await f(...)`（单个 Name 目标）；
+    - `return await f(...)`。
+
+    其它位置（比如 `y = 1 + await f()`）需要"表达式内部挂起 + 部分求值结果进结构体"，
+    目前没有做 -> 返回 False，调用方回退（语义正确）。
+    """
+    bad = []
+
+    def is_ok(stmt) -> bool:
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Await):
+            return True
+        if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name) and isinstance(stmt.value, ast.Await)):
+            return True
+        if isinstance(stmt, ast.Return) and stmt.value is not None and isinstance(stmt.value, ast.Await):
+            return True
+        return False
+
+    def nested_stmts(stmt):
+        """复合语句里的语句列表（没有就返回空 —— 说明它是叶子语句）。"""
+        out = []
+        for field in ("body", "orelse", "finalbody"):
+            sub = getattr(stmt, field, None)
+            if isinstance(sub, list) and sub:
+                out.extend(sub)
+        for handler in getattr(stmt, "handlers", []) or []:
+            out.extend(handler.body)
+        return out
+
+    def header_has_await(stmt) -> bool:
+        """条件 / 迭代对象 / 上下文表达式里出现 `await` -> 不支持（那是表达式内部挂起）。"""
+        for field in ("test", "iter", "items", "context_expr"):
+            sub = getattr(stmt, field, None)
+            if sub is None:
+                continue
+            if isinstance(sub, list):
+                for item in sub:
+                    if any(isinstance(n, ast.Await) for n in ast.walk(item)):
+                        return True
+            elif any(isinstance(n, ast.Await) for n in ast.walk(sub)):
+                return True
+        return False
+
+    def walk_stmts(stmts):
+        for stmt in stmts:
+            if header_has_await(stmt):
+                bad.append(stmt)
+                continue
+            children = nested_stmts(stmt)
+            if children:
+                walk_stmts(children)
+                # 复合语句自己的**头部之外**不该再有 await（叶子语句规则在下面判）
+                continue
+            if any(isinstance(n, ast.Await) for n in ast.walk(stmt)) and not is_ok(stmt):
+                bad.append(stmt)
+
+    walk_stmts(func_node.body)
+    return not bad
 
 def _module_level_supported(stmt) -> bool:
     """**模块级语句** ✅ —— 以前只放"简单赋值 + import" ✅，结果**真实模块几乎全被拒** ✅
@@ -668,6 +957,24 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             class_order.append((len(module_body_plan), stmt.name, False))
             continue
         if isinstance(stmt, ast.AsyncFunctionDef):
+            # **没 `await` 的 `async def` 现在能编译**（第 50 轮，`CRFT_ASYNC=1`）：
+            # 语义上就是一个"一次性生成器"—— 复用生成器状态机，`return x` 走 `StopIteration(x)`，
+            # 也就是协程协议本身。带 `await` 的仍然按源码回退（挂起/恢复要驱动子 awaitable）。
+            if subset.async_enabled():
+                if any(isinstance(_n, (ast.Yield, ast.YieldFrom)) for _n in ast.walk(stmt)):
+                    module_body_plan.append(("exec", stmt, _source_segment(source, stmt, dedent=True)))
+                    continue
+                # `async with` 先降级成 try/except + 正常路径 await（第 57 轮）
+                if any(isinstance(_n, ast.AsyncWith) for _n in ast.walk(stmt)):
+                    try:
+                        _lower_async_with(stmt, _await_counter(stmt))
+                    except Unsupported:
+                        pass
+            if subset.async_enabled() and not any(
+                    isinstance(_n, (ast.Yield, ast.YieldFrom))
+                    for _n in ast.walk(stmt)) and _await_shape_supported(stmt):
+                module_body_plan.append(("def", stmt))
+                continue
             # **模块级 async def** ✅：以前直接跳过 ✅ -> 运行期 `NameError: af is not defined` ✅（实测 ✅）。
             # 编译不了（async 状态机 ✅）但**可以按源码位置 exec** ✅。
             segment = _source_segment(source, stmt, dedent=True)
@@ -912,6 +1219,47 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             if n.isidentifier() and n not in ("self", "__class__") and n not in _class_bound
         )
         class_slots_map[stmt.name] = {name: index for index, name in enumerate(names)}
+
+    # **类属性类型事实**（`self.child = Cls(...)` -> `Child`）：
+    # 只在**槽位类**上做；同一属性在类内所有赋值点必须给同一个已知类，否则不给事实。
+    # 读写都带 `Py_TYPE` 守卫 ✅ —— 猜错只是退回通用路径，不会错值。
+    class_attr_types: dict = {}
+    for stmt in tree.body:
+        if not isinstance(stmt, ast.ClassDef) or not class_slots_map.get(stmt.name):
+            continue
+        slots = class_slots_map[stmt.name]
+        seen: dict = {}
+        conflict: set = set()
+        for entry in stmt.body:
+            if not isinstance(entry, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for child in ast.walk(entry):
+                target = None
+                value = None
+                if isinstance(child, ast.Assign) and len(child.targets) == 1:
+                    target, value = child.targets[0], child.value
+                elif isinstance(child, ast.AnnAssign) and child.value is not None:
+                    target, value = child.target, child.value
+                if not isinstance(target, ast.Attribute):
+                    continue
+                if not isinstance(target.value, ast.Name) or target.value.id != "self":
+                    continue
+                if target.attr not in slots:
+                    continue
+                hit = None
+                if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id in class_slots_map:
+                    hit = value.func.id
+                if hit is None:
+                    conflict.add(target.attr)
+                else:
+                    seen.setdefault(target.attr, set()).add(hit)
+        types = {
+            attr: next(iter(classes))
+            for attr, classes in seen.items()
+            if attr not in conflict and len(classes) == 1
+        }
+        if types:
+            class_attr_types[stmt.name] = types
 
     # **类级回退** ✅ —— 单个类不支持（继承 ✅ / 类体语句 ✅）不该拖垮整个模块 ✅：
     # 把类源码在模块 init 里 exec 一遍 ✅（语义与源码一致 ✅），其余函数照常 AOT ✅。
@@ -1212,6 +1560,22 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             key = (getattr(child, "lineno", 0), getattr(child, "col_offset", 0))
             if key in mdef_names:
                 continue
+            # 控制流里的生成器/协程 -> 回退（第 59 轮）：生成器工厂住在 crft_methods，
+            # mdef 查 crft_helper_ns 查不到 -> NameError: crft: module def missing；
+            # 而装饰器也需要按源码位置安装。走源码 exec 两条都自然满足。
+            if (isinstance(child, ast.FunctionDef)
+                    and any(isinstance(_n, (ast.Yield, ast.YieldFrom)) for _n in ast.walk(child))):
+                _gseg = _source_segment(source, child, dedent=True)
+                if _gseg:
+                    inner_sites[key] = {
+                        "def_name": child.name,
+                        "name": "",
+                        "captures": [],
+                        "fallback_source": _gseg,
+                        "fallback_filename": str(path),
+                    }
+                    result.plans.append(FunctionPlan(child.name, False, "生成器（控制流里回退成源码）"))
+                continue
             if isinstance(child, ast.AsyncFunctionDef):
                 # **控制流里的 async def** ✅：编译不了 ✅ -> 登记回退 site ✅（在语句位置 exec ✅）。
                 _segment = _source_segment(source, child, dedent=True)
@@ -1378,13 +1742,14 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             inner_gen = codegen.FunctionGen(
                 inner_name, inner_params, inner_built["body"], inner_scope, consts,
                 lambda_names=lambda_names,
-                inner_sites=inner_sites,
+                inner_sites=_own_sites(inner_sites, inner_node),
                 closure_names=set(inner_captured) | ({"_crft_cells"} if _needs_cells else set()),
                 default_cells=dict(_site_defaults.get("default_cells") or {}),
                 # **内层函数自己的 cell 字典** ✅：它的局部变量被更内层捕获时要镜像 ✅
                 # （`inner_cells` 按外层函数名登记 ✅ —— 以前内层 gen 没收到 ✅）。
                 cell_names=inner_cells.get(getattr(inner_node, "name", ""), set()),
                 package=module_name.rpartition(".")[0],
+                module_names=module_globals,
             )
             inner_gen.inline_class_sources = dict(result.inline_class_sources)
             inner_gen.class_factories = dict(result.class_factories)
@@ -1428,8 +1793,11 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                 lam_name, lam_params, built_lambda["body"], lam_scope, consts,
                 lambda_names=lambda_names,
                 closure_names=set(lam_captured),
+                # **lambda 保持整表**：这里拿不到它的 AST 节点来过滤（lambda 体很小，
+                # 保守地"有内层站点就不做整数优化"代价可以接受）。
                 inner_sites=inner_sites,
                 package=module_name.rpartition(".")[0],
+                module_names=module_globals,
             )
             lam_gen.inline_class_sources = dict(result.inline_class_sources)
             lam_gen.class_factories = dict(result.class_factories)
@@ -1496,8 +1864,30 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         result.module_reason = "重名顶层函数与模块级装饰器同时出现（安装顺序，见 #461）：" + ", ".join(_dup_names[:4])
         return result
     for stmt in tree.body:
-        if not isinstance(stmt, ast.FunctionDef):
+        if isinstance(stmt, ast.AsyncFunctionDef) and not subset.async_enabled():
             continue
+        if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        # **async 生成器**（第 58 轮）：`async def` + `yield` —— 编译成 async 生成器对象
+        # （`__aiter__`/`__anext__`/`athrow`/`aclose`）。`yield from` 在 async 里本来就非法 ✅
+        _coro_has_yield = isinstance(stmt, ast.AsyncFunctionDef) and any(
+            isinstance(_n, ast.Yield) for _n in ast.walk(stmt))
+        if _coro_has_yield and not subset.async_enabled():
+            continue
+        if isinstance(stmt, ast.AsyncFunctionDef) and any(
+                isinstance(_n, ast.AsyncWith) for _n in ast.walk(stmt)):
+            try:
+                _lower_async_with(stmt, _await_counter(stmt))
+            except Unsupported:
+                continue
+        if isinstance(stmt, ast.AsyncFunctionDef) and _await_shape_supported(stmt) is False:
+            # 形状检查没过：先试着把 await 提升成"整句 await"（第 55 轮），再判一次
+            try:
+                _hoist_awaits(stmt, _await_counter(stmt))
+            except Unsupported:
+                continue
+            if not _await_shape_supported(stmt):
+                continue
         if top_level_names.get(stmt.name, 0) > 1:
             segment = _source_segment(source, stmt, dedent=True)
             if segment:
@@ -1539,18 +1929,20 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             gen = codegen.FunctionGen(
                 stmt.name, built.get("params"), built.get("body", []), scope, consts,
                 known_classes=class_slots_map,
+                class_attr_types=class_attr_types,
                 class_methods_all=global_class_methods,
                 # **函数里的相对导入** ✅ 也要能解析 ✅（否则 `from . import x` 回退 ✅）
                 package=module_name.rpartition(".")[0],
                 lambda_names=lambda_names,
-                lambda_captures=lambda_captures,
+                lambda_captures=_own_sites(lambda_captures, stmt),
                 cell_names=inner_cells.get(stmt.name, set()),
                 # **可能未绑定的名字不进整数优化**（#453）：整数优化把值住在 C 变量里，未绑定的读会拿到 0 而不是报错。
                 int_safe=_int_safe(stmt, scope),
                 str_safe=_str_safe(stmt),
                 cells_only=inner_written.get(stmt.name, set()),
-                inner_sites=inner_sites,
-                genexp_captures=genexp_captures,
+                inner_sites=_own_sites(inner_sites, stmt),
+                genexp_captures=_own_sites(genexp_captures, stmt),
+                module_names=module_globals,
             )
             # **函数体里的类** ✅ 也要能查到源码 ✅
             gen.inline_class_sources = dict(result.inline_class_sources)
@@ -1563,9 +1955,57 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             # **默认开启** ✅（#190 ✅ 已修好声明提升 ✅；`CRFT_FASTCALL=0` 可关掉排查 ✅）
             import os as _os
 
-            gen.fastcall = _os.environ.get("CRFT_FASTCALL", "1") != "0" and gen.fastcall_ok()
+            # **生成器要在 `emit_binding()` 之前定下来**：工厂的参数绑定必须写进结构体槽位，
+            # 而且必须关掉 fastcall（否则绑定走 FASTCALL 序言、对着 `args` 元组做下标）。
+            _is_coroutine = isinstance(stmt, ast.AsyncFunctionDef) and not _coro_has_yield
+            _is_asyncgen = _coro_has_yield
+            _is_generator = _is_coroutine or _is_asyncgen or any(
+                isinstance(_n, (ast.Yield, ast.YieldFrom)) for _n in ast.walk(stmt))
+            # **生成器/协程 + 模块级装饰器 -> 回退**（第 59 轮修回归）：
+            # 装饰器目前是在**模块体之后**统一安装的（`decorated_functions`），
+            # 而模块体里可能**立刻用到**这个名字（`with cm() as x:` / `VALUES = list(gen())`），
+            # 那时还是裸函数 -> `@contextmanager` 场景直接 `AttributeError: no __enter__`（实测）。
+            # 回退走源码 exec，装饰器在源码位置就套好了 ✅ —— 语义优先，等"按源码位置安装装饰器"
+            # 那件事做完再放开。
+            if _is_generator and stmt.decorator_list:
+                raise Unsupported("生成器/协程 + 模块级装饰器（装饰器要按源码位置安装）")
+            if _is_generator:
+                if not subset.generators_enabled():
+                    raise Unsupported("生成器（yield）")
+                # 允许：参数、局部变量、`yield`、`pass`、赋值、`for`/`while`/`if`/`break`/`continue`，
+                # **以及"不跨 yield"的 `try` / `with`**（第 44 轮）。
+                # 不支持（诚实回退）：`yield` 落在 `try`/`with` 体里、`return`、`yield from`、嵌套 def/class。
+                def _own_nodes(root):
+                    """`root` 自己的节点（**不进嵌套函数/类/lambda**）。"""
+                    todo = list(ast.iter_child_nodes(root))
+                    while todo:
+                        child = todo.pop()
+                        yield child
+                        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                            continue
+                        todo.extend(ast.iter_child_nodes(child))
+
+                for _node in _own_nodes(stmt):
+                    # `return x` 第 49 轮起支持：值走 `gen->retval`，再翻译成 `StopIteration(value)`。
+                    # `yield from` 第 48 轮起支持（委托迭代 + close 时关掉被委托对象）。
+                    if isinstance(_node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and _node is not stmt:
+                        raise Unsupported("生成器（暂不支持嵌套定义）")
+                    # **跨 `yield` 的 `try` 现在支持了**（第 46 轮）：挂起时把 try 帧栈存进生成器结构体，
+                    # 恢复时搬回来；`close()` / `throw()` 在挂起点注入异常 -> `finally` / `except` 正常执行。
+                    # `with` 跨 `yield` 同样支持（第 46 轮）：with 帧也跟着进结构体。
+                    # 唯一没做的：`async with` / `async for`（async 整体还没开始）。
+                    # `async for`（第 53 轮）与 `async with`（第 57 轮降级成 try/except）都支持了。
+                    # 只剩 async 生成器（`async def` + `yield`）没做。
+                gen.gen_mode = True
+                gen.is_async = _is_coroutine
+                gen.is_asyncgen = _is_asyncgen
+                gen.resume_labels = []
+            gen.fastcall = (not _is_generator) and _os.environ.get("CRFT_FASTCALL", "1") != "0" and gen.fastcall_ok()
             gen.emit_binding()
             gen.emit_cells_init()
+            if _is_generator:
+                gen.binding_end = len(gen.lines)
+
             for body_stmt in built.get("body", []):
                 gen.emit_stmt(body_stmt)
             # **超大函数** ✅ -> 回退 ✅（#185 ✅）—— 一个函数的 C 超过阈值时 ✅
@@ -1794,7 +2234,29 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
         # **方法名 -> 行号** ✅：非 const 类属性按源码求值时 ✅，只能看见**前面**定义的方法 ✅。
         _class_method_lines: dict = {}
         for _body_index, item in enumerate(stmt.body):
-            if isinstance(item, ast.FunctionDef):
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                # **`async` 方法**（第 51 轮）：没有 `await`/`yield` 的可以按协程编译，
+                # 其余仍走"回退成源码"（语义正确）。
+                _method_is_async = isinstance(item, ast.AsyncFunctionDef)
+                if _method_is_async and subset.async_enabled() and any(
+                        isinstance(_n, ast.AsyncWith) for _n in ast.walk(item)):
+                    try:
+                        _lower_async_with(item, _await_counter(item))
+                    except Unsupported:
+                        pass
+                if _method_is_async and not (subset.async_enabled()
+                        and not any(isinstance(_n, (ast.Yield, ast.YieldFrom))
+                                    for _n in ast.walk(item))
+                        and _await_shape_supported(item)):
+                    segment = _source_segment(source, item, dedent=True)
+                    if segment:
+                        result.plans.append(FunctionPlan(item.name, False, "async 方法（回退成源码）"))
+                        class_info["fallback_methods"].append((item.name, segment, item.lineno))
+                        _class_assigned.add(item.name)
+                    else:
+                        class_broken = "async 方法回退（取不到源码）：" + item.name
+                        break
+                    continue
                 if item.name in _prop_groups:
                     # **整组只登记一次** ✅：拼成一份源码 ✅，在类命名空间里按顺序执行 ✅
                     # （`@x.setter` 需要看见前面的 `x` ✅ -> 必须 exec 到同一个 locals ✅）。
@@ -1852,21 +2314,35 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
                         self_attr_writes=self_attr_writes,
                         method_mode=item.name in set(descriptor_methods),
                         known_classes=class_slots_map,
+                class_attr_types=class_attr_types,
                         enclosing_class=stmt.name,
                         lambda_names=lambda_names,
-                        lambda_captures=lambda_captures,
+                        lambda_captures=_own_sites(lambda_captures, item),
                         cell_names=inner_cells.get(item.name, set()),
                     int_safe=_int_safe(item, method_scope),
                     cells_only=inner_written.get(stmt.name, set()),
-                        inner_sites=inner_sites,
-                        genexp_captures=genexp_captures,
+                        inner_sites=_own_sites(inner_sites, item),
+                        genexp_captures=_own_sites(genexp_captures, item),
                         # **类方法里的相对导入** ✅ 也要有包名 ✅
                         package=module_name.rpartition(".")[0],
+                        module_names=module_globals,
                     )
                     gen.inline_class_sources = dict(result.inline_class_sources)
                     gen.class_factories = dict(result.class_factories)
+                    # **协程方法**：与模块级协程同样走生成器状态机（`gen_mode`），
+                    # 只是它的工厂被当成普通方法安装 —— `self` 就是第一个位置参数 ✅
+                    _coro_method = _method_is_async and not any(
+                        isinstance(_n, (ast.Yield, ast.YieldFrom)) for _n in ast.walk(item))
+                    if _coro_method:
+                        gen.gen_mode = True
+                        gen.is_async = True
+                        gen.resume_labels = []
+                        # 方法不用 FASTCALL（直调路径按旧签名生成，见下方注释）✅
+                        gen.fastcall = False
                     gen.emit_binding()
                     gen.emit_cells_init()
+                    if _coro_method:
+                        gen.binding_end = len(gen.lines)
                     for body_stmt in built.get("body", []):
                         gen.emit_stmt(body_stmt)
                     # **超大方法也回退** ✅（#185 ✅）—— `msgpack` 的 `Packer._pack` 单个方法
@@ -2254,6 +2730,8 @@ def _compile_module(path: Path, module_name: str | None = None, const_pool: bool
             lambda_names=lambda_names,
             mdef_names=mdef_names,
             inner_sites=inner_sites,
+            # 模块体里的 `len(x)` 同样要认模块级绑定（模块自己可能定义 len）
+            module_names=module_globals,
         )
             # **模块体是在这里就地生成的** ✅ -> 控制流里的类要先能查到源码 ✅
             module_gen.inline_class_sources = dict(result.inline_class_sources)

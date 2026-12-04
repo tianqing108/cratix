@@ -45,6 +45,7 @@
 | **e2e / 打包** | `test_cache_command`、`test_reproducible_build`、`test_long_path_guard` | 产物、缓存、长路径、可复现性这些**流程**行为 |
 | **语义细节** | `test_unbound_locals`、`test_int_optimized_unbound`、`test_metaclass_semantics`、`test_protocol_methods` | 优化路径不能破坏语义 |
 | **前端/CLI 文案** | `test_cli_*`、`test_doctor*`、`test_info_*` | 命令输出、JSON 契约、文档同步 |
+| **指纹门** | `test_ir_fingerprint`（优化后的 IR 形状）、`test_c_size_fingerprint`（生成的 C 字节数） | 「**语义不变但形状/体积变了**」这类回归：IR 侧与 codegen 侧各一道闸 |
 
 ## 4. 差分测试怎么写（模板）
 
@@ -72,6 +73,8 @@ for name in FUNCS:
   `python -m unittest tests.test_shape_matrix tests.test_random_program_fuzz tests.test_unbound_locals`。
 - **提交前**：完整门禁。它会告诉你每步耗时与最慢的用例。
 - **性能改动**：`python tests/bench/bench_aot.py --repeat 5`（**必须 5 轮**：3 轮会把 1.51× 量成 1.47×）。
+- **改 codegen 之后**：`python scripts/c_size_fingerprint.py` —— 它比对每个语料的 C 字节数，
+  专门抓「等价但变胖」（第 23 轮那次实验让 `pprint`/`random` 各涨 ~20 KB，就是这类）。有意改动跑 `--write`。
 
 ## 6. 卡住了怎么排查
 

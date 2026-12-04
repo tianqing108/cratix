@@ -29,6 +29,12 @@ APP = textwrap.dedent(
     """一个生成器 + 一个 async 方法（两类回退）。"""
 
 
+    def _passthrough(fn):
+        return fn
+    
+    
+    # **装饰过的生成器**：装饰器要按源码位置安装 -> 仍然回退（第 59 轮换样例）
+    @_passthrough
     def gen(n):
         for i in range(n):
             yield i
@@ -43,7 +49,9 @@ APP = textwrap.dedent(
             return self.x
 
         async def fetch(self):
-            return self.x + 1
+            # **`async with` 循环体里有 return** -> 仍然回退（第 59 轮换样例）
+            async with self as handle:
+                return handle.x
 
 
     def main():

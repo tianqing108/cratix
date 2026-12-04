@@ -19,6 +19,9 @@
 | `CRFT_COMPRESS_CACHE` | 路径 | 载荷压缩结果（ZSTD/DEFLATE）的跨工程缓存根（默认 `%LOCALAPPDATA%\crft\compresscache`；键含内容哈希） |
 | `CRFT_STUB_CACHE` | 路径 | stub 引导器编译产物的缓存根（默认 `%LOCALAPPDATA%\crft\stubcache`）。**变体键 = 控制台/图标 + 产品名 + 版本 + UAC 级别** —— 后三者要编进 exe 的版本资源与清单（#468/#469/#475），所以**同名同版本的工程之间**才复用同一份 stub；换工程/改版本会重编一次（约 7 s，之后命中缓存） |
 | `CRFT_QT_DISK` | `0` | 关掉 Qt 走磁盘缓存（改为纯内存映射） |
+| `CRFT_GENERATORS` | `0` | **关掉**生成器编译（默认**开**）。关掉后含 `yield` 的函数整函数回退，行为与第 40 轮之前一致 |
+| `CRFT_ASYNC` | `0` | **关掉** async 编译（默认**开**）。关掉后 `async def` / `await` / `async with` / `async for` 全部按源码回退 |
+| `CRFT_IR_VALIDATE` | `1` | **打开 IR 结构自检**：每个函数优化完之后跑一遍 `ir.validate()`，形状不对就让该函数回退（原因写进报告/`crft explain`）。默认关（零开销），门禁与排查时打开 |
 
 ## 产物运行期
 

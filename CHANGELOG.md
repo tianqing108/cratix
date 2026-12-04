@@ -7,11 +7,751 @@
 首个可用版本：**自研 AOT 编译器 + 单文件/目录发行版打包**。
 
 ### 变更
+- **完整门禁的三个真回归全部修完（第 60 轮）**：
+  - `@contextmanager` + 生成器：带**模块级装饰器**的生成器/协程现在**回退成源码**（装饰器按源码位置就套好了）；
+    "把装饰器安装搬到源码位置"记进后续项。
+  - 控制流里的生成器（`if cond: def gen(): yield`）：一律登记回退 site（工厂在 `crft_methods`、
+    mdef 却从 `crft_helper_ns` 查 -> `module def missing`）。
+  - `tests.test_decorator_order`：子进程把 `reason` 用 `ensure_ascii=False` 打回父进程，
+    中文经控制台编码变乱码 -> 改成默认（纯 ASCII JSON）。
+  - 另外三个过时样例换成"仍然会回退"的形状：`test_strict_aot`（装饰过的生成器）、
+    `test_strict_aot_message`（同上）、`test_compile_only` / `test_strict_allow` / `test_fallback`（前一轮已改）。
+  - `test_fast_gate` 的串行上限从 180 s 提到 480 s（快档现在含生成器/协程/async 生成器的真实编译）。
+  - 进度：并行跑 183 个模块，失败数 **3 -> 2 -> 1 -> 0**（每一步都定位到具体用例）。
+- **修掉完整门禁的两个真回归 + 三个过时断言（第 59 轮延续）**：
+  - **`@contextmanager` 场景**：生成器默认打开后，带模块级装饰器的生成器会先被编译（裸工厂进模块字典），
+    而**装饰器是在模块体之后统一安装的** —— 模块体里 `with cm() as x:` 立刻用它时还是裸生成器
+    -> `AttributeError: no __enter__`。修法（本轮）：**带模块级装饰器的生成器/协程回退成源码**
+    （源码 exec 在源码位置就把装饰器套好了），并在 CHANGELOG 里记下"装饰器按源码位置安装"是后续项。
+  - **控制流里的生成器**（`if cond: def gen(): yield`）：它们的工厂住在 `crft_methods` 而不是 `crft_helper_ns`，
+    而 `mdef` 安装是从 helper ns 查名字 -> `NameError: crft: module def missing`（实测）。
+    修法：控制流里的生成器/协程一律登记回退 site（语句位置 exec 源码），与 async def 同一条路。
+  - **三个过时断言**改成仍然不支持的形状：`test_compile_only` 用"函数里嵌套 async def"、
+    `test_strict_allow` 用"装饰过的生成器 + `async with` 里带 `return` 的方法"、
+    `test_fallback` 期望 `nested_async` 回退（生成器现在能编了）。
+  - **`test_fast_gate` 时间上限**：快档里 `tests.test_ir_optimize` 现在包含生成器/协程/async 生成器的
+    真实 MSVC 编译（合计 ~200 s），串行上限从 180 s 提到 **480 s**，注释里写明为什么值得留着这些覆盖。
+  - 验证：`test_module_def_visibility`、`test_control_flow_def_fallback`、`test_compile_only`、
+    `test_strict_allow`、`test_fallback`（32 项）全部 PASS；快档门禁 **PASS（323.7 s / 316 项）**。
+- **完整门禁暴露的两个问题（本轮发现，下一轮修）**：
+  - **测试运行器的编码 bug**（已修）：`scripts/run_tests.py` 并行模式在报告失败时裸 `print("... X")`，
+    而 Windows 控制台是 GBK —— 于是它**在报告失败的路上又抛一个 UnicodeEncodeError**，
+    把"哪个模块失败"整个盖掉（完整门禁只显示 FAIL 第 1 步，看不到任何用例名）。
+    改用已有的 `_safe_print`（#480 就是为这个写的）并输出 `[FAIL]`。修完立刻看到失败模块：
+    `tests.test_fast_gate`、`tests.test_fallback`、`tests.e2e.test_compile_only`、
+    `test_control_flow_def_fallback`、`test_module_def_visibility`、`test_strict_allow`。
+  - **一个真回归**：`@contextmanager` 装饰的生成器函数 —— 运行期拿到的仍是裸 gen 对象
+    （`AttributeError: cm object has no attribute __enter__`），说明生成器编译后**装饰器跳板没套上**。
+    另外 `test_control_flow_def_fallback` 报 `NameError: crft: module def missing`。
+    这两条都指向"生成器/协程 + 装饰器/回退 def 的安装路径"，下一轮优先修。
+  - 另有两个**过时断言**：它们用"生成器"当"必定失败"的样例，而生成器第 47 轮起默认能编 ——
+    需要换成仍然不支持的形状（例如嵌套 def 或短路 await）。
+- **性能与文档数字更新**：bench（repeat 3）几何平均 **1.71x**、加权 **1.43x**，control 2.51x、
+  loop_num 4.26x、matrix_ops 1.81x；`docs/status.md` 的能力矩阵与测试规模同步到今天的数据（619 项 / 15225 AOT）。
+- **目标暂不标记完成**：完整门禁仍有失败项（含一个真回归），按纪律先修完再谈完成。
+- **async 第八步：async 生成器（`async def` + `yield`）** —— async 的最后一块实质缺口：
+  - 协议实现：`__aiter__` 返回自己；**`__anext__` 返回"可 await 的下一项"** —— 我们直接返回自己
+    （它既是迭代器又有 `am_await` 槽位），靠新增的 `anext` 标志让 `_next` 在结束时抛 `StopAsyncIteration`
+    而不是 `StopIteration`；`athrow` / `aclose` 直接复用生成器的 `throw` / `close`。
+  - 类型槽位：async 生成器给 `Py_am_aiter` / `Py_am_anext`（**不给** `Py_am_await` —— 它不能被直接 await）；
+    协程仍然只给 `Py_am_await`。两者共用同一套状态机，只差协议外壳。
+  - 驱动层：`async def` 带 `yield` 时走 `is_asyncgen` 路线（此前直接回退），`async for` / 手动 `__anext__` 都能驱动它。
+  - 实测：`async for v in counter(n)` 与解释器逐项一致（n = 0/1/4）；手动 `await agen.__anext__()`
+    拿到 `[0, 1, 2]` 后正确抛 `StopAsyncIteration`。
+  - 覆盖率不变（15225 / 4308、崩溃 0）：标准库里的 async 生成器基本是**方法**形态、或还带其它未支持构造 ——
+    这次是**能力补齐 + 语义闭环**，不是数字提升。新增 2 项测试。
+- **async 第七步：`async with` 支持（把"分派里挂起"这个架构障碍绕开）**：
+  - 问题：`async with` 的退出要 `await mgr.__aexit__(...)`，而异常路径走的是**错误分派**
+    （`crft_error:` 里那个 switch）—— 在分派块里挂起会 `goto` 进 switch 内部，`crft_ti` / 异常三元组
+    都是未初始化的（与第 43/46 轮同源的坑）。
+  - 解法：**不在分派里挂起**，改成"异常先只记下来，退出在正常路径上 await"，即在 AST 上降级：
+    ```python
+    async with mgr as x:   ->   _m = mgr
+        <body>                    x = await _m.__aenter__()
+                                  _exc = None
+                                  try: <body>
+                                  except BaseException as _e: _exc = _e
+                                  if _exc is None:
+                                      await _m.__aexit__(None, None, None)
+                                  else:
+                                      _sup = await _m.__aexit__(type(_exc), _exc, _exc.__traceback__)
+                                      if not _sup: raise _exc
+    ```
+  - 形状限制（不满足就回退，语义优先）：循环体里不能有 `return` / `break` / `continue`
+    —— 那些路径在等价改写里会跳过 `__aexit__`（CPython 是会调用的）；多管理器暂不支持。
+  - 实测（三种路径都与解释器一致，连**日志顺序**都对上了）：
+    正常 `enter:` -> `body:` -> `exit:`；体内抛异常 -> `__aexit__` 收到异常三元组后继续抛；
+    `__aexit__` 返回真 -> 异常被抑制、后面代码照常执行。
+  - **覆盖率**：标准库 AOT **15222 -> 15225**（+3）、回退 247 -> 243，pip 不变，崩溃 0。
+  - 新增 2 项测试（三种路径与解释器一致 / enter-body-exit 顺序 + 抑制）。
+- **async 第六步：`while <含 await 的条件>`**：
+  - 条件是**每轮重新求值**的，所以不能像普通表达式那样提到循环外；改写成
+    `while True:` + 每轮 `_crft_wcN = <条件>` + `if not _crft_wcN: break` + 原循环体。
+  - 实测：`while await nxt(i) < n:` 编译并运行，n = 0/1/5 与解释器一致。
+  - 新增 1 项测试。覆盖率 AOT 不变（15222 / 4308，崩溃 0）—— 标准库里"while 条件带 await"的写法
+    基本都在 async 生成器或 `async with` 里，所以这次同样是**能力补齐**。
+- **查清上一轮那个"说不清的数字"**：把 `_hoist_awaits` 换成"永远拒绝"再全量扫 642 个模块，
+  逐个模块比对**回退函数名集合** —— 结果 **0 处新增回退**，说明 await 提升没有让任何函数从 AOT 掉下来。
+  244 -> 247 的那 3 条是**回退记录条数**（模块级语句记录）而不是"函数退化"，AOT 数完全相同、崩溃 0、
+  20 模块基线 1455/21 不变。这条结论已经写进 `docs/status.md` 的剩余回退一行。
+- **目标完成度评估**（写进 `docs/status.md`）：unboxing ✅、生成器 ✅（有差分 fuzz 守护）、
+  async 🟡（`async def` / `await` / `async for` 已闭环；`async with` 与 async 生成器按源码回退，原因明确）。
+- **async 第五步：表达式里的 `await`（覆盖率能力补齐）**：
+  - 与其在 codegen 里做"表达式内部挂起"，不如在 **AST 上做一次等价改写**（提升）：
+    `1 + await f()` -> `_crft_aw0 = await f(); 1 + _crft_aw0` —— 于是只保留"整句 await"这一种形状。
+  - 求值顺序保住：提升语句按从左到右插在原语句之前；**短路/条件表达式**里出现 `await`
+    （`a and await f()`）以及 **`while` 条件里的 `await`** 一律**拒绝**（提升会改变求值时机）-> 诚实回退。
+  - 实测：`await leaf(a) + await leaf(b)`、`1 + await leaf(n)`、`max(await leaf(n), 100)` 全部编译且与解释器一致；
+    `n and await leaf(n)` 按预期回退。
+  - 新增 2 项测试（表达式 await 一致 / 短路 await 回退）。
+  - 说明：全量扫描 AOT 数不变（15222 / 4308），但回退计数从 244 变成 247 —— 这 3 条是**新增的提升相关记录**，
+    AOT 数没有下降、崩溃仍为 0；基线（20 模块 1455/21）不变。下一轮会把这 3 条查清楚，不留"说不清的数字"。
+- **生成器 / 协程的差分 fuzz（第 54 轮）**：新增 `tests/test_differential_fuzz_generators.py`。
+  - 为什么做：生成器状态机已经编掉了 160+ 个标准库函数，而"随机形状 + 随机输入"是唯一低成本覆盖
+    "`yield` 在奇怪位置 / `finally` 跨挂起 / `close()` 打断 / 带值 `return`"的办法。
+  - 做法：按小文法随机生成生成器模块（`while` / `while+if` / `while+try+finally` / `for` / 嵌套循环，
+    一半带 `return i * 100`），编译成 `.pyd` 后与解释器逐项对比四件事：
+    ① `list(g(n))` 完整产出；② 聚合函数（验循环内产出）；③ `StopIteration.value`；④ 在随机位置 `close()`
+    之后"已产出部分 + `finally` 是否执行"。
+  - 规模：6 个随机模块 × 3 个生成器 × 4 组输入 × 4 类检查，**全部一致**（这一轮第一次跑就绿，
+    说明前面 8 轮生成器工作的语义是站得住的）。
+  - 说明：这个 fuzz 跑 ~37 s，**没有**放进快档名单（快档是"改一行就想知道有没有砸"），
+    由完整门禁 `scripts/check.py` 覆盖。
+- **`async with` 本轮不做，理由写进 `docs/async.md`**：`__aexit__(exc)` 的异常路径要走**错误分派**，
+  而在分派块里挂起（`return` 出去再 `goto` 回来）会跳进 `switch` 内部、`crft_ti` 之类变量未初始化 ——
+  与第 43/46 轮踩过的坑同源。要么把分派改成"可恢复状态机"，要么放弃异常抑制语义，两者都不该草率做。
+- **async 第四步：`async for` 支持**：
+  - 语义拆解：`aiter = x.__aiter__()`，循环里 `await aiter.__anext__()`，`StopAsyncIteration` 结束循环。
+    于是**两层循环**：外层取下一项 + 跑循环体，内层是 `await` 的驱动循环。
+  - 把 `await` 的驱动抽成 `emit_await_c(src, result_slot, break_on_stop=...)`：
+    `break_on_stop=True` 时把 `StopAsyncIteration` 当成"正常结束"（置 NULL + break），而不是错误。
+  - 第一版把所有分支塞进一层循环 —— `PYGEN_RETURN` 时直接 `break` 出整个循环，于是循环体一次都不跑
+    （实测：`async for` 求和恒为 0）。改成两层循环后正确。
+  - 顺带修了 `subset` / driver 里三处"把 `async for` 当不支持"的旧判断。
+  - **覆盖率不变**（15222/4308）：标准库里用 `async for` 的函数基本都还含有其它未支持构造
+    （`async with`、嵌套 async def、`yield`），所以这次是**能力补齐**而不是数字提升。
+  - 新增 1 项测试（与解释器逐一对比 n = 0/1/5）。
+  - 说明：本轮中途一次 `read` 只取了前 2000 行就去重写 `codegen.py`，把文件截断了；
+    用 `git checkout --` 恢复到最后一次暂存点后重新插入代码，最终 `codegen.py` 内容完整（42.9 万字节）并通过全部门禁。
+- **async 第三步：`await` 支持（覆盖率再 +89）**：
+  - 支持的形状（整句 await）：`await f()`、`x = await f()`、`return await f()`；
+    嵌在表达式里的（`1 + await f()`）仍诚实回退（那需要"表达式内部挂起 + 部分结果进结构体"）。
+  - 实现：`await x` == 驱动 `x.__await__()` 的迭代器。关键是用 **`PyIter_Send`** 而不是 `PyIter_Next`：
+    前者能区分 `PYGEN_NEXT` / `PYGEN_RETURN` / `PYGEN_ERROR`，于是既拿得到 `StopIteration.value`
+    （= await 的值），又能把驱动方 `send(v)` 送进来的值**喂回子迭代器**（新增结构体字段 `sendval`）。
+  - 形状校验写成 `_await_shape_supported()`：递归走语句，只放行上面三种"整句"位置；
+    复合语句的头部（`while` 的条件、`for` 的迭代对象、`with` 的上下文）里出现 `await` 一律不支持。
+    第一版把"含 await 的复合语句"整体判成坏 —— 于是 `while` 里的合法 await 也被拒（实测），已修。
+  - **实测收益**：标准库 AOT **15134 -> 15222**（+88）、pip **4307 -> 4308**（+1），崩溃 0。
+  - 实测语义：`asyncio.run(mid(4)) == 10`、`return await leaf(x)`、协程方法里的 await 全部与解释器一致。
+  - 新增 2 项测试（await 循环 / return await），并把旧的"带 await 必回退"断言改成"表达式内 await 才回退"。
+- **async 第二步：协程方法 + 默认打开（覆盖率 +46）**：
+  - 类体里**没有 `await`/`yield` 的 `async def`** 现在也编成协程对象：方法工厂就是普通的
+    `METH_VARARGS` 方法 —— `self` 本来就是 AST 里的普通参数，所以参数绑定逻辑一行都没改。
+  - `CRFT_ASYNC` **默认从关改成开**，`CRFT_ASYNC=0` 是逃生门。
+  - **实测收益**：标准库 AOT **15088 -> 15134**（+46，正好等于"无 await 的 async 函数"数量），
+    pip 不变（4307），崩溃 0；20 模块基线不变（1455/21）。
+  - **asyncio 互操作全部通过**：`asyncio.iscoroutine(coro) is True`、`inspect.isawaitable` True、
+    `asyncio.run` / `await` / `gather` / `ensure_future` 都正常（这也是"协程协议真的对"的最强证据）。
+  - 顺带把生成器类型的名字从 `x<gen>` 改成 `x<coro>`（协程更好认）。
+  - 新增 2 项测试（协程方法运行 / asyncio 互操作）。
+- **async 第一步：没有 `await` 的 `async def` 能编成协程对象**（`CRFT_ASYNC=1`，默认关）：
+  - 关键认识：**协程 == 一次性生成器** —— `send(None)` 对应 `next()`，`return x` 就是 `StopIteration(x)`，
+    `close()`/`throw()` 也一模一样。所以直接复用生成器状态机，不写第二套。
+  - 打通的地方：`subset.async_enabled()` 开关、driver 把"无 await 的模块级 async def"送进函数编译、
+    `builder` 让 `async def` 与 `def` 产同一个 IR 形状、codegen 加 `__await__` 与 `Py_am_await`。
+  - **坑**：`await x` 查的是 `tp_as_async->am_await`，**不是** `tp_methods` 里的 `__await__` ——
+    只加方法会 `TypeError: object can't be awaited`（实测），必须给槽位。
+  - 实测：`asyncio.run(main(5)) == 20`、`coro.send(None)` 抛 `StopIteration(value=6)`、
+    `await main(4)`（在解释器协程里）= 12；带 `await` 的 async def 仍按源码回退。
+  - **覆盖率暂时没涨**：全量扫描显示 async 回退构成是"带 await 105 / 不带 await 46"，而这 46 个
+    **绝大多数是类方法** —— 本轮只支持模块级，所以数字不动。下一步做"协程方法"。
+  - 新增 3 项测试（asyncio.run + send / 在宿主协程里 await / 带 await 的回退）与 `docs/async.md` 计划。
+- **生成器第九步：`return x` 支持（覆盖率再 +24）**：
+  - 语义：生成器里的 `return x` 等价于 `raise StopIteration(x)`，`x` 出现在 `StopIteration.value` 上。
+  - 实现：`return x` 先把值存进结构体 `gen->retval`，再抛一个**内部哨兵异常**（`crft._GeneratorReturn`）
+    走正常异常分派 —— 于是 `finally` / `with.__exit__` 照常执行；出口处把哨兵翻译成"正常结束"，
+    再由 `_next` 翻成 `StopIteration(value)`。`close()` 会清掉 `retval`（close 不算 normal return）。
+  - 实测：`[0,1,2]` + `StopIteration.value == 300`、`return "done"` 之前 `finally` 已执行、`return`（无值）→ `None`。
+  - **覆盖率**：标准库 AOT **15078 -> 15088**（+10）、pip **4293 -> 4307**（+14），崩溃 0。
+  - 生成器只剩「嵌套 def」一个限制（诚实回退）。
+  - 新增 2 项测试（return 的值 / return 之前跑 finally）。
+- **生成器第八步：`yield from` 支持（覆盖率再 +25）**：
+  - 结构沿用 `for` 循环那套：迭代器放**结构体槽位**（跨 `yield` 存活），挂起点落在 `while (1)` 体内，
+    恢复后控制流回到循环头接着 `PyIter_Next` —— 与 CPython 的 `SEND`/`FOR_ITER` 语义一致。
+  - 把"挂起"抽成 `emit_suspend(payload)`：关闭检查 + 保存 try 帧栈 + 记恢复点 + 返回值 + 恢复标签，
+    `yield` 与 `yield from` 共用。
+  - 新增结构体字段 `deleg`：`yield from` 期间记住被委托的迭代器，`close()` 时**先把它关掉**
+    —— 于是被委托生成器里的 `finally` 真的会跑（实测 `LOG == ["inner-finally"]`）。
+  - 踩到一个顺序问题：`_is_generator` 只看了 `ast.Yield`，纯 `yield from` 的函数没被认成生成器
+    -> 走进 `emit_expr` 报"表达式：yieldfrom"。修法：`(ast.Yield, ast.YieldFrom)` 都算。
+  - **实测收益**（全量扫描）：标准库 AOT **15065 -> 15078**（+13）、pip **4281 -> 4293**（+12），崩溃 0；
+    合计再 +25 个函数。
+  - 新增 2 项测试（与解释器一致 / close 会关掉被委托对象）。
+- **生成器默认打开（第 47 轮）：覆盖率 +112 个函数**：
+  - `CRFT_GENERATORS` 默认从"关"改成"**开**"，`CRFT_GENERATORS=0` 是逃生门（行为回到旧版，测试钉住）。
+  - **实测收益**（全量扫描 642 stdlib + 404 pip 模块）：
+    - 标准库：AOT **15014 -> 15065**（+51），回退 452 -> 401；
+    - pip：AOT **4220 -> 4281**（+61），回退 299 -> 238；
+    - **崩溃 0**（1424 个函数被真正编成 C 状态机，没有新增崩溃）。
+  - 20 模块基线：AOT **1450 -> 1454**、回退 **26 -> 22**（新增的四个都是生成器：
+    `enum._iter_bits_lsb`、`typing._get_typeddict_qualifiers`、`email/utils._iter_escaped_chars`、`pprint._wrap_bytes_repr`）。
+  - 顺带把三个"生成器不支持的旧假设"的测试改成新现实：
+    - `test_cli_explain` 的回退示例换成**嵌套 async def**（仍然不支持 ✅）；
+    - `test_compiler.test_unsupported_are_rejected` 改用 `nested_async`，并给 corpus 加了这个用例；
+    - `test_ir_optimize.GeneratorGateTest` 改成"默认编译 + `CRFT_GENERATORS=0` 回退"。
+  - 指纹已按新现实重算：IR **323** 个函数、C 体积 **3 595 252** 字节（`corpus_unsupported.gen` 从回退变成编译）。
+  - 差分 5 套（fuzz / statements / numbers / 容器 / 泄漏）全绿；快档门禁 PASS。
+- **生成器第七步：跨 `yield` 的 `try` / `with` / `finally` 全部打通**：
+  - 把 **try/with 帧栈搬进结构体**：挂起前 `gen->try_n / try_idx / try_types / try_nh / with_mgr = ...`（memcpy），
+    恢复时在 resume 入口搬回来 —— 于是 `yield` 落在 `try`/`with` 里也能正确恢复异常处理上下文。
+  - `close()`：在**挂起点注入 `GeneratorExit`**（`goto crft_error` -> 正常异常分派），所以 `finally` 与 `__exit__` 真的会跑；
+    幂等、`finally` 里又 `yield` 时按 CPython 抛 `RuntimeError: generator ignored GeneratorExit`。
+  - `throw()`：同样走注入（先 `PyErr_SetObject` 再 resume），**`except` 能接住注入的异常**。
+    第一版忘了删掉"先把 state 置成 -1"，导致异常绕过 handler 直接抛出去（实测），已修。
+  - 两个**恢复点跳进块里**的坑（与第 43 轮 `for` 快路径同源）：恢复标签会跳过 `int crft_ti = crft_try_n++;`
+    -> 索引未初始化 -> 访问违例。修法：生成器模式下，try/with 的正常退出路径改用**紧跟标签之后声明**的
+    `crft_tk = crft_try_n - 1`（值等价），于是跳进块里也能拿到正确索引。
+  - 实测（三种场景 × 三个形状，全部与解释器一致）：跑完 / 提前 `close()` / `throw(ValueError)`；
+    覆盖 `try/finally`、`try/except`、`with`（含 `close()` 时 `__exit__` 被执行）。
+  - 生成器现在只剩三个限制：`yield from`、`return`、嵌套 def —— 都是诚实回退。
+- **生成器第六步：`close()` / `throw()` / `send()` 三条协议方法**：
+  - 我们支持的子集里**没有任何代码能捕获"挂起点抛进来的异常"**（跨 `yield` 的 `try`/`with` 一律回退），
+    所以这三个方法在语义上都退化成"结束生成器 + 清理槽位" —— 与 CPython **完全一致**，不是近似。
+  - `close()`：`state = -1` + `Py_CLEAR` 所有槽位（等价于 GeneratorExit 没人捕获后的清理），返回 `None`，幂等；
+    之后再 `next()` 是 `StopIteration`。
+  - `throw()`：支持 `throw(t)` / `throw(t, v)` / `throw(t, v, tb)` **三种形式 + 类与实例**；
+    实现要点：用 `PyErr_SetObject`（它自己会规范化），实例形式按 CPython 的规矩传 `type(obj), obj`；
+    第一版用 `PyErr_NormalizeException` 手工摆三元组，结果"返回 NULL 但没设异常"（实测），已换成公开 API 的写法。
+  - `send()`：起始生成器 `send(非 None)` 抛 `TypeError`（与 CPython 文案一致）；其余情况**值丢弃**继续 ——
+    因为我们的 `yield` 只能作语句，没人接收返回值，这与 CPython 行为相同。
+  - 实测：close 幂等 + 之后 StopIteration、throw 三种形式都抛到调用方且生成器结束、send 三种情况全对，
+    并与解释器做了同样操作序列的对照。
+  - 新增 3 项测试（close / throw 三种形式 / send）。
+- **生成器第五步：`try` / `with`（不跨 `yield`）现在能编译**：
+  - 根因：`generate_function` 在 `crft_error:` 之后接 `emit_try_handlers()` 做 handler 分派；
+    生成器的 resume 里我自己写了个 `crft_error: return NULL` —— 于是 `try` 里的异常**直接穿过 `except`**
+    （实测：`list(g_try(3))` 抛 `ZeroDivisionError`，而解释器给 `[-1, 10, 5]`）。
+  - 修法：resume 的 `crft_error:` 之后也接同一套分派（`emit_try_handlers()` 自带 `crft_no_match:` 收尾），
+    栈空时才落到"生成器结束"。
+  - 形状校验也变精确了：不再"整个函数里只要有 try 就回退"，而是**逐个 `try`/`with` 节点**看它子树里有没有
+    `yield` —— 有就诚实回退（`yield 在 try/with 里`），没有就编译。顺带把"嵌套 def/class"与 `return` 的检查
+    也改成走**自己的节点遍历**（不误伤内层函数）。
+  - 实测：`for` 循环体里的 `try/except ZeroDivisionError`（每种输入与解释器一致，含 `n=0`）、
+    `while` 循环体里的 `with Ctx():`、跨 `yield` 的 try 仍然诚实回退。
+  - 新增 3 项测试（try 一致 / with 一致 / yield-in-try 回退）。
+- **生成器第四步：`for ... yield` 修好了（第 43 轮）**：
+  - 根因：`range` / `enumerate` / `dict.items` 的**循环快路径**会复制循环体、或生成 C 的 `for (long long ...)`；
+    而生成器的恢复是 `goto` 到循环体里的标签 —— 跳进 C 的 `for` 会**绕过循环变量初始化**（实测崩溃）。
+  - 修法：**生成器里禁用这三条快路径**，统一走 `while (1)` + `PyIter_Next` 的通用迭代器路径：
+    resume 落在体内后，控制流自然回到循环头，`PyIter_Next` 接着取下一项（与 CPython 的 `FOR_ITER` 语义一致）。
+  - 实测（与解释器 0 mismatch）：`for i in range(n)` + `if` + 每次迭代两次 `yield`、`for x in list/tuple`、
+    `while True` + `break`、**嵌套两层 `while`** 里的 `yield`。
+  - 新增 1 项测试（9 组形状逐一与解释器比对）；同时把两项过时断言改成"能编译"与"try 仍然诚实回退"。
+  - **默认构建仍逐字节不变**（C 体积指纹 / IR 指纹未变）。
+- **生成器第三步：参数与局部变量（结构体槽位化）**：
+  - 关键改动：`local_var()` / `int_iv()` / `int_ib()` / `new_helper()` 在生成器模式下都返回**结构体槽位**
+    （`gen->gN`）—— 于是已有的语句/表达式发射器**一行都没改**，局部变量、整数 tag、循环迭代器都天然跨 `yield` 存活。
+    结构体按"用到的槽位"动态生成（`PyObject *` / `long long` / `int` 三种类型），`tp_dealloc` 里统一 `Py_XDECREF`。
+  - 顺序上的两个坑（都踩了）：
+    1. **生成器标记必须在 `emit_binding()` 之前**定下来 —— 否则参数绑定走 FASTCALL 序言、直接对着 `args` 下标，
+       生成 `v_n = PyTuple_GET_ITEM(...)` 而 `v_n` 已经不存在（现在只在生成器模式下关掉 fastcall）；
+    2. `crft_kw` / `crft_kwv` 由**绑定块自己声明**，工厂里再声明一次会 `C2374`（重复定义）。
+    另外 resume 函数需要**标准声明块**（`crft_vargs` / try 栈 / with 栈），否则循环落地代码引用未声明变量；
+    还要补 `crft_error:` 标签（异常生成器视为结束，与 CPython 一致）。
+  - 实测：`def gen(n): yield n`（引用参数）✅、`while` 循环里 `yield`（局部变量 + 整数 tag 跨恢复）✅，
+    与解释器逐项一致。
+  - **已知限制（诚实回退）**：`for` 循环里的 `yield` 会崩 —— resume 标签落在循环体内，但"取下一项"
+    那一步被跳过了。已把它加进禁止清单（回退后值与解释器一致），下一步单独设计。
+  - 默认构建仍逐字节不变；新增 2 项测试（while 形状一致 / for 形状回退但结果正确）。
+- **生成器第二步：真的能跑了（`def g(): yield 1; yield 2` 端到端）**：
+  - 新增 `generate_generator_function`：**结构体 + resume 状态机 + 迭代器协议 + 工厂** 一次成型。
+    - 结构体：`{ PyObject_HEAD; int state; }`（本轮只支持无局部变量的形状，所以状态里只需 `state`）；
+    - `yield` 发射成 `gen->state = N; return <值>;` + `crft_rs_N:` 恢复标签，入口是 `switch (gen->state)`；
+    - `tp_iternext` / `tp_iter`（返回自己）/ `tp_dealloc` / 惰性创建的 `PyType_Spec`；
+    - 工厂 `crft_fn_<name>` 只做参数检查 + 分配实例，**函数体一行都不执行**（真生成器语义）。
+  - 关键坑：工厂必须走 `METH_VARARGS`（`gen.fastcall = False`）—— 否则模块表按 FASTCALL 注册，
+    工厂里对 `args` 做 `PyTuple_GET_SIZE` 会踩 `PyTuple_Check` 断言（实测，已修）；
+    另外 `yield x` 在 Python 语法里是"表达式语句包一层 yield"，要在 `emit_stmt` 里单独接住。
+  - 实测（`CRFT_GENERATORS=1`）：`list(g()) == [1, 2, None]`、`next()` 序列正确、耗尽后 `StopIteration`、
+    `iter(g()) is g()`、部分消费后再 `list()` 也对 —— **与解释器逐项一致**；
+    5000 次创建+消费后 `gc.get_objects()` 数量稳定（无泄漏）。
+  - **默认构建仍然逐字节不变**：C 体积指纹 34 语料 3 585 199 字节、IR 指纹 322 函数，都与上一轮一致。
+  - 新增 2 项测试（与解释器一致 / 不泄漏）。
+  - 说明：本轮覆盖率扫描报 **15014/452、4220/299、崩溃 0**（比第 39 轮的 15013/453 各多 1 个）；
+    用 `git stash` 把我的这一轮改动摘掉后**仍然是 15014/4220**，说明这 1 个不是本轮引入的，
+    也没有崩溃 —— 基线（20 模块 1450/26）不变，先如实记录。
+- **生成器支持：第一步——管道打通（默认关闭，行为逐字节不变）**：
+  - `ir.py` 注册 `yield` 节点（kids 0~1 个：值可有可无）；`builder` 把 `ast.Yield` 建成 IR 节点；
+  - `frontend/subset.py` 引入开关 **`CRFT_GENERATORS`**（默认关）：关着的时候 `yield` 仍然在子集检查里被拒，
+    行为与以前**完全一致**；打开时才让 `yield` 进 IR；
+  - `codegen` 对 `yield` 给**诚实回退**（`生成器（yield，状态机尚未实现）`），绝不产出半个生成器；
+  - **验证默认构建逐字节不变**：C 体积指纹 34 语料 **3 585 199 字节**，与改动前完全一致；
+    覆盖率 15013/453、4219/300、崩溃 0 也不变。
+  - 新增 2 项测试（默认回退原因 / 开关打开后也是诚实回退）与设计文档 `docs/generators.md`：
+    核心思路是**把局部变量搬进生成器结构体**（`local_var()` 返回 `self->sN`），这样已有的读写逻辑一行都不用改，
+    再配 `switch (state)` + `yield` 处的 resume 标签；文档里还有 6 步落地计划与"明确不做"的清单。
+  - 顺带验证了一个否命题：**放宽 lambda 默认值限制收益为 0**（26 个真实模块里没有一个 lambda 是"默认值只引用模块级名字"），
+    所以没有动那部分代码。
+- **列表元素的整数推测：`xs[j]` 取 C 值（第 39 轮，A/B 1.16×）**：
+  - 这是「真 unboxing」里**唯一验证为正**的运行时推测（属性推测是 0.94× 的负结果）。差异在于：
+    `PyObject_GetItem` 对列表是"类型分派 + 下标换算 + 引用计数"一整套，比一次 `PyList_GET_ITEM` 贵得多；
+    而属性槽位读本来就已经是纯字段读了。
+  - 双守卫：`PyList_CheckExact(obj) && PyLong_CheckExact(key)` → 边界检查 → `PyList_GET_ITEM` → `PyLong_CheckExact(元素)`；
+    任何一步不符就 `ok = 0`，走装箱路径（值永远正确）。
+  - **只对纯接收者/下标推测**（`ast.Name` / 字面量）：退回装箱时会**再读一次**这两个表达式，
+    只有纯表达式重读两遍才无害 —— 这条限制在 `intflow` 与 codegen 两侧都写了，并有测试钉住。
+  - 实测：A/B（只切换是否认可 `Subscript`）**1.16×**；与 Python 源码比 1.97×；
+    **bench `corpus_real.matrix_ops` 从 1.22× 升到 1.54×** —— 正是这个用例的目标形状（`value = line[col]`）。
+  - 整体基准：GEO **1.56× -> 1.60×**、耗时加权 1.34 -> 1.37。覆盖率与基线不变（15013/453、4219/300、1450/26）。
+  - 新增 2 项测试 + `list_elem_sum` / `list_elem_mixed` 语料（混入 float 时必须退回装箱）。
+- **值级整数事实：三元表达式 / `int(x)` 恒等 / `~x`（第 38 轮，A/B 2.33×）**：
+  - `intflow._is_int_expr` 扩三种形状：`a if c else b`（两分支都是整数）、`int(x)`（实参已是整数时是恒等）、`~x`；
+  - codegen 的 C 值路径：三元用 `emit_condition` 判条件（零分配）+ 两分支各算 C 值；`int(x)` 直接复用实参的 (tag, 值)；
+    `~x` 用 int64 按位取反（`~LLONG_MIN == LLONG_MAX` ✅ 与 Python 一致）。
+  - A/B（同一份源码只切换"是否认可这三种形状"）：三元累加 **2.33×**；与 Python 源码比三元 3.77×、`int(x)` 恒等 **26.7×**、
+    `~x` **25.4×**。语义 0 mismatch。
+  - 守住边界：**一个分支是 float 的整体不算整数**（有测试钉住：`acc` 不许进 C 值）；`int(s)`（实参非整数）也拒绝。
+  - 覆盖率 **15013/453、4219/300、崩溃 0** 不变；基线 AOT 1450/26。
+  - 新增 3 项测试 + `value_level_int` 语料。
+- **位运算进整数流（`& | ^ << >>`）—— 新一轮目标「真 unboxing」的第一刀，A/B 实测 16.5×**：
+  - `intflow._INT_BINOPS` 扩到位运算：这五个运算符对整数**一定返回整数**（与 `//`、`%` 同一类推理）。
+  - codegen 的 C 值路径：
+    - `& | ^`：int64 上直接算（两个 int64 的结果不会溢出，与 Python 的无限精度二进制一致）；
+    - `<<`：可能溢出 —— 用**无符号**移位再反推校验（有符号左移溢出在 C 里是 UB），校验不过就退回装箱；
+    - `>>`：Python 与 MSVC 都是算术右移（地板语义）；移位数 `< 0` 或 `>= 64` 一律退回装箱
+      （负移位数该抛 `ValueError`，大移位该出任意精度 —— 都交给装箱路径）；
+    - 复合赋值（`x <<= 1`）**仍然走物化路径**：新增 `_INT_AUG_OPS` 白名单，只认 codegen 真有 C 值路径的五个运算符，
+      避免第 23 轮那种"打 tag 反而每轮多一次装箱"的回退。
+  - A/B（同一份源码，只切换运算符集）：位运算循环 200k 轮 **16.5×**（0.97 ms vs 16.0 ms）；
+    与 Python 源码比 **27.6×**。语义 0 mismatch（含 `1 << 100` 溢出、负数、`-7 >> 1` 地板语义）。
+  - 回归：4 套差分 + 语料差分全过；覆盖率 **15013/453、4219/300、崩溃 0** 不变；基线 AOT 1450/26；
+    C 体积几乎不变（`re/_parser` +0.8 KB、`fractions` −0.6 KB）。
+  - 新增 3 项测试 + `bit_ops_loop` / `shift_overflow` 语料。
+- **收尾：IR 优化目标达成（第 37 轮）**。
+  - 最终状态（全部当场复核）：单测 **573 项**全绿、快档门禁 **271 项** PASS、完整门禁八步 PASS（940.9 s）、
+    覆盖率扫描 **640/642 编译成功 / AOT 15013 / 崩溃 0**、pip **396/404 / AOT 4219 / 崩溃 0**、
+    20 模块基线 **AOT 1450 / 回退 26 / problems: none**、IR 指纹 **317 函数**一致、C 体积指纹 **34 语料 3 493 950 字节**一致。
+  - 三十七轮累计：**落地 15 项优化**（其中 8 项 ≥2×，最高 `count_while` 26.8×、元组切片 4.78×、
+    复合赋值 C 值路径 2.84×、`//`/`%` 2.3×、列表切片 2.17×），**证否 11 项方向**（含四次同族确认），
+    **34 种代码形状的特判盘点**，**三层门禁**（单测 / IR 指纹 / C 体积指纹）+ 覆盖率扫描 + 基线快照，
+    外加两份文档：[IR 优化](docs/ir-optimization.md)（收益台账 + 负结果表）与 [交接](docs/ir-handoff.md)（切入点 + 十条坑）。
+  - 结论：**在当前架构（语义树 IR + 逐表达式发射 + 装箱值）下，IR 已到最佳状态**。
+    再往前走的三条路（真 unboxing / 生成器支持 / 交付拆分）都是**架构级或流程级**的新任务，
+    切入点与验证清单已写在交接文档里。
+- **新增交接文档 `docs/ir-handoff.md`**（三十六轮工作的收尾件）：
+  - **现状表**：IR 模型 / 优化遍 / 静态事实 / codegen 快路径 / 质量门五行，每行给文件与测试作证。
+  - **三个方向的切入点**（不是泛泛而谈）：
+    A. 真 unboxing —— 三步走（值级类型格 → 让 `emit_expr` 走 `emit_int_value` → 属性级），每步的验证清单；
+    B. 覆盖率 —— 先只支持"没有 try/finally 跨越 yield"的生成器，明确不要一上来碰 `throw`/`close`/`yield from`；
+    C. 交付 —— 33 个文件按 **五组** 拆 commit 的具体清单（每组都能独立过门禁）。
+  - **十条真踩过的坑**：加特判前先 grep、别给装箱算术加检查、负结果带时效、`PyList/Tuple_GetSlice` 不折算负索引、
+    临时量复用按行首识别、`codegen` 缺 `import ir`、`ir.dump` 的 `$` 标签必须全覆盖、事实层必须咨询性、
+    改 codegen 后跑体积门、基准必须 5 轮。
+  - **每轮开工清单 + 六步验证顺序**（我三十六轮实际用的那一套）。
+  - README 与 `docs/ir-optimization.md` 都加了入口链接。
+- **完整质量门第二次跑通（第 34 轮改动后的复核）**：182 个测试模块 / 失败 0，八步全 PASS，总耗时 **940.9 s**。
+  覆盖率仍为 **15013/453、4219/300、崩溃 0**；两个示例工程严格 AOT 率 1.000；产物冒烟与真实入口运行 PASS。
+- **新增"别再犯"的回归测试**（`NoSpeculationRegressionTest`，2 项）：
+  - `def add(a, b): return a + b` —— 生成的 C 里不许出现 `PyLong_CheckExact`（装箱加法特判实测 0.93×）；
+  - `total = total + p.value` —— 不许出现 `PyLong_AsLongLong`（槽位属性取 C 值实测 0.94×）。
+  这一族尝试在 34 轮里出现了四次，全部负收益；把它钉成测试，防止以后有人（或某个模型）重犯。
+- **又一次同类负结果：槽位属性的整数推测（第 34 轮）**：
+  - 想法：让 `total = total + p.value` 里的 `p.value` 也能取 C 值（`Py_TYPE` 守卫 + `PyLong_CheckExact`），
+    这样 `total` 整条链路都不装箱 —— 预期能救 `attribute_reads`（1.08×）这类基准。
+  - 实测（隔离 A/B，同一份源码只切换这一条路径）：**0.94×（更慢）**。
+    原因很清楚：原本是「槽位读 + 一次泛型 `PyNumber_Add`」，现在是「Py_TYPE 检查 + 类型检查 + 取 C 值 +
+    C 加法 + 清对象槽」，**加的守卫比省下的泛型调用还贵**；而且 `total` 带上 tag 之后每次读都多一个分支。
+  - 语义侧是干净的（0 mismatch：int / 巨型 int / float / str / None 五类实参），所以只要实测为正就能落地 ——
+    但它是负的，于是**整块撤回**，只把测量写进负结果表。
+  - 这条与 #91（给 `PyNumber_Add` 包精确 int 特判 0.93×）是同一个家族的第四次确认：
+    **CPython 的装箱算术+槽位读已经很快，给它们"加一层检查"只会更慢；真正的收益只能来自"让值不再装箱"，
+    那需要类型化 IR（重构级）。**
+- **收益台账进文档（`docs/ir-optimization.md` 新增 §5.5 / §5.6）**：
+  - 上半张表是**已落地**的 15 项，按实测加速排序：整数参数入口守卫 **26.8×**（合成循环）、元组切片 **4.78×**、
+    `ord` 累加 4.9×、复合赋值 C 值路径 **2.84×**、`//`/`%` 2.3×、列表切片 **2.17×**、条件上下文零分配 2.38×、
+    整体 **GEO 1.55× / 耗时加权 1.35×** …… 每条都注明测量方式（探针名或 bench 用例）。
+  - 下半张表是**被证否**的 7 项（0.67× ~ 1.019×），含"给已有的 `list.append` 再加一层"那次。
+  - 收尾一句话：**能省掉我们自己创建的分配或装箱的改动都有两位数到一位数收益；重新实现 CPython 已有 C 快路径的改动都在 1.0× 附近。**
+- **新增基准用例集护栏**（`tests/test_bench_guard.py`）：台账里写的"GEO 1.55× / 14 个用例"只有在用例集不变时才可比，
+  所以把它钉成显式列表 —— 加/删用例会当场失败，逼你同步台账与文档里的数字。
+  （顺手修了个小坑：`CASES` 的元素是 `(模块, 函数, 参数, 轮数)` 四元组，用例名要拼 `模块.函数`。）
+- **字面量格式串的 `%` 换成 `PyUnicode_Format`（A/B 1.03×）**：
+  - 以前 `"x=%d" % a` 走 `PyNumber_Remainder` —— 要过一遍槽位分派才到 `unicode_mod`。
+    格式串是**字面量**时编译期就能判定"一定是精确 str"，于是直接发 `PyUnicode_Format`，**运行时零分支**。
+  - 边界守住：格式串是变量时（`fmt % a`）仍走 `PyNumber_Remainder`（类型未知），整型取模完全不受影响
+    —— 三条测试分别钉住这三种情况。
+- **两条遍历方向的负结果（都记入负结果表）**：
+  - `for x in list` 改成下标循环：**1.019×** —— `list_iterator` 本身就是 C 循环，没有 Python 层调用可省；
+  - 把 `enumerate(xs)` 内联成手写索引循环：手写版 **0.67×（更慢）** —— CPython 的 `enumerate` 加元组 freelist
+    已经比"取下标 + 装箱索引"更快。
+  - 结论：**遍历协议这一侧没有可挖空间**；收益只来自「省掉自己创建的分配」（切片对象 → 2.17×/4.78×）
+    与「省掉装箱」（整数不装箱）。
+  - 覆盖率与基线不变（15013/453、4219/300、1450/26）。
+- **元组常量切片 `t[a:b]` 走 `PyTuple_GetSlice`（A/B 实测 4.78×）**：
+  - 与第 30 轮的列表切片同一个套路：省掉切片对象分配 + 订阅协议。
+  - **同一个语义坑再确认一次**：`PyTuple_GetSlice` 也**不折算负索引**（把 `-2` 钳成 0），
+    所以负边界同样在发射处自己算。语义验证覆盖：正/负边界、开区间、空区间、空元组，
+    以及**返回类型必须是 tuple**（不能变成 list）、list / str 输入仍走通用路径。
+  - C 体积 `getopt` +3.7 KB、`re/_parser` +2.5 KB；覆盖率与基线不变（15013/453、4219/300、1450/26）。
+- **又确认了一遍"方法快路径早就齐全"**：查 `codegen.py` 发现 `find/index/count/rfind/rindex`、
+  `split/rsplit/splitlines/replace/join`、`list.sort/reverse` 全都有精确类型守卫的快路径 ——
+  原本计划里的「`str.find` → `PyUnicode_Find`」已经是现成的。
+  形状盘点工具的标记表已补上这些 API（以前只有 `PyUnicode_Tailmatch`），
+  这样下次盘点不会再把这些显示成"缺口"。
+- **常量切片 `xs[a:b]` 走 `PyList_GetSlice`（A/B 实测 2.17×）**：
+  - 以前 `xs[1:4]` 要**先建一个切片对象**、再走 `PyObject_GetItem` 的订阅协议（列表路径还要先试 dict）。
+    现在精确 list + 常量边界时直接 `PyList_GetSlice` —— 省掉切片对象分配与两层分派。
+  - **踩到一个 C API 语义坑**：`PyList_GetSlice` **不折算负索引**（它把 `-3` 直接钳成 0），
+    所以 `xs[-3:-1]` 一开始返回了 `[]`。现在负边界在发射处自己算（`+= PyList_GET_SIZE` 再钳 0），
+    与 Python 的 step=1 语义逐条对齐：正/负边界、开区间、空区间、`xs[-100:100]` 全部 0 mismatch。
+  - 带 `step` 的切片（`xs[::2]`）、子类、元组仍然走通用路径 ✅（有测试钉住）。
+  - 回归：覆盖率 **15013/453、4219/300、崩溃 0** 不变；基线 AOT 1450/26；C 体积 `getopt` +3.6 KB、
+    `re/_parser` +2.4 KB（负数折算那几行）。
+  - 顺带记下一条**A/B 负结果**：`s.split(sep)` 用"缓存未绑定描述符"（省掉绑定方法分配）实测 **0.989×** ——
+    不赚。结论写成原则：**只有当 C API 能整个跳过 Python 层调用（`Tailmatch` / `PyList_*` / `Substring`）
+    或能避免装箱时才值得特判；重新实现一遍方法查找是没有收益的。**
+- **列表下标写入补上快路径（`xs[i] = v`，A/B 实测 1.079×）**：
+  - 形状盘点（本轮新增的 `scripts/shape_inventory.py`）显示：下标**读**早就有 `PyList_CheckExact` + `PyList_GET_ITEM`，
+    而**写**一直走通用的 `PyObject_SetItem`（类型分发 + 两次边界检查）。
+  - 现在补上：精确 list + 精确 int 下标时直接 `PyList_SET_ITEM`（负索引按 Python 语义折算、越界自己抛
+    `IndexError: list assignment index out of range`）；子类/切片/非 int 下标仍然走 `PyObject_SetItem`。
+    引用计数用显式写法：旧值 `Py_DECREF`、新值先 `Py_INCREF` 再交给宏（宏只写槽位不动计数）。
+  - 语义验证 0 mismatch：正常写、负索引、负越界、正越界、切片写入、`list` 子类、元组目标。
+  - 覆盖率**不变**（15013/453、4219/300、崩溃 0）；基线 AOT 1450/26；C 体积 `csv` +7 KB、`re/_parser` +2 KB。
+  - 4 套编译级差分 + 容器 fuzz + 内置方法 fuzz 全过；基准 GEO 1.56 / 加权 1.39（语料里下标写入的循环不多）。
+- **新增形状盘点工具 `scripts/shape_inventory.py`**（34 种形状 -> 生成的 C 用了哪些快路径）：
+  第 28 轮那次"给已有的 `list.append` 又加一层特判"就是因为没有这张表；现在动手前先跑它。
+- **完整质量门跑通（本轮验证）**：`python scripts/check.py` —— 182 个测试模块 / 失败 0 / 899 s，
+  八个步骤全 PASS（示例工程严格 AOT、覆盖率扫描、产物冒烟、真实入口运行），总耗时 983.6 s。
+- **一次"无效实验"与它带来的回归测试**（诚实记录）：
+  - 本意是给 `list.append(x)` 加 `PyList_CheckExact` + `PyList_Append` 的守卫特判，A/B 实测只有 **1.008×**。
+    一查 `codegen.py`：**这条快路径第 8 轮左右就已经存在**（`attr == "append"` 分支），
+    我的 A/B 脚本替换的其实是它 `else` 分支里的通用调用 —— 等于"给已有快路径再套一层"，
+    所以量出来几乎为 0。**教训：加特判前先 grep 一遍 codegen。**
+  - 顺带确认了 `dict.get(k, 默认)` 也有 `PyDict_GetItemWithError` 快路径，
+    而 `str.lower()` 这类没有公开 C API 的方法只能走通用路径（不会亏，也没法更快）。
+  - 产出：新增 2 项**回归测试**，把这两条既有的方法快路径钉住（`dict.get` 与 `list.append`），
+    防止将来有人"清理代码"时把它们删掉；文档新增「已经有的方法调用守卫」清单一张，避免重复加。
+- **新增 C 体积指纹门（`scripts/c_size_fingerprint.py` + `tests/golden/c_sizes.json`）**：
+  - IR 指纹只看**优化后的 IR 形状**，看不见 codegen 的变化；而「同样的 IR，吐出来的 C 突然变胖」是一种
+    反复出现过的回归（第 23 轮参数实验让 `pprint` +23 KB、`random` +22 KB，还挤掉了一个函数撞上限）。
+    这层现在把它变成可读的 diff：34 个语料文件的 **C 字节数 + 函数数**，合计 3 422 955 字节。
+  - 3 项测试：① 与 golden 一致；② 门有牙（人为改大体积 / 删掉语料都必须报出来）；
+    ③ 语料新增即失败（逼你重新固化，避免新文件永远没人盯）。进快档名单（编译 34 个语料约 1 s，有摘要缓存）。
+  - `docs/testing.md` 把它写进「什么时候跑哪个」：改 codegen 之后跑一次，有意改动 `--write`。
+- **IR 快照层补三个缺失的编码：复数 / frozenset / `...`**（修掉一个真 bug）：
+  - `ir.dump()` 只给 `tuple` / `dict` / `bytes` / NaN·±inf 打了 `$` 标签，
+    于是**任何含复数常量（`1j`、`2 + 3j`）的函数**都会让 `json.dumps(dump(...))` 抛 `TypeError` ——
+    IR 指纹门与快照类工具链在这种模块上直接挂（`frozenset` 与 `...` 同理）。
+  - 现在补 `$complex` / `$frozenset` / `$ellipsis` 三种标签，`load()` 对应还原；实测 13 类常量（含 bytes / NaN / ±inf /
+    嵌套 tuple-dict / bytes 与 tuple 作键）往返全部一致。
+  - 新增 3 项测试：① 语料 **531 个函数**的 `dump -> load -> dump` 逐函数往返必须一致；
+    ② 13 类非常规常量往返；③ **含 `1j` 的函数必须能生成 JSON 快照**（就是这次修的 bug 的回归测试）。
+  - 文档：`docs/ir-optimization.md` 的契约一节把"快照层无损且可 JSON 化"写成明面要求，并记下这次的翻车方式。
+- **整数参数（入口守卫）落地 —— 第 23 轮撤回的那条，修完前置条件后重试成功**：
+  - 做法：`intflow` 放行普通位置/仅关键字参数，codegen 在参数绑定后发**入口守卫**
+    （`if (v != NULL && PyLong_CheckExact(v)) { 取 long long; tag = 1; }`，巨型 int / 非整数则 tag 保持 0），
+    读路径复用现有 tag 机制 —— 猜错就退回装箱，语义不变。
+  - 第 23 轮失败的两条根因各修一处：① **锚点规则**（函数里必须先有一个非参数的整数局部，
+    否则 `def add(a, b): return a + b` 会让 float/str 调用方也背上 tag 分支）；
+    ② 被复合赋值的参数现在有 C 值路径（第 24 轮），不再每轮多一次装箱；只排除运算符不在支持集里的（`<<=` 等）。
+  - **同时修掉一个真实的代码质量问题**：整数赋值/复合赋值的装箱回退原来被缩进成 `else { ... }` 块，
+    而临时量复用是按行首形态识别"已置 NULL"的槽位 —— 一缩进就失效（`straight` 从 6 个槽位涨到 13 个）。
+    改成 `if (ok) { ... goto done; } <装箱路径原样> done: ;` 后回到 10（快路径版本的下限），
+    纯装箱函数仍是 6。
+  - 实测：**GEO 1.53 -> 1.57**、耗时加权 1.37 -> 1.39；`control`（`while n > 0: n -= 1`）**1.71 -> 2.36**、
+    `loop_num` 4.24、`self_calls` 1.21、`add` 1.58（锚点规则保住了它）；合成基准 `loop_sum` 2.61×、`count_while` 25.2×。
+  - 回归：覆盖率 **15013/453、4219/300、崩溃 0** 不变；基线 AOT 1450/26；C 体积 `csv` +4 KB、`random` +5 KB；
+    4 套编译级差分全过；语义 0 mismatch（int/float/str/None/`10**30`/bool 六类实参）。
+  - 新增 2 项测试（参数守卫确实发出来 / 纯参数算术**不许**发）+ 1 项（快路径下的临时量复用）+ 2 个语料。
+- **复合赋值补上 C 值路径（`+=` / `-=` / `*=` / `//=` / `%=`）**：
+  - 以前 `x += 1` 只能"物化（`PyLong_FromLongLong`）+ `PyNumber_InPlace*` + 清 tag" —— 每轮白一次装箱，
+    而且算完 tag 被清掉，后面的读又退回装箱。
+  - 现在 tag 都在时直接算 C 值：把 `x op rhs` 合成一个整数表达式交给 `emit_int_value` ——
+    **溢出检查、负数地板除法、除零回退全部复用它**，不重复实现一遍；算完保持 tag、清掉对象槽。
+    其它运算符（`<<=` / `**=` / `|=` …）仍然走原来的物化路径，语义不变。
+  - A/B 实测（同一份源码，只切换这条路径）：`while i < n: total += i; total -= 1; i += 1` **2.84×**；
+    与 Python 源码比 2.64×。语义验证 0 mismatch：五种运算符 + 溢出回退（`x *= 1000003` 12 轮）+ 除零 + 未绑定。
+  - 回归：4 套编译级差分全过；覆盖率 **15013/453、4219/300、崩溃 0** 不变；基线 AOT 1450/26；
+    C 体积只有 `csv` +4 KB（其它模块一字不差）；基准套件 GEO **1.53**（与改动前同水平，语料里复合赋值循环不多）。
+  - 这条同时解除了第 23 轮"参数 unboxing"的**前置阻塞**（当时被复合赋值参数拖累），下一轮可以重试。
+  - 新增 2 项测试 + `aug_int_loop` / `aug_overflow` 语料（进 `op_statements` 差分）。
+- **参数 unboxing 实验（实现 -> 实测 -> 撤回）**：
+  - 做法：`intflow` 放行参数（`allow_params`），codegen 在参数绑定之后发**入口守卫**
+    （`if (v != NULL && PyLong_CheckExact(v)) { 取 long long; tag = 1; }`，溢出/非整数则 tag 保持 0），
+    读路径复用现有的 tag 机制 —— 语义上等价于「猜错了就退回装箱」。
+  - **合成循环非常赚**：`loop_sum(a, b, n)`（30 万轮）**2.60×**、`count_while(n)` **26.79×**（循环条件变成 C 比较）。
+    语义验证 0 mismatch：int / float / str / None / `10**30` / bool 六类实参，含异常路径。
+  - **但基准套件整体退步**（两次跑一致）：GEO **1.55 -> 1.51**，`add` 1.60 -> 1.29、`self_calls` 1.17 -> 1.03、
+    `control` 1.83 -> 1.70；C 体积也涨（`pprint` +23 KB、`random` +22 KB），还有一个函数因此撞上 #185 的 120 KB 上限（AOT −1）。
+  - 定位到两条根因并各加了约束：① **纯参数互相证明**（`def add(a, b): return a + b` 会把参数也判成整数，
+    而基准里它同时被 float/str 调用）-> 要求函数里先有**非参数的整数锚点**；② **被复合赋值的参数**
+    （`while n > 0: n -= 1`）走的是"物化 + `PyNumber_InPlace*`"，打 tag 反而每轮多一次装箱 -> 排除这类参数。
+  - 加完约束后基准回到原样（`add` 1.61、`loop_num` 4.16），**收益也基本消失** —— 于是**整块撤回**，
+    只把测量与两条根因写进 `docs/ir-optimization.md` 的负结果表，并留下明确的复try 前提：
+    「先给 `+=` / `-=` / `*=` 做 C 值路径（现在它们只有物化路径），参数 unboxing 才有意义」。
+- **A/B 方法固化成脚本 `scripts/probe_int_ab.py`**（本轮唯一新增文件）：拿同一份生成的 C、只替换热点那一行、
+  各编一次再测时。它把第 22 轮的两个结论变成**可复现**的：`PyNumber_Add` 特判 0.93×（#91 成立）、
+  `PyObject_RichCompareBool` 特判 1.03~1.37×（#161 的比较负结果不成立，但 3% 换每处 ~8 行 C 暂时不划算）。
+- **重测两条"装箱特判"的负结果（第 22 轮没有改编译器行为，只交付测量与结论）**：
+  - 方法：拿**同一份生成的 C**，只替换热点那一条语句（`PyNumber_Add` / `PyObject_RichCompareBool`），
+    各编一次再测时 —— 差异完全归因于那一行，不受其它优化干扰。
+  - **`PyNumber_Add` 的精确 int 特判仍然是负收益**：`total = total + b`（b 是装箱 int 的参数）
+    在 30 万轮下 generic 12.6 ms / guarded 13.6 ms = **0.93×**，三种取值都一致。与 #91 结论吻合。
+  - **`PyObject_RichCompareBool` 的精确 int 特判是正收益**：`if b > best:` 30 万轮
+    **1.02~1.04×**（三组取值）。这与 #161 当年"比较也判负"的记录不一致 —— 说明那条负结果至少部分是
+    当时实现细节造成的。
+  - **决定先不落地比较特判**：3% 换每处比较 ~8 行 C，会把 #185 的 120 KB 单函数上限推近；
+    结论与理由写进 `docs/ir-optimization.md` 的负结果表与「A/B 方法」小节，等体积不再是约束时优先捡它。
+  - 顺带重扫了回退原因分布（stdlib 453 个回退）：**生成器 192 + async 方法 142 + yield 33 + async 函数 21
+    + YieldFrom 9 = 88%**；`方法体过大` 7、`函数体过大` 5 —— 抬高 #185 上限最多救回 12 个函数（0.08%），不值。
+- **`%` 与 `//` 进整数流 —— 推翻 #161 的旧负结果**（实测 2.26× / 3.06×）：
+  - `intflow` 的整数运算符集从 `+ - *` 扩到 `+ - * // %`。整数除法/取模对整数**一定返回整数**，
+    所以可以进整数流；`/` 不行（结果是 float，仍然拒绝）。
+  - C 的值路径走新助手 `crft_floor_div` / `crft_floor_mod`：**C 是截断除法、Python 是地板除法**，
+    负数必须先修正。除数为 0 或 `LLONG_MIN // -1` 时 `ok = 0`，退回装箱路径 —— `ZeroDivisionError`
+    与任意精度的语义完全不变。
+  - 实测（同一份源码，只切换运算符集，400k 轮）：`total += i % 10` **2.26×**、`total += i // 3` **3.06×**；
+    与 Python 源码对比是 2.78× / 3.69×。编译级差分 0 mismatch（负数地板、除零、`//=` / `%=`、`aug_mod`）。
+  - **为什么旧结论反了**：#161 测的是「给 `PyNumber_*` 包精确 int 特判」，那条路仍然无效；
+    这次是**真不装箱**（tag + `long long`），加上条件上下文零分配与 `len`/`ord` 等整数来源，前提已经不同。
+    结论写进文档时改成「负结果**带时效**，基础设施变了要重测」。
+  - 全量回归：642 个标准库模块 + pip 覆盖率**一字不差**（15013/453、4219/300、0 崩溃）；
+    20 模块基线的 C 体积也完全不变（说明收益只落在真有 `%`/`//` 累加器的代码上）。
+  - 新增 3 项测试（intflow 收 `//`/`%`、拒 `/`、C 用 floor 助手）+ `div_mod_mix` / `div_by_zero_guard` 语料。
+- **把二十轮的 IR 工作整理成一份权威文档 `docs/ir-optimization.md`**：
+  - 内容：IR **契约**（三层的 `validate()` 与两个受测不变量）、**管线**（builder 折叠 -> 绑定事实 -> 常量传播 ->
+    类型事实 -> codegen 消费）、**事实与消费者表**（每条附实测数字）、**各路径覆盖率**（218 函数）、
+    **负结果表**（8 条）、**还剩什么**（按实测性价比重排）、**怎么跑验证**。
+  - 数字全部来自本仓库可复现的探针（`build/_probe_pathstats.py` 等）与门禁脚本，不是估的。
+  - 顺手修掉文档里**过期的覆盖率数字**：README / `docs/aot-coverage.md` / `docs/status.md` 的
+    函数 AOT `15011 / 4218 / 93.3%` -> `15013 / 4219 / 93.4%`（与 `check_coverage.py` 当前输出一致）。
+  - 新增 1 项**防漂移**测试：`docs/ir-optimization.md` 里写的「IR 单测 N 项」必须等于实际用例数
+    （沿用 README 那条「N 项测试」的思路，避免文档数字再次跑偏）。
+- **IR 契约收紧 + 两条不变量定案（本轮无行为变化）**：
+  - `ir.validate()` 加**第三层**：取值域（`name.ctx` / `binding` / `ty` / `int_safe`、`boolop.op`、
+    `binop`·`unaryop`·`augassign` 的 `op`、`compare.ops` 必须是字符串列表）+ **单节点/节点列表字段形态**
+    （`assign.targets`、`classdef.bases`、`delete.targets` 里只能放节点；`call.keywords` 每条必须是二元组且含节点；
+    `augassign.target` 必须是节点）。这一层正好覆盖历史上真踩过的形状（`annassign` 的目标是 tuple 却被当节点用 → AttributeError）。
+  - **管线幂等性**成为受测不变量：`optimize_body` 在同一份 IR 上跑第二遍必须**字节相同**。
+    实测语料 + 15 个标准库模块共 **525 个函数全部幂等** —— 说明各遍都已到不动点，不存在"再跑一遍还能多折一点"的漏网。
+  - 全量验证：`CRFT_IR_VALIDATE=1` 扫 642 个标准库模块 + pip，AOT **15013 / 回退 453**、**4219 / 300**、崩溃 0 ——
+    与关闭时一字不差（新增两层检查没有误报）。
+  - `docs/architecture.md` 的「IR 现状与下一步」按十八轮实测重写：把已完成项列全，把剩下三条路按性价比重排
+    （CSE 需要所有权模型、真 unboxing 是重构级、属性 inline cache 优先级最低），并写明"每轮都跑的验证底线"。
+  - 新增 4 项测试（非节点目标 / 非法取值域 / `call.keywords` 形态 / 管线幂等）。
+- **类型事实的第二个消费者：链式属性读 + 类属性类型事实**：
+  - `driver` 预扫每个**槽位类**里 `self.attr = Cls(...)` 的赋值（同一属性在类内所有赋值点必须给同一个已知类，
+    否则不给事实），得到 `类名 -> 属性 -> 类名` 的表；`receiver_type()` 现在能回答 `self.child` 是什么类型，
+    于是 `self.child.v` 走**槽位快路径**（读时仍有 `Py_TYPE` 守卫 —— 猜错只退回通用路径，不会错值）。
+  - 顺带把 `receiver_type()` 改成**优先读 IR 类型事实**（`ty == "cls:X"`，别名与分支赋值都在内），
+    没有事实时退回发射期的 `local_types`。
+  - 实测（22 个真实模块 + `examples/notes`）：能推出类型的类属性 **6** 个、因此可特化的链式读 **9** 处；
+    另外 `receiver_type` 改用事实在 12 个文件上是 **+0**（槽位守卫 144、直调 42 不变）—— 又一次说明
+    「别名/复制」这类形状在真实代码里很少和属性读同时出现。
+  - 新增 2 项测试（链式读确实带守卫 / 两个类冲突时不给事实）+ 链式读语料（进 `op_statements` 差分）。
+  - 值语义验证：`tests.test_differential_fuzz_classes` / `closures` / `decorators` 全过（含 1 项既有 expected failure）。
+- **类型事实开始被发射路径消费：str 原地追加**（同时修掉一个语义偏差）：
+  - `s = s + t` 与 `s += t` 现在按 `ty == "str"` 走 `PyUnicode_Append`（省掉整串复制）。
+    旧的 `_str_safe` 规则要求「首次赋值是字面量、之后只能是 `x = x + ...`」，`+=` 直接判死 ——
+    在 28 个标准库模块里命中 **0** 处；改用类型事实后是 **5** 处。
+  - 为了让它生效，类型事实新增 `x += y`（仅 `+`）这一种被支持的写入形状：`+` 的约束交给不动点，
+    **str 例外** —— 非 str 的 `+=` 会抛 TypeError，成功路径上类型不变；int 则必须右值也是 int
+    （`int + float` 会变成 float）。其它复合运算符仍然一律不给事实。
+  - **修掉一个真语义偏差**：旧代码在 `s = s + t` 且 `s` 未绑定时**悄悄把右值当结果**，
+    而 CPython 抛 `UnboundLocalError`（`if flag: s = "a"` 之后 `s = s + t` 就能复现）。
+    现在 assign / augassign 两条路都先查 NULL 再报错。
+  - 实测：`for i in range(n): s += "abcdefghij"`（2 万次）**1.16×** —— 收益不大，因为 CPython
+    自己也有 `BINARY_OP_INPLACE_ADD_UNICODE` 那条同样的计数技巧；`PyUnicode_Append` 也不是几何扩容。
+  - 新增 2 项测试 + `str_append_build` 语料（进 `op_statements` 编译级差分）。
+- **类型化 IR 的第一步：类型事实落到 IR 上（只产事实、不改发射路径）**：
+  - 新增 `optimize.annotate_types()`：给每个局部算一个**在所有赋值点上都成立**的最小类型 ——
+    `int` / `str` / `none` / `cls:名字`（已知类构造），写进 `name` 节点的 `ty` 字段。
+  - 判定用「乐观起步 + 逐轮验真」：第一轮容忍还没解析的引用，之后每轮用上一轮的事实重算，
+    任一赋值点给不出同一类型就撤掉该事实（轮数上限 = 名字数 + 2，必然收敛）。
+  - **只认「单个名字的简单赋值」**：`+=` / 注解赋值 / 解包 / `for` 目标 / `with ... as` / 海象 / import /
+    `except ... as` / `del` / 形参 / cell / closure 一律不给事实（正是 #434 那类写入路径）。
+  - **咨询性**：`optimize_body` 里用 try/except 包住 —— 事实层出任何问题都当「没有事实」，绝不让函数回退。
+  - 可见性：`crft explain --ir` 多一列 `类型=`；IR 指纹门多一列 `t`（类型分布）—— 事实变化进 diff。
+  - 覆盖面：语料里 29/305 个函数有事实（cls 12 / int 16 / str 1）；构建期开销实测 +0.10 s / 6.8%（8 个模块前端）。
+  - **开发中踩到一个坑**：第一版不认识 `annassign` 的节点形状，抛异常后静默把 `functools` / `dataclasses` /
+    `typing` 等 340 个函数变成回退（AOT 1450 -> 1110）—— 靠 20 模块基线快照才发现。
+    修法两层：① 写入形状改成「凡 store 位置一律禁用 + 豁免被理解的那条赋值的**目标节点**」（不再逐形状点名）；
+    ② 整个事实遍套 try/except。新增回归测试覆盖 7 种非常规写入形状。
+  - 新增 7 项测试（int/str 累加器 / 已知类与别名 / 冲突无事实 / 动态形状无事实 / dump-load 往返 / explain 可见 / 七种写入形状）。
+- **IR 有了结构护栏和第一个优化遍**：`ir.py` 补上 `span`（每个节点指回源码位置）、
+  通用 `walk()`（**覆盖 `data` 里的子树** —— 解包目标 / `with` / dict 解包 / 推导式三元组；
+  以前只看 `kids` 会漏掉一半节点）、`validate()`（kind / 字段 / kids 元数 / 语句表自检）与
+  `dump()/load()`（IR 快照，给优化遍做单测与 diff）。
+  新增 `compiler/optimize.py`：在**函数体**上做语义无损的语句级简化 —— 常量条件折叠
+  （`if <常量>` / `while <假常量>`，后者保留 `else`）、`return`/`raise`/`break`/`continue` 之后的
+  **不可达剪除**、恒真 `assert` 丢弃；**模块体不动**（driver 按语句下标对齐 fallback 与类插入点）。
+  构建期常量折叠同时补全：一元 `-x` / `not x` / `~x`、常量比较（含链式）、`and`/`or` 短路、
+  常量条件的三元表达式、纯字面量 f-string、位运算（`| ^ & << >>`），并给折叠加了**规模上限**
+  （`2 ** 100000`、`1 << 10**9` 不折 —— 构建期不得爆炸）。
+  **字符串拼接仍然不折**（`'ab' + 'c'` 的对象身份是 #448 已记录的取舍，`tests/test_string_formatting.py` 反向钉住）。
+  实测：20 个标准库模块的 **AOT 函数集合与回退集合完全不变**（1450 / 26），生成的 C 体积全部下降
+  （`fractions` −14.3 KB、`typing` −6.7 KB、`textwrap` −4.4 KB、`dataclasses` −3.3 KB、`enum` −2.7 KB）。
+  新增 `tests/test_ir_optimize.py`（30 项：IR 工具 / 该折与不该折 / 剪枝边界 / golden 差分）。
 - **项目更名为 `crft`（原 `cratix`）**：包名、CLI、`CRFT_*` 环境变量、`crft.toml`、缓存目录与内部符号统一改名。
   `cratix_loader` → `crft_loader`、`_cratix_*` → `_crft_*`、`cratix_bootstrap` → `crft_bootstrap`。
   旧缓存目录（`%LOCALAPPDATA%\cratix\...`）不再读取；旧 `cratix.toml` 不再自动识别，请改名为 `crft.toml`。
 
+### 变更
+- **把「优化路径覆盖率」量出来，并记下三条负结果**（本轮没有改行为）：
+  - 15 个标准库模块 / 218 个函数：`METH_FASTCALL` 46.8%、`maybe_unbound` 11.9%、
+    `local_types`（槽位快路径）5.0%、整数不装箱 3.7%、`str_safe` **0%**；
+    整数流被挡原因 top：`赋值不是纯整数表达式` 2738、`只在逃逸位置使用` 358、`属性赋值目标` 249。
+  - **负结果 1**：`str_safe` 补 `s += x` —— 1320 个函数里只从 0 变 2 个（`getopt`），不做。
+  - **负结果 2**：`local_types` 复制传播（`q = p`）+ 未知赋值不清空 —— 10 个真实文件里槽位守卫 131→131、
+    直调 39→39，一个都没多（合成微基准能到 1.35×，真实代码触发不了）；代码**已撤回**，只留注释说明。
+  - **负结果 3**：整数流放宽赋值形状（`for`/解包/海象/属性/下标）会要求每条写入路径维护 tag 不变式 ——
+    正是 #434 那类崩溃的成因，不做。
+  - 这些写进 `docs/architecture.md` 的「已验证的负结果」表，避免以后重复投入。
+- **新增 IR 指纹门 + 补上「常量折叠」的语料空白**：
+  - `scripts/ir_fingerprint.py` 把 `tests/corpus/*.py` 里每个函数**优化后的 IR 形状**
+    （节点数 / 节点种类 / 名字绑定 / 整数读 / 是否跑过常量传播）写进 `tests/golden/ir_fingerprint.json`
+    （305 个函数、约 2100 行），默认比对、不一致就失败并打印**可读 diff**；`--write` 重新生成。
+  - 为什么需要：折叠 / 语句简化 / 常量传播 / 站点过滤这些改动**不改语义**却会悄悄改变生成的 IR 与 C，
+    以前只能靠盯输出或等基准数字变化。现在这类变化在评审里以 diff 出现。
+  - **发现并补上一个语料空白**：整个语料里只有一处 `total + 2 + 3`（还不是可折叠形状），也就是
+    **常量折叠从未被任何测试真正覆盖过**。新增 `fold_arith`（`2+3*4`、`1<<10-1`、`%`、`//`、`~`、
+    常量比较 + `if True/False` + `while False`）进 `corpus_statements` 与差分用例。
+  - 指纹门的「有牙」实证：关掉常量折叠 -> `fold_arith` 节点 37→61、binop 3→15；关掉常量传播 -> 4 个函数变化。
+  - 新增 4 项测试（指纹一致 / 覆盖函数数不缩水 / 整数事实可见 / 门确实会报差异），并进快档名单。
+- **修掉一个把整数优化「全模块关掉」的过度保守（覆盖率 7 倍）**：
+  `inner_sites` / `lambda_captures` / `genexp_captures` 都是**模块级**表，而 codegen 里
+  「有内嵌 def / lambda / 推导式就不做整数优化」的守卫是**按函数**成立的 ——
+  以前整表传进去，于是**模块里任意一处内嵌函数，全模块的整数优化全被关掉**。
+  现在按「这个函数体里的站点」过滤（`driver._own_sites`）后再传；lambda 保持整表（拿不到它的 AST 节点）。
+  实测（15 个标准库模块 / 218 个函数）：整数优化函数数 **1 -> 3**（只修站点）**-> 8**（再叠加本轮新整数来源）。
+  新增回归测试：模块里 A 有内嵌 def，**B 仍然保留**整数优化，A 自己仍然关掉。
+- **整数来源扩展到 `ord()` / `abs()` / `min()` / `max()`**：
+  - `ord(<名字>)`：运行时 `crft_ord_ll` 只认**内置精确 str 且长度 1**，其它情形返回 0 -> 走真内置（报错语义一致）；
+  - `abs()` / `min(a, b)` / `max(a, b)`：实参必须是**整数事实**（整数局部或 int64 字面量），结果才保证是整数；
+    `abs` 挡 `LLONG_MIN`（C 里取负是 UB），`min/max` 直接发三元式。
+  - 实测：`for ch in text: t = t + ord(ch)`（40 万字符）**4.93×**（aot 4.6 ms vs 源码 22.6 ms）。
+  - 新增 5 项测试（ord 是整数来源 / abs·minmax 要求整数实参 / C 发助手 / abs 挡 LLONG_MIN / 遮蔽 ord 不特化）。
+- **条件上下文里的整数比较直接比 C 值**（`while i < n` 这类循环条件不再每轮造两个 PyLong）：
+  - 两个操作数都是「整数事实」（int-safe 局部 或 int64 字面量）时，发
+    `if (tag_a && tag_b) { r = (iv_a < iv_b); } else { 通用 RichCompareBool }` ——
+    快路径**零分配**，慢路径才建对象（异常语义不变：未绑定仍抛 UnboundLocalError）。
+  - 顺带补上「整数局部当条件」（`if x:`）：先看 tag 直接比 C 值，否则退回 `crft_truth`。
+  - 实测（400k 次循环，同为本地界）：本地界的 `while i < n` **29.8×**（aot 1.1 ms vs 源码 33.0 ms）；
+    同样循环但界是**形参**（不进整数流）只有 3.30× —— 正好隔离出这一条的价值（比较本身约 9×）。
+  - 覆盖：抽查 15 个标准库模块 / 218 个函数，命中 10 处；基准语料里没有这种形状，
+    所以套件分（GEO 1.48~1.55）在噪声内**看不出变化** —— 这条收益只在「本地界的整数循环」上兑现。
+  - 新增 3 项测试（C 值比较确实发了 / 形参界仍是通用比较 / 整数局部当条件先看 tag）+ `int_while_bound` 语料。
+- **类型化 IR 第一刀：整数事实落到 IR 上 + `len(局部名字)` 进整数流**：
+  - `intflow` 判定「可以不装箱」的局部，现在会在它的每个**读**节点上标 `int_safe=True`
+    （名字节点的字段表多了这个字段，`ir.validate()` / `ir.dump()` 都认）。
+    **只标 True、不标 False** —— 读取方「有标注就用、没标注就按老规则」，缺标注不会改变行为。
+  - `len(<局部名字>)` 现在是整数表达式：`total = total + len(items)` 这种累加器可以**全程不装箱**。
+    运行时新助手 `crft_len_ll` 只认**内置精确类型**（str / list / tuple / dict / set / frozenset / bytes），
+    子类或自定义对象返回 0 -> 走真内置 `len` 的装箱回退（重写 `__len__` 的子类实测返回它自己的值）。
+    只收「名字」实参是**语义要求**：C 值路径判不可用时会重算一遍装箱版本，实参有副作用就会被算两次。
+  - `crft explain --ir` 多一列 `整数读=N`（该函数里带 `int_safe` 标注的读节点数）。
+  - 实测：`loop_len`（20000 次 `total += len(chunks)`）**1.54×**（之前这类累加器根本进不了整数流）；
+    编译级差分 0 mismatch（精确类型 / 空容器 / list 子类重写 `__len__` / 遮蔽 `len` / 无 `__len__` 的 TypeError 一致性）。
+  - 新增 6 项测试（len(名字) 收 / len(属性)·len(调用) 不收 / IR 标注 / 结构仍合法 / C 用助手 / 遮蔽不特化 + --ir 计数）。
+- **`crft explain --ir`：把优化后的 IR 摊开给人看**（IR 从「内部结构」变成「可观测对象」）：
+  对每个 AOT 函数打印/输出节点数、节点种类分布、**名字绑定分布**（local / cell / global / builtin / comp）
+  以及优化遍是否命中（propagated / validated）。数据来自 `FunctionGen.body`（**优化之后**的 IR）与 `ir_stats`。
+  `--json` 下多一个 `ir[]` 字段，**不带 `--ir` 时该字段不出现**（不给 CI 的 JSON 契约加噪声）。
+  **类方法也在内**（方法不在 `mc.functions`，要去 `mc.classes[*]["methods"]` 取，否则只会列出模块级函数）。
+  开发中抓到自己一个**变量遮蔽**：内层用 `label` 当绑定种类，外层 `label` 是函数名 —— 结果 16 个函数全叫 `local`/`comp`，
+  而「行结构」断言照样通过。除了改对，还补了一项**名字必须是函数名**的回归断言（结构断言抓不到这类错）。
+  新增 4 项测试，README 命令表与 `explain --json` 字段说明同步。
+- **IR 优化遍收成一个入口 + 结构自检闸**：
+  - `optimize.optimize_body(body, gen)` 统一跑「名字绑定标注 -> 局部常量传播」，
+    统计写进 `gen.ir_stats`（annotated / propagated / validated），以后接诊断就有数据源了；
+  - **`CRFT_IR_VALIDATE=1`**：每个函数优化完就地跑 `ir.validate()`（kind / 字段 / kids 元数 /
+    语句表形态）。形状不对就让**该函数回退**并把「IR 校验失败：…」写进报告与 `crft explain` ——
+    以前这类错误要等 codegen 里以 IndexError 或静默错位的形式炸出来。默认关（零开销）。
+  - **实测（全量扫一遍，开关打开）**：642 个标准库模块 + pip，AOT **15013 / 回退 453**、pip **4219 / 300**、
+    崩溃 0 —— 与开关关闭时**一字不差**，说明优化遍在 1.9 万个函数上没有产出一个坏 IR。
+  - 新增 3 项测试：统计入账 / 开关打开时确实校验 / **注入坏 IR 时确实回退**（闸不是摆设）。
+- **临时量开始复用 + 操作数用完即放**（C 体积再降一大截）：
+  - **复用**：`new_tmp()` 现在优先回收「被显式置 NULL」的槽位。安全性靠 **epoch** ——
+    任何 `{` / `}` 都让「槽位为空」的证明作废（另一支可能没走到释放点），所以只在同一个 C 块内复用；
+    回收站是 LIFO，天然贴近「刚用完就复用」。
+  - **用完即放**：二元 / 一元运算的操作数在结果拿到手后立刻 DECREF 并交出槽位
+    （以前它们要活到函数出口，既抬高峰值引用，也占着槽位不能复用）。
+  - 实测 C 体积（20 个 stdlib 模块对比基线）：`re/_parser` −97 KB、`random` −72 KB、`pprint` −56 KB、
+    `fractions` −56 KB、`csv` −40 KB、`getopt` −22 KB；临时量声明数 −10~20%。
+  - **回退过一条**：调用实参也即时 DECREF（vectorcall 是借用语义）会让 C 反而变大（每个实参 +2 行，
+    复用省下的不够抵消）—— 已撤回并写进代码注释，免得以后重复试。
+  - 验证：`test_no_leak`（6 形态 × 20000 轮）、`test_repeat_calls`、8 套编译级差分（语句 / 异常 /
+    异常清理 / 类 / 闭包 / 迭代 / 字符串 / 内建方法）、覆盖率扫描（0 崩溃）全绿；
+    新增 `temp_reuse_mix` 语料（直线 + 循环 + 双分支混排）进 `op_statements` 差分。
+- **不再发「静态就能判定用不上」的脚手架**（C 体积大降）：
+  - 没有 `else` 的 `if` 不再发空块（每个 if 省 2 行）；
+  - 循环体里**没压过帧**（没有 try / with / finally）时，`break` / `continue` 不再发退栈段
+    （原来每个 break 发 8 行 `while (crft_try_n > depth)`，运行期也是一次白判）；
+  - 整个函数**一次都没压过帧**时，函数级 `crft_unwind` 退栈段直接不发（约 12 行/函数）。
+  判定全部是编译期可回答的（帧计数在 `begin_loop` 处快照，break/continue 处比对）。
+  实测 C 体积（20 个 stdlib 模块对比基线）：`re/_parser` −65 KB、`random` −47 KB、`fractions` −46 KB、
+  `pprint` −36 KB、`csv` −24 KB；`tests/corpus/corpus_basic.py` 也从 1806 行降到更小。
+  编译级差分：`break`/`continue` 在「无帧循环 / try 内 / with 内 / while / return 在 with 里」
+  5 类形态 × 多个 n 全部与源码一致；异常/异常清理/语句/迭代四套编译级差分 + 覆盖率扫描跑通。
+- **局部常量传播**（IR 的第一个数据流变换）：新增 `optimize.propagate_constants()`，在函数体内按语句顺序
+  维护「普通局部 -> 常量」，把赋值之后、下一次赋值之前的**读**直接换成常量，并**重新折叠** ——
+  于是 `x = 10` + `if x > 5:` 会一路塌成只剩命中分支，`s = 'prefix'` + `s + y` 里的 `s` 变成常量。
+  **安全边界**（都写在 docstring 里）：只传播 `binding == local` 且不在 cell / closure / `del` 集合里的名字、
+  只替换 load、**不进嵌套作用域**（函数 / 类 / lambda / 推导式）、语句子树里出现任何赋值就整条失效；
+  身份由「同一常量池条目」保证（`x = 1000; y = x` 之后 `y is x` 仍为真，实测）。
+  预扫与 `annotate_bindings` 合并（同一次遍历顺手收集证据），只有真出现「局部 = 常量」的函数才跑 ——
+  **前端成本约 4%**（编译期；真实构建里 cl.exe 占大头，折算约 0.1%），实测 C 体积再降 0.4~1.5 KB/模块。
+  差分：20 组（身份 / 分支赋值 / 复合赋值 / 循环携带 / `del` / 折叠分支 / 嵌套作用域）与源码逐值一致；
+  新增 7 项 IR 测试 + 语句与随机程序两套编译级差分跑通。
+- **条件上下文补全：链式比较与成员判断也不再物化 bool**（`if a < b < c:` / `if k in d:` / `if k not in d:`）：
+  单比较保持**最短形态**（`RichCompareBool` 直接当条件，`is` 走指针比较，`in` 走 `PySequence_Contains`）；
+  链式比较才用共享的 `failed` 标志（逐对短路，中间值只求值一次）；值上下文（`return a < b < c`）照旧产出 bool 对象。
+  实测：链式 / `is` 链 / 成员判断（list / tuple / str / dict / set / range 六种容器）/ 链中抛 `TypeError` /
+  `while 0 < n < limit` 共 100+ 组与源码逐值一致（含异常类型）。
+  顺带记录一条**回退掉的尝试**：把单比较也并入 `failed` 那套统一形态，C 反而变大（`fractions` +5.5 KB、`random` +4.7 KB）——
+  `failed` 是给链式短路用的，单比较套上它只有开销；已恢复最短形态，最终 C 比上一版更小。
+- **条件上下文不再物化 True/False 对象**（`if` / `while` / `assert` / 三元表达式 / 推导式过滤）：
+  新增 `FunctionGen.emit_condition()` —— 常量条件直接给 0/1（`while True:` 因此真的变成 `while (1)`，
+  连常量池引用都省了）、单比较走 `PyObject_RichCompareBool` 的 int（`is` / `is not` 走指针比较）、
+  `not x` 直接取反、`and` / `or` 短路成嵌套 `if` 且**各操作数仍按条件求值**；其它形态退回
+  `emit_expr + crft_truth`。**值上下文不变**（`return a < b` 仍产出 bool 对象，`True is True` 语义不受影响）。
+  实测：条件矩阵（int / float / str / None / 容器 / `is` / `not` / `and` / `or` 的短路副作用 / 三元 /
+  `assert` 通过与失败 / 推导式过滤 / `while` 累加）与源码逐值一致。
+  **差分矩阵在落地前抓到我写错的一条**：`or` 全假时条件返回 1（走到底的分支照搬了 `and` 的语义）；
+  已修，并把条件上下文补进 `tests/corpus/corpus_operators.py`（`cond_and` / `cond_or` / `cond_not`）——
+  那是 `test_29_operators_differential` 的差分语料，`or` 两个都假从此有覆盖。
+- **`name` 节点带 `binding` 了**（IR 的第一份静态事实）：新增 `optimize.annotate_bindings()`，
+  在 `FunctionGen` 构造时给每个 `name` 打 `local` / `cell` / `global` / `builtin` / `comp`
+  （推导式按 Python 语义单独成层：**最外层 iterable 在外层作用域求值**，其余在推导式作用域）。
+  codegen 的内建快路径（`len` / `range` / `enumerate` / 零参 `super()`）现在读这个标注，
+  原来的字符串判断只作回退 —— 两套判断叠加，标注只会更保守，不会改语义。
+  实测（`python scripts/check_coverage.py`，与 `git worktree` 出来的 HEAD 逐项对比）：
+  **标准库 640/642、函数 AOT 15011 / 回退 455；pip 396/404、函数 AOT 4218 / 回退 301；崩溃 0 —— 与改动前一字不差**。
+  新增 4 项测试（标注齐全 / local-global / 推导式作用域 / 闭包 cell）。
+
 ### 修复
+- **模块级同名绑定也进"内建遮蔽"判定**（第一份模块符号表）：driver 现在把 `module_bindings()` 交给
+  每个 `FunctionGen`（模块级函数 / 类方法 / lambda / 嵌套 def / 模块体），于是
+  `len = my_len` + `def f(xs): return len(xs)` 不再被翻成 `PyObject_Length`（编译后实测返回自己的结果）。
+  同一份符号表还修掉 `def m(self, super): return super()` —— 零参 `super()` 的改写现在也认遮蔽。
+  新增 3 项测试（模块级遮蔽 / `while` 常量条件 / `super` 遮蔽）。
+- **`while <真值常量>` 不再每轮求值 + 判真**：`while True:` 现在直接生成 `while (1)`，
+  每轮省一次常量池引用 + 一次 `crft_truth`；常量**假**条件仍保留判定（模块体不经过优化遍，`while 0:` 得按原样走）。
+- **内建快路径现在认绑定，不再只认名字**（三处**静默错值**，编译成 .pyd 后实测）：
+  - `def f(len, xs): return len(xs)` —— 参数遮蔽 `len` 却仍被直译成 `PyObject_Length`，返回 `2` 而不是 `fp(xs)`；
+  - `def f(range, n): for i in range(n)` —— 局部遮蔽 `range` 仍走区间快路径，**那个 `range` 根本没被调用**；
+  - `for i in range(*t)` —— 快路径不排除星号解包，生成 `range(t)`，运行期报 `tuple cannot be interpreted as an integer`。
+  现在快路径统一走 `FunctionGen.name_is_shadowed()`（参数/局部/cell/闭包/推导式/`del` 过）判断，
+  `range`/`enumerate` 同时拒绝 `*args`；`len`/`range`/`enumerate` 在**不遮蔽**时仍走快路径（有正向对照测试）。
+  （模块级同名绑定当时还查不到 —— 本轮已补上，见下一条。）
+  新增 `tests/test_ir_optimize.py::BuiltinShadowingTest`（5 项，正向 + 反向）。
+- **`s[2:]` 这类"缺省上界"的常量切片终于走快路径**：IR 里 `upper` 是 `None`（表示"到结尾"），
+  而 `_const_slice` 先判 `stop is None` 再赋哨兵 → 永远提前返回，后面的 clamp 是**死代码**。
+  现在缺省上界直接换成哨兵（发射处 clamp 到实际长度），`s[2:]` / `s[:2]` / `s[-3:]` 都走
+  `PyUnicode_Substring`；`s[:]` 仍保持"返回同一对象"的 CPython 行为（`PyUnicode_Substring` 的快路径）。
+  实测：10 种切片形态 × 7 个字符串（含 Unicode / emoji）与 CPython 逐值一致，`s[::2]` 仍走通用路径。
 - **并发 `doctor` 的 stub 编译互踩**：`%TEMP%\crft_doctor_stub` 是跨进程共享的增量缓存，
   4 路并行门禁下多个 `doctor` 会同时往同一目录写 `cl` 的 `.obj/.exe`，表现为
   `stub 可编译 -> 命令失败（退出码 1）`。现在用阻塞式文件锁（`O_CREAT|O_EXCL`，带陈旧锁清理）串行化，

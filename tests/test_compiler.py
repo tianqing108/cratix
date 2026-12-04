@@ -112,8 +112,8 @@ class GoldenModelTest(unittest.TestCase):
     def test_unsupported_are_rejected(self):
         path = CORPUS / "corpus_unsupported.py"
         tree = diff.module_tree(path)
-        # **closure 现在支持了** ✅（cell 字典 ✅）-> 只剩生成器 ✅
-        for name in ("gen", "uses_global"):
+        # **closure / 生成器现在都支持了**（生成器：第 40~46 轮；第 47 轮起默认打开）
+        for name in ("nested_async", "uses_global"):
             supported, reason = diff.classify(tree, name)
             # **global 已支持** ✅（作用域名从局部剔除 ✅，赋值走模块字典 ✅）
             if name in ("uses_global",):

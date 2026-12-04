@@ -19,13 +19,35 @@ class Unsupported(Exception):
 
 
 # 明确不支持的构造 ✅（原因会逐条进 report ✅）
+def generators_enabled() -> bool:
+    """**生成器编译开关**（第 40 轮引入，默认关）。
+
+    关的时候行为与以前**逐字节一致**（含 `yield` 的函数整函数回退）；
+    开的时候才让 `yield` 进 IR / codegen —— 这样开发中的生成器支持不会影响默认构建。
+    """
+    import os
+    # **第 47 轮起默认打开**（第 40~46 轮逐层做完了状态机）：`CRFT_GENERATORS=0` 可关掉。
+    return os.environ.get("CRFT_GENERATORS", "1") not in ("0", "false", "False")
+
+
+def async_enabled() -> bool:
+    """**async 编译开关**（第 50 轮引入，第 51 轮起默认打开）。
+
+    覆盖范围：**没有 `await`/`yield` 的 `async def`**（模块级与类方法都行）——
+    语义上就是"一次性生成器"，编译成可 `await` 的协程对象。带 `await` 的仍按源码回退。
+    `CRFT_ASYNC=0` 可关掉（行为回到第 50 轮之前）。
+    """
+    import os
+    return os.environ.get("CRFT_ASYNC", "1") not in ("0", "false", "False")
+
+
 UNSUPPORTED_NODES = {
-    ast.Yield: "生成器（yield）",
-    ast.YieldFrom: "生成器（yield from）",
+    # ast.Yield **不在这里**：它由 `generators_enabled()` 单独把关（见 check_function）。
+    # ast.Yield / ast.YieldFrom 由大地开关把关（见 check_function），不在这里
     ast.AsyncFunctionDef: "async 函数",
-    ast.AsyncFor: "async for",
+    # ast.AsyncFor：第 53 轮起支持（协程里），见 check_function 的开关检查。
     ast.AsyncWith: "async with",
-    ast.Await: "await",
+    # ast.Await：由 driver 的"await 形状检查"把关（第 52 轮）；只在协程里允许。
     # 类定义单独校验 ✅（见 check_class ✅）
 
     # ast.Match：已支持 ✅（字面量/单例/捕获/通配/或 + guard ✅；结构模式回退 ✅）
@@ -195,6 +217,14 @@ def check_function(node: ast.FunctionDef, scope) -> None:
                         pass  # #202：分派表现在会按副本复制 ✅（诊断兼放行 ✅）
 
     for child in ast.walk(node):
+        # **节点自己不算"子节点里的不支持构造"**（第 50 轮）：
+        # 顶层 `async def` 现在可以是"被编译的那个函数"本身。
+        if child is node:
+            continue
+        if isinstance(child, (ast.Await, ast.AsyncFor)) and not async_enabled():
+            raise Unsupported("await" if isinstance(child, ast.Await) else "async for")
+        if isinstance(child, ast.Yield) and not generators_enabled():
+            raise Unsupported("生成器（yield）")
         reason = UNSUPPORTED_NODES.get(type(child))
         if reason:
             raise Unsupported(reason)

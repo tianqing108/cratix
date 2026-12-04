@@ -28,6 +28,17 @@ def _read(path: Path) -> str:
 
 class DocNumbersTest(unittest.TestCase):
 
+    def test_ir_doc_test_count_matches_suite(self):
+        """`docs/ir-optimization.md` 里写的 IR 单测数必须等于实际用例数（防漂移）。"""
+        import unittest as _unittest
+        text = _read(ROOT / "docs" / "ir-optimization.md")
+        import re as _re
+        match = _re.search(r"含 IR 单测 (\d+) 项", text)
+        self.assertIsNotNone(match, "文档里没写 IR 单测数")
+        loader = _unittest.TestLoader()
+        suite = loader.loadTestsFromNames(["tests.test_ir_optimize", "tests.test_ir_fingerprint"])
+        self.assertEqual(int(match.group(1)), suite.countTestCases())
+
     def test_stdlib_percentages_agree(self):
         text = _read(README)
         found = set(re.findall(r"stdlib[^0-9]{0,6}([0-9]{2}\.[0-9])%", text))

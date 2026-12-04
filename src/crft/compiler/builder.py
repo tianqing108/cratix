@@ -10,6 +10,7 @@ import ast
 
 from . import ir
 from .frontend.subset import Unsupported
+from .optimize import simplify_body
 
 BIN_OPS = {
     "Add": "+", "Sub": "-", "Mult": "*", "Div": "/", "FloorDiv": "//", "Mod": "%",
@@ -59,8 +60,8 @@ def build_params(args: ast.arguments) -> ir.Node:
     )
 
 
-def build_stmt(node: ast.stmt) -> ir.Node:
-    """语句 -> IR ✅。"""
+def _build_stmt(node: ast.stmt) -> ir.Node:
+    """语句 -> IR（内部实现；对外请用 build_stmt，它负责补 span）。"""
     if isinstance(node, ast.Expr):
         return ir.node("expr_stmt", build_expr(node.value))
     if isinstance(node, ast.Assign):
@@ -86,6 +87,15 @@ def build_stmt(node: ast.stmt) -> ir.Node:
         return ir.node(
             "if",
             build_expr(node.test),
+            body=[build_stmt(s) for s in node.body],
+            orelse=[build_stmt(s) for s in node.orelse],
+        )
+    if isinstance(node, ast.AsyncFor):
+        # **`async for`**（第 53 轮）：形状与 `for` 一样，只是"取下一项"变成 `await __anext__()`。
+        return ir.node(
+            "asyncfor",
+            build_expr(node.target),
+            build_expr(node.iter),
             body=[build_stmt(s) for s in node.body],
             orelse=[build_stmt(s) for s in node.orelse],
         )
@@ -186,7 +196,9 @@ def build_stmt(node: ast.stmt) -> ir.Node:
             flags=("fallback",),
             body=[],
         )
-    if isinstance(node, ast.FunctionDef):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        # **`async def`**（第 50 轮）：IR 与普通函数**同一个形状** ——
+        # 是不是协程由 driver 打的 `gen.is_async` 决定（codegen 据此发 `__await__`）。
         # **嵌套 def** ✅：在函数体里出现时，codegen 会按 (行, 列) 查登记表 ✅
         # （模块级/类方法由 driver 处理 ✅，不走这里 ✅）。
         flags = ("async", bool(node.decorator_list))
@@ -196,7 +208,8 @@ def build_stmt(node: ast.stmt) -> ir.Node:
             name=node.name,
             params=build_params(node.args),
             flags=flags,
-            body=[build_stmt(s) for s in node.body],
+            # **函数体是优化遍的唯一入口**（模块体不动 —— driver 按语句下标对齐）
+            body=simplify_body([build_stmt(s) for s in node.body]),
         )
     if isinstance(node, ast.ClassDef):
         # **模块体控制流里的类** ✅（`if cond: class C: ...` ✅）-> codegen 按 (行, 列) 查源码 ✅
@@ -208,6 +221,21 @@ def build_stmt(node: ast.stmt) -> ir.Node:
             body=[build_stmt(s) for s in node.body],
         )
     raise Unsupported("语句类型：" + type(node).__name__)
+
+
+def build_stmt(node: ast.stmt) -> ir.Node:
+    """语句 -> IR ✅（**唯一入口**）—— 统一补 span，让每个节点都能指回源码位置。"""
+    built = _build_stmt(node)
+    _mark_span(built, node)
+    return built
+
+
+def _mark_span(built, node) -> None:
+    """给节点补 (行, 列)；合成节点保持 None（不假装有位置）。"""
+    if built is None or built.span is not None:
+        return
+    built.span = (getattr(node, "lineno", 0) or 0, getattr(node, "col_offset", 0) or 0)
+
 
 def _ctx(node: ast.expr) -> str:
     if isinstance(node.ctx, ast.Store):
@@ -222,37 +250,181 @@ def _const(value):
     return ir.node("const", value=value)
 
 
+# **折叠的规模上限** —— 常量折叠发生在**构建期**，不得把构建拖死
+# （1 << 1000000000 / 2**100000 这种字面量写出来就该有界）。
+_MAX_FOLD_BITS = 4096
+_MAX_FOLD_RESULT_BITS = 16384
+# **只折这些比较** —— is / in 折了就等于把 CPython 的对象身份与容器协议钉进来。
+_SAFE_CMP = frozenset({"==", "!=", "<", "<=", ">", ">="})
+# **可折叠的标量类型**（不含容器：容器字面量本来就不是 const 节点）。
+_SCALARS = (int, float, str, bytes, bool)
+
+
+def _is_scalar(value) -> bool:
+    return value is None or isinstance(value, _SCALARS)
+
+
 def _fold(op: str, left, right):
-    """常量折叠 ✅（只折叠**安全**的字面量运算 ✅ —— 不改变语义 ✅）。"""
+    """数值 / 位运算折叠 —— 返回 (是否折叠, 值)。
+
+    **只折"值语义"无损的运算**：
+    - 数值 + - * / // % **：Python 语义与运行期完全一致（地板除 / 取模 / 真除）；
+    - 位运算 | ^ & << >>：只对非 bool 的 int 折；
+    - **字符串 / bytes 一律不折**（算术式拼接的对象身份是已记录的取舍，见 ROADMAP #448
+      与 tests/test_string_formatting.py 的反向断言）；
+    - 任何异常（ZeroDivision / Overflow）就当"不折"，语义留给运行期。
+    """
     if not isinstance(left, (int, float)) or not isinstance(right, (int, float)):
-        return None
+        return False, None
     if isinstance(left, bool) or isinstance(right, bool):
-        return None
+        return False, None
+    if isinstance(left, int) and left.bit_length() > _MAX_FOLD_BITS:
+        return False, None
+    if isinstance(right, int) and right.bit_length() > _MAX_FOLD_BITS:
+        return False, None
+    if op in ("|", "^", "&", "<<", ">>") and not (
+        isinstance(left, int) and isinstance(right, int)
+    ):
+        return False, None
     try:
         if op == "+":
-            return left + right
+            result = left + right
+        elif op == "-":
+            result = left - right
+        elif op == "*":
+            result = left * right
+        elif op == "/":
+            result = left / right
+        elif op == "//":
+            result = left // right
+        elif op == "%":
+            result = left % right
+        elif op == "**":
+            # **幂是唯一会爆炸的运算** —— 指数也必须受限
+            if isinstance(right, int) and abs(right) > _MAX_FOLD_BITS:
+                return False, None
+            result = left ** right
+        elif op == "|":
+            result = left | right
+        elif op == "^":
+            result = left ^ right
+        elif op == "&":
+            result = left & right
+        elif op == "<<":
+            if right < 0 or right > _MAX_FOLD_BITS:
+                return False, None
+            result = left << right
+        elif op == ">>":
+            if right < 0 or right > (1 << 24):
+                return False, None
+            result = left >> right
+        else:
+            return False, None
+    except Exception:  # noqa: BLE001 - 折叠失败就放弃折叠（语义交给运行期）
+        return False, None
+    if isinstance(result, int) and result.bit_length() > _MAX_FOLD_RESULT_BITS:
+        return False, None
+    return True, result
+
+
+def _fold_unary(op: str, operand):
+    """一元运算折叠：-1 / +1 / ~0 / not <const>。
+
+    **为什么必须折 -1**：Python 的 -1 在 AST 里是 UnaryOp(USub, Constant(1))，
+    不折的话每次执行都要 PyNumber_Negative(1)（实测生成的就是这句）。
+    """
+    if operand is None or operand.kind != "const":
+        return False, None
+    value = operand.get("value")
+    if op == "not":
+        # not x 的结果永远是 bool，与运行期一致
+        return True, (not value)
+    if isinstance(value, bool):
+        return False, None
+    if isinstance(value, (int, float)):
         if op == "-":
-            return left - right
-        if op == "*":
-            return left * right
-        if op == "/":
-            return left / right
-        if op == "//":
-            return left // right
-        if op == "%":
-            return left % right
-        if op == "**":
-            return left**right
-    except Exception:  # noqa: BLE001 - 折叠失败就放弃折叠 ✅（语义交给运行期 ✅）
+            return True, -value
+        if op == "+":
+            return True, +value
+    if isinstance(value, int) and op == "~":
+        return True, ~value
+    return False, None
+
+
+def _fold_compare(kids, ops):
+    """常量比较折叠（1 < 2 / "a" == "b"）—— 只认标量，保持链式语义。"""
+    if any(kid is None or kid.kind != "const" for kid in kids):
+        return False, None
+    if any(op not in _SAFE_CMP for op in ops):
+        return False, None
+    values = [kid.get("value") for kid in kids]
+    if not all(_is_scalar(v) for v in values):
+        return False, None
+    try:
+        for index, op in enumerate(ops):
+            left, right = values[index], values[index + 1]
+            if op == "==":
+                ok = left == right
+            elif op == "!=":
+                ok = left != right
+            elif op == "<":
+                ok = left < right
+            elif op == "<=":
+                ok = left <= right
+            elif op == ">":
+                ok = left > right
+            else:
+                ok = left >= right
+            if not ok:
+                return True, False
+        return True, True
+    except Exception:  # noqa: BLE001 - 不可比（类型混搭）就留给运行期抛 TypeError
+        return False, None
+
+
+def _fold_boolop(op: str, values):
+    """短路折叠 —— 返回 const 节点、简化后的节点，或 None。
+
+    and / or **不把结果强制成 bool**，而是返回决定结果的那个操作数；
+    折叠出来的 const 必须**就是那个操作数**（0 and x 得到 0，不是 False）。
+
+    **只看前缀常量**：x and 0 / x or 1 里那个 0 / 1 **不决定结果**
+    （x 假时 and 返回 x 本身、x 真时 or 返回 x 本身），折了就是静默错值。
+    真正能折的只有两种形态：
+    - 前缀常量已经决定结果    0 and x -> 0           1 or x -> 1
+    - 前缀常量不决定，可以剥   1 and x -> x          "" or x -> x
+    以及"全常量"（1 and 2 -> 2）。
+    """
+    index = 0
+    total = len(values)
+    while index < total:
+        kid = values[index]
+        if kid is None or kid.kind != "const":
+            break
+        value = kid.get("value")
+        truthy = bool(value)
+        decided = truthy if op == "or" else (not truthy)
+        if decided:
+            return _const(value)
+        index += 1
+    if index >= total:
+        # 全常量且前面的都没决定 -> 结果就是最后一个操作数（1 and 2 -> 2）
+        return _const(values[-1].get("value")) if total else None
+    if index == 0:
+        # 第一个就是非常量 -> 无从下手
         return None
-    return None
+    rest = list(values[index:])
+    if len(rest) == 1:
+        # 1 and x -> x / "" or x -> x（前缀常量无副作用，剥掉不影响语义）
+        return rest[0]
+    return ir.node("boolop", *rest, op=op)
 
 
 def build_function(node: ast.FunctionDef) -> dict:
     """把一个 FunctionDef 建成「参数 + 语句表」✅（嵌套 def 复用 ✅）。"""
     return {
         "params": build_params(node.args),
-        "body": [build_stmt(stmt) for stmt in node.body],
+        "body": simplify_body([build_stmt(stmt) for stmt in node.body]),
     }
 
 
@@ -315,8 +487,8 @@ def build_lambda(node: ast.Lambda) -> dict:
     }
 
 
-def build_expr(node: ast.expr) -> ir.Node:
-    """表达式 -> IR ✅。"""
+def _build_expr(node: ast.expr) -> ir.Node:
+    """表达式 -> IR（内部实现；对外请用 build_expr，它负责补 span）。"""
     if isinstance(node, ast.Constant):
         return _const(node.value)
     if isinstance(node, ast.Name):
@@ -337,18 +509,26 @@ def build_expr(node: ast.expr) -> ir.Node:
         left = build_expr(node.left)
         right = build_expr(node.right)
         if left.kind == "const" and right.kind == "const":
-            folded = _fold(op, left.get("value"), right.get("value"))
-            if folded is not None:
+            folded_ok, folded = _fold(op, left.get("value"), right.get("value"))
+            if folded_ok:
                 return _const(folded)
         return ir.node("binop", left, right, op=op)
     if isinstance(node, ast.BoolOp):
         op = "and" if isinstance(node.op, ast.And) else "or"
-        return ir.node("boolop", *[build_expr(v) for v in node.values], op=op)
+        values = [build_expr(v) for v in node.values]
+        folded = _fold_boolop(op, values)
+        if folded is not None:
+            return folded
+        return ir.node("boolop", *values, op=op)
     if isinstance(node, ast.UnaryOp):
         op = UNARY_OPS.get(type(node.op).__name__)
         if op is None:
             raise Unsupported("一元运算符：" + type(node.op).__name__)
-        return ir.node("unaryop", build_expr(node.operand), op=op)
+        operand = build_expr(node.operand)
+        folded_ok, folded = _fold_unary(op, operand)
+        if folded_ok:
+            return _const(folded)
+        return ir.node("unaryop", operand, op=op)
     if isinstance(node, ast.Compare):
         ops = []
         for o in node.ops:
@@ -356,12 +536,11 @@ def build_expr(node: ast.expr) -> ir.Node:
             if sym is None:
                 raise Unsupported("比较运算符：" + type(o).__name__)
             ops.append(sym)
-        return ir.node(
-            "compare",
-            build_expr(node.left),
-            *[build_expr(c) for c in node.comparators],
-            ops=ops,
-        )
+        kids = [build_expr(node.left)] + [build_expr(c) for c in node.comparators]
+        folded_ok, folded = _fold_compare(kids, ops)
+        if folded_ok:
+            return _const(folded)
+        return ir.node("compare", *kids, ops=ops)
     if isinstance(node, ast.Call):
         args = []
         for a in node.args:
@@ -377,7 +556,13 @@ def build_expr(node: ast.expr) -> ir.Node:
                 keywords.append((kw.arg, build_expr(kw.value)))
         return ir.node("call", build_expr(node.func), *args, keywords=keywords)
     if isinstance(node, ast.IfExp):
-        return ir.node("ifexp", build_expr(node.test), build_expr(node.body), build_expr(node.orelse))
+        test = build_expr(node.test)
+        body = build_expr(node.body)
+        orelse = build_expr(node.orelse)
+        # **常量条件直接选分支** —— 语义本来就只求值一支（另一支的副作用不存在）
+        if test.kind == "const":
+            return body if test.get("value") else orelse
+        return ir.node("ifexp", test, body, orelse)
     if isinstance(node, ast.List):
         return ir.node("list", *[build_expr(e) for e in node.elts])
     if isinstance(node, ast.Tuple):
@@ -440,7 +625,11 @@ def build_expr(node: ast.expr) -> ir.Node:
             ))
         return ir.node("dictcomp", build_expr(node.key), build_expr(node.value), *gens)
     if isinstance(node, ast.JoinedStr):
-        return ir.node("joinedstr", *[build_expr(v) for v in node.values])
+        values = [build_expr(v) for v in node.values]
+        # **纯字面量 f-string**（f"abc"）—— CPython 也折成常量，值语义完全相同
+        if all(v.kind == "const" and isinstance(v.get("value"), str) for v in values):
+            return _const("".join(v.get("value") for v in values))
+        return ir.node("joinedstr", *values)
     if isinstance(node, ast.FormattedValue):
         conv = node.conversion if node.conversion is not None else -1
         spec = build_expr(node.format_spec) if node.format_spec is not None else None
@@ -466,7 +655,20 @@ def build_expr(node: ast.expr) -> ir.Node:
     if isinstance(node, ast.NamedExpr):
         raise Unsupported("海象运算符 :=")
     if isinstance(node, ast.Await):
-        raise Unsupported("await")
+        # **`await x`**（第 52 轮）：IR 里是表达式节点；能不能编译由 driver 的形状检查决定。
+        return ir.node("await", build_expr(node.value))
     if isinstance(node, ast.Yield):
-        raise Unsupported("yield")
+        # **生成器 `yield`**（第 40 轮）：需要 `CRFT_GENERATORS=1` 才走到这里（subset 已把关）；
+        # IR 里是语句节点，值可以为 None（`yield` 不带值）。
+        return ir.node("yield", build_expr(node.value) if node.value is not None else None)
+    if isinstance(node, ast.YieldFrom):
+        # **`yield from`**（第 48 轮）：必须有被委托对象（`yield from` 后面不写值是语法错误）。
+        return ir.node("yieldfrom", build_expr(node.value))
     raise Unsupported("表达式类型：" + type(node).__name__)
+
+
+def build_expr(node: ast.expr) -> ir.Node:
+    """表达式 -> IR ✅（**唯一入口**）—— 统一补 span。"""
+    built = _build_expr(node)
+    _mark_span(built, node)
+    return built

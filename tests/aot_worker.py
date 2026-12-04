@@ -171,6 +171,69 @@ def op_statements(out_dir: Path) -> dict:
         ("dict_of_lists", (["a", "b", "a"], [1, 2, 3])),
         ("nested_mutation", ()),
         ("truthiness", ([0, 1, "", "x", [], [1]],)),
+        # **临时量复用**：直线 + 循环 + 双分支混在一起，复用一旦错就是错值/崩溃/泄漏
+        ("temp_reuse_mix", (1,)),
+        ("temp_reuse_mix", (60,)),
+        ("temp_reuse_mix", (2000,)),
+        # **`len()` 进整数流**：内置精确类型 / 子类重写 __len__ 两种情形
+        ("len_sum", ([1, 2, 3], "abcd", {"a": 1}, (1, 2), b"xy")),
+        ("len_sum", ([], "", {}, (), b"")),
+        ("len_subclass", ([1, 2, 3],)),
+        # **整数条件比较**：`while i < n` 两边都是整数局部（走 C 值比较）
+        ("int_while_bound", ([1, 2, 3, 4],)),
+        ("int_while_bound", ([],)),
+        # **常量折叠 / 常量分支**：折错、或者把死分支留下来都会在这里露馅
+        ("fold_arith", (0,)),
+        ("fold_arith", (7,)),
+        ("fold_arith", (-3,)),
+        # **str 原地追加**（类型事实驱动）：assign 与 augassign 两种形状
+        ("str_append_build", (0, "")),
+        ("str_append_build", (5, "z")),
+        # **链式属性读**（类属性类型事实 -> 槽位快路径）
+        ("chain_read", (0,)),
+        ("chain_read", (7,)),
+        # **整数 // 与 %**：地板语义（负数）+ 除零回退
+        ("div_mod_mix", (0,)),
+        ("div_mod_mix", (5,)),
+        ("div_mod_mix", (37,)),
+        ("div_by_zero_guard", (0,)),
+        ("div_by_zero_guard", (5,)),
+        # **复合赋值的 C 值路径**（+= -= *= //= %=）+ 溢出回退
+        ("aug_int_loop", (0,)),
+        ("aug_int_loop", (17,)),
+        ("aug_overflow", (0,)),
+        ("aug_overflow", (4,)),
+        ("aug_overflow", (12,)),
+        # **整型参数（入口守卫）+ 参数上的复合赋值**
+        ("param_int_loop", (0,)),
+        ("param_int_loop", (23,)),
+        ("param_aug_down", (0,)),
+        ("param_aug_down", (11,)),
+        # **列表下标写入**（精确 list + 精确 int 快路径；负索引 / 越界语义）
+        ("list_store_loop", (0,)),
+        ("list_store_loop", (17,)),
+        # **常量切片**（PyList_GetSlice；负边界折算）
+        ("list_slice_loop", (0,)),
+        ("list_slice_loop", (9,)),
+        # **元组常量切片**（PyTuple_GetSlice；返回类型仍是 tuple）
+        ("tuple_slice_loop", (0, (1, 2, 3, 4, 5))),
+        ("tuple_slice_loop", (7, (10, 20, 30, 40, 50))),
+        # **字面量格式串的 %**（PyUnicode_Format）
+        ("percent_format_loop", (0,)),
+        ("percent_format_loop", (6,)),
+        # **位运算进整数流**（第 37 轮）：+ 左移溢出回退
+        ("bit_ops_loop", (0,)),
+        ("bit_ops_loop", (23,)),
+        ("shift_overflow", (0,)),
+        ("shift_overflow", (7,)),
+        ("shift_overflow", (25,)),
+        # **值级整数事实**（三元 / int(x) 恒等 / ~x）
+        ("value_level_int", (0,)),
+        ("value_level_int", (13,)),
+        # **列表元素整数推测**（双守卫 + 混合类型回退）
+        ("list_elem_sum", (0,)),
+        ("list_elem_sum", (11,)),
+        ("list_elem_mixed", (3,)),
     ]
 
     mismatches = []
@@ -283,6 +346,10 @@ def op_operators(out_dir: Path) -> dict:
         "add": binaries + strings, "sub": binaries, "mul": binaries,
         "bitand": [(6, 3), (5, 1)], "bitor": [(6, 3), (5, 1)], "bitxor": [(6, 3), (5, 1)],
         "logical_and": [(1, 0), (0, 0), (2, 3)], "logical_or": [(0, 0), (0, 5), (1, 2)],
+        # **条件上下文**：`if a and b:` / `if a or b:` 走的是另一条发射路径
+        # （不物化 True/False 对象），短路必须单独覆盖 —— `or` 两个都假就是当初漏的用例。
+        "cond_and": [(1, 0), (0, 0), (2, 3), ("", "x")],
+        "cond_or": [(0, 0), (0, 5), (1, 2), ("", "")],
         "truediv": [(7, 2), (9, 3)], "floordiv": [(7, 2), (-5, 2)], "mod": [(7, 2), (-5, 2)],
         "power": [(2, 10), (3, 3)], "lshift": [(1, 4)], "rshift": [(16, 2)],
         "identity": [(1, 1), (1, 2), ("a", "a")], "not_identity": [(1, 1), (1, 2)],
@@ -291,7 +358,8 @@ def op_operators(out_dir: Path) -> dict:
         "ge": compares, "gt": compares,
     }
     unaries = [("invert", (5,)), ("negate", (7,)), ("positive", (-3,)),
-               ("logical_not", (0,)), ("logical_not", (5,))]
+               ("logical_not", (0,)), ("logical_not", (5,)),
+               ("cond_not", (0,)), ("cond_not", (5,)), ("cond_not", ("",)), ("cond_not", ("x",))]
     triples = [("chained_range", (1, 2, 3)), ("chained_range", (1, 5, 3)),
                ("chained_mixed", (1, 2, 3)), ("chained_contains", (1, 2, (2, 3))),
                ("ternary", (True, "a", "b")), ("ternary", (False, "a", "b")),

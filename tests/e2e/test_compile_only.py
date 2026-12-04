@@ -18,7 +18,19 @@ def _have_msvc() -> bool:
 
 
 GOOD = "def main():\n    print(add(1, 2))\n    return 0\n\n\ndef add(a, b):\n    return a + b\n"
-BAD = "def main():\n    print(list(gen()))\n    return 0\n\n\ndef gen():\n    yield 1\n"
+# **"必定回退"的样例**（第 59 轮换）：生成器第 47 轮起默认能编，所以改用仍然不支持的形状 ——
+# 函数里**嵌套 async def**（subset 里明确拒绝：嵌套 AsyncFunctionDef）。
+BAD = (
+    "def main():\n"
+    "    print(list(gen()))\n"
+    "    return 0\n"
+    "\n"
+    "\n"
+    "def gen():\n"
+    "    async def inner():\n"
+    "        return 1\n"
+    "    return inner\n"
+)
 
 CONFIG = (
     '[project]\nname = "conly"\nversion = "0.1.0"\nentry = "app.main:main"\n\n'

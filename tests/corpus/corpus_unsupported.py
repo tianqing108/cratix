@@ -22,3 +22,10 @@ def uses_global():
 
 
 COUNTER = 0
+
+
+def nested_async(n):
+    """**嵌套 async def** —— 仍然不支持（`async` 还没开始做）✅"""
+    async def inner():
+        return n
+    return inner

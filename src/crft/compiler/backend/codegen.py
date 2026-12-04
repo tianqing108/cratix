@@ -18,6 +18,7 @@ import re
 import ast
 
 from ..frontend.subset import Unsupported
+from .. import ir, optimize
 
 
 # 向量调用的参数槽位上限 ✅（超出走通用路径 ✅ ✅）。
@@ -39,6 +40,17 @@ WITH_FRAME_BASE = 1000
 FINALLY_FRAME_BASE = 2000
 # finally 嵌套上限 ✅（与 try 共用同一个栈 ✅）
 MAX_FINALLY_DEPTH = MAX_TRY_DEPTH
+# **缺省切片上限** —— `s[2:]` 的 upper 在 IR 里是 None，发射处会 clamp 到实际长度。
+_OPEN_UPPER = 1 << 62
+
+# **整数比较的 C 运算符**（条件上下文里能直接比 C 值的那些）
+_INT_CMP_C = {
+    "<": "<", "<=": "<=", ">": ">", ">=": ">=", "==": "==", "!=": "!=",
+}
+
+# **临时量被显式置 NULL 的那一行** —— 这是「槽位已经空了」的唯一静态证据。
+# 临时量复用只认它（见 FunctionGen.emit / new_tmp）。
+_TEMP_NULL_RE = re.compile(r"^(crft_t\d+) = NULL;$")
 
 
 class _TryBody:
@@ -517,8 +529,322 @@ def emit_pool_init(out: list, pool, indent: str = "    ") -> None:
         out.append(indent + "if (" + name + " == NULL) return -1;")
 
 
+def generate_generator_function(gen: FunctionGen) -> str:
+    """**生成器函数**（第 41~42 轮）：结构体 + resume 状态机 + 迭代器协议 + 工厂。
+
+    关键设计：`local_var` / `int_iv` / `int_ib` / `new_helper` 在生成器模式下都返回**结构体槽位**
+    （`gen->gN`）—— 于是已有的语句/表达式发射器**一行都不用改**，局部变量天然跨 `yield` 存活。
+    只支持"不跨 `yield` 的 try/with"（driver 侧校验），其余形状一律诚实回退。
+    """
+    nl = chr(10)
+    name = c_ident(gen.func_name)
+    struct = "crft_gen_" + name
+    order = list(getattr(gen, "gen_slot_order", []))
+    out = []
+    out.append("/* 生成器：" + gen.func_name + " */")
+    out.append("typedef struct {")
+    out.append("    PyObject_HEAD")
+    out.append("    int state;")
+    out.append("    int closing;   /* close() 正在注入 GeneratorExit */")
+    out.append("    PyObject *deleg;   /* `yield from` 正在委托的迭代器（close 时要关掉） */")
+    out.append("    PyObject *retval;  /* `return x` 的值（转成 StopIteration.value） */")
+    out.append("    PyObject *sendval; /* 驱动方 send(v) 送进来的值（`await` 要喂给子迭代器） */")
+    out.append("    int anext;         /* 本对象是 async 生成器，且当前是 __anext__ 驱动 */")
+    # **try / with 帧栈也要跨 `yield` 存活**（第 46 轮）：挂起前存进结构体，恢复时搬回来。
+    out.append("    int try_n;")
+    out.append("    int try_idx[" + str(MAX_TRY_DEPTH) + "];")
+    out.append("    PyObject *try_types[" + str(MAX_TRY_DEPTH) + "][" + str(MAX_TRY_HANDLERS) + "];")
+    out.append("    int try_nh[" + str(MAX_TRY_DEPTH) + "];")
+    out.append("    PyObject *with_mgr[" + str(MAX_TRY_DEPTH) + "];")
+    for index, key in enumerate(order):
+        if key.startswith("iv_"):
+            out.append("    long long g" + str(index) + ";")
+        elif key.startswith("ib_"):
+            out.append("    int g" + str(index) + ";")
+        else:
+            out.append("    PyObject *g" + str(index) + ";")
+    out.append("} " + struct + ";")
+    out.append("")
+    # ---- resume：状态机本体 ----
+    decls = []
+    for tmp in gen.tmp_names:
+        decls.append("    PyObject *" + tmp + " = NULL;")
+    for helper in gen.helper_names:
+        decls.append("    PyObject *" + helper + " = NULL;")
+    for int_helper in gen.int_helpers:
+        decls.append("    int " + int_helper + " = 0;")
+    for int64_helper in getattr(gen, "int64_helpers", []):
+        decls.append("    long long " + int64_helper + " = 0;")
+    for ref in sorted(gen.declared_attrs):
+        decls.append("    static PyObject *" + ref + " = NULL;")
+    out.append("static PyObject *" + struct + "_resume(" + struct + " *gen) {")
+    out.extend(decls)
+    # **标准声明块**（与普通函数一致）：循环/try/with 的落地代码要引用这些名字
+    out.append("    PyObject *crft_vargs[" + str(MAX_VECTORCALL_ARGS + 1) + "];")
+    out.append("    PyObject *crft_kwnames = NULL;")
+    out.append("    PyObject *crft_mname = NULL;")
+    out.append("    PyObject *crft_prev_et = NULL, *crft_prev_ev = NULL, *crft_prev_etb = NULL;")
+    out.append("    int crft_try_n = 0;")
+    out.append("    int crft_try_idx[" + str(MAX_TRY_DEPTH) + "];")
+    out.append("    PyObject *crft_try_types[" + str(MAX_TRY_DEPTH) + "][" + str(MAX_TRY_HANDLERS) + "];")
+    out.append("    int crft_try_nh[" + str(MAX_TRY_DEPTH) + "];")
+    out.append("    PyObject *crft_with_mgr[" + str(MAX_TRY_DEPTH) + "] = { NULL };")
+    # **恢复 try/with 帧栈**（第一次调用时结构体是零初始化的，搬回来也只是全 0）
+    out.append("    crft_try_n = gen->try_n;")
+    out.append("    memcpy(crft_try_idx, gen->try_idx, sizeof(crft_try_idx));")
+    out.append("    memcpy(crft_try_types, gen->try_types, sizeof(crft_try_types));")
+    out.append("    memcpy(crft_try_nh, gen->try_nh, sizeof(crft_try_nh));")
+    out.append("    memcpy(crft_with_mgr, gen->with_mgr, sizeof(crft_with_mgr));")
+    out.append("    if (!gen->closing && PyErr_Occurred()) goto crft_error;   /* throw() 注入 */")
+    out.append("    if (gen->closing) {")
+    out.append("        /* `close()`：在挂起点注入 GeneratorExit -> 走正常异常分派（finally / with 会被执行） */")
+    out.append("        PyErr_SetNone(PyExc_GeneratorExit);")
+    out.append("        goto crft_error;")
+    out.append("    }")
+    out.append("    switch (gen->state) {")
+    out.append("    case 0: break;")
+    for index, label in enumerate(gen.resume_labels, start=1):
+        out.append("    case " + str(index) + ": goto " + label + ";")
+    out.append("    default: return NULL;")
+    out.append("    }")
+    body_lines = list(gen.lines[gen.binding_end:])
+    # **异常分派**（第 44 轮）：`try`/`with` 的 handler 分派必须放在 `crft_error:` 之后，
+    # 否则 `goto crft_error` 直接返回 -> 异常绕过 except（实测：生成器里的 try 不生效）。
+    # `emit_try_handlers()` 会自己收尾到 `crft_no_match:` -> `goto crft_error`（此时栈已空）。
+    handlers = gen.emit_try_handlers() if (gen.try_blocks or gen.with_blocks or gen.finally_all) else []
+    for line in body_lines:
+        out.append(line)
+    out.append("    gen->state = -1;   /* 结束：之后再 next() 就是 StopIteration */")
+    out.append("    return NULL;")
+    if handlers:
+        out.append("crft_error:")
+        out.extend(handlers)
+    else:
+        out.append("crft_error:")
+    out.append("    if (crft_gen_exit() != NULL && PyErr_ExceptionMatches(crft_gen_exit())) {")
+    out.append("        PyErr_Clear();   /* `return x` -> 正常结束（retval 由 _next 翻成 StopIteration） */")
+    out.append("    }")
+    out.append("    gen->state = -1;   /* 抛过异常/已结束的生成器：之后再 next() 是 StopIteration */")
+    out.append("    return NULL;")
+    out.append("}")
+    out.append("")
+    # ---- 迭代器协议 ----
+    out.append("static PyObject *" + struct + "_next(PyObject *self) {")
+    out.append("    " + struct + " *crft_g = (" + struct + " *)self;")
+    out.append("    PyObject *crft_r = " + struct + "_resume(crft_g);")
+    out.append("    if (crft_g->anext) {   /* async 生成器：结束要抛 StopAsyncIteration */")
+    out.append("        crft_g->anext = 0;")
+    out.append("        if (crft_r == NULL && !PyErr_Occurred()) {")
+    out.append("            Py_CLEAR(crft_g->retval);")
+    out.append("            PyErr_SetNone(PyExc_StopAsyncIteration);")
+    out.append("        }")
+    out.append("    }")
+    out.append("    if (crft_r == NULL && !PyErr_Occurred() && crft_g->retval != NULL) {")
+    out.append("        PyErr_SetObject(PyExc_StopIteration, crft_g->retval);   /* StopIteration.value */")
+    out.append("        Py_CLEAR(crft_g->retval);")
+    out.append("    }")
+    out.append("    return crft_r;")
+    out.append("}")
+    out.append("")
+    # **协程协议**（第 50 轮）：`__await__` 返回自己 —— 我们本来就是迭代器，`send/throw/close` 齐全，
+    # 所以 `await coro` 的驱动方按迭代器协议推就行。
+    out.append("static PyObject *" + struct + "_await(PyObject *self) {")
+    out.append("    Py_INCREF(self);")
+    out.append("    return self;")
+    out.append("}")
+    out.append("")
+    if getattr(gen, "is_asyncgen", False):
+        # **async 生成器**（第 58 轮）：`__aiter__` 返回自己；`__anext__` 把"取下一个值"
+        # 变成一个可 await 的对象 —— 我们直接返回自己（它是迭代器 + 有 `am_await`），
+        # 靠 `anext` 标志让 `_next` 在结束时抛 `StopAsyncIteration`。
+        out.append("static PyObject *" + struct + "_aiter(PyObject *self) {")
+        out.append("    Py_INCREF(self);")
+        out.append("    return self;")
+        out.append("}")
+        out.append("")
+        out.append("static PyObject *" + struct + "_anext(PyObject *self) {")
+        out.append("    ((" + struct + " *)self)->anext = 1;")
+        out.append("    Py_INCREF(self);")
+        out.append("    return self;   /* awaitable: next item */")
+        out.append("}")
+        out.append("")
+    out.append("static PyObject *" + struct + "_iter(PyObject *self) {")
+    out.append("    Py_INCREF(self);")
+    out.append("    return self;")
+    out.append("}")
+    out.append("")
+    out.append("static void " + struct + "_dealloc(PyObject *self) {")
+    out.append("    Py_CLEAR(((" + struct + " *)self)->deleg);")
+    out.append("    for (int crft_i = 0; crft_i < " + str(MAX_TRY_DEPTH) + "; crft_i++) {")
+    out.append("        Py_CLEAR(((" + struct + " *)self)->with_mgr[crft_i]);")
+    out.append("        for (int crft_j = 0; crft_j < " + str(MAX_TRY_HANDLERS) + "; crft_j++) {")
+    out.append("            Py_CLEAR(((" + struct + " *)self)->try_types[crft_i][crft_j]);")
+    out.append("        }")
+    out.append("    }")
+    for index, key in enumerate(order):
+        if key.startswith("iv_") or key.startswith("ib_"):
+            continue
+        out.append("    Py_XDECREF(((" + struct + " *)self)->g" + str(index) + ");")
+    out.append("    Py_TYPE(self)->tp_free(self);")
+    out.append("}")
+    out.append("")
+    # ---- 协议方法：close / throw / send（第 45 轮） ----
+    # 我们支持的子集里 **没有任何代码能捕获挂起点抛进来的异常**（跨 yield 的 try/with 一律回退），
+    # 因此这三个方法在语义上都退化成"结束生成器 + 清理槽位"，与 CPython 完全一致。
+    clear_slots = ["    Py_CLEAR(((" + struct + " *)self)->g" + str(index) + ");"
+                   for index, key in enumerate(order)
+                   if not (key.startswith("iv_") or key.startswith("ib_"))]
+    out.append("static PyObject *" + struct + "_close(PyObject *self) {")
+    out.append("    " + struct + " *crft_self = (" + struct + " *)self;")
+    out.append("    if (crft_self->state < 0) { Py_RETURN_NONE; }   /* 已结束：幂等 */")
+    # **在挂起点注入 GeneratorExit**：真正执行 `finally` / `with.__exit__`，
+    # 而不是直接把槽位丢掉（那会静默跳过清理代码）。
+    # **`yield from` 的委托对象也要关**（它的 `finally` 才跑得起来）
+    out.append("    if (crft_self->deleg != NULL) {")
+    out.append("        PyObject *crft_d = crft_self->deleg;")
+    out.append("        crft_self->deleg = NULL;")
+    out.append("        PyObject *crft_dc = PyObject_CallMethod(crft_d, \"close\", NULL);")
+    out.append("        Py_DECREF(crft_d);")
+    out.append("        if (crft_dc == NULL) return NULL;")
+    out.append("        Py_DECREF(crft_dc);")
+    out.append("    }")
+    out.append("    crft_self->closing = 1;")
+    out.append("    PyObject *crft_r = " + struct + "_resume(crft_self);")
+    out.append("    crft_self->closing = 0;")
+    out.append("    if (crft_r != NULL && crft_r != Py_None) {")
+    out.append("        Py_DECREF(crft_r);")
+    out.append("        PyErr_SetString(PyExc_RuntimeError, \"generator ignored GeneratorExit\");")
+    out.append("        return NULL;")
+    out.append("    }")
+    out.append("    Py_XDECREF(crft_r);")
+    out.append("    if (PyErr_Occurred()) {")
+    out.append("        if (PyErr_ExceptionMatches(PyExc_GeneratorExit) || PyErr_ExceptionMatches(PyExc_StopIteration)) {")
+    out.append("            PyErr_Clear();")
+    out.append("        } else {")
+    out.append("            return NULL;   /* 清理代码自己抛了别的异常 -> 交给调用方 */")
+    out.append("        }")
+    out.append("    }")
+    out.append("    Py_CLEAR(crft_self->retval);   /* close 不算 normal return */")
+    out.append("    crft_self->state = -1;")
+    out.extend(clear_slots)
+    out.append("    Py_RETURN_NONE;")
+    out.append("}")
+    out.append("")
+    out.append("static PyObject *" + struct + "_throw(PyObject *self, PyObject *args) {")
+    out.append("    PyObject *crft_typ = NULL, *crft_val = NULL, *crft_tb = NULL;")
+    out.append("    if (!PyArg_ParseTuple(args, \"O|OO:throw\", &crft_typ, &crft_val, &crft_tb)) return NULL;")
+    # **不要在这里把生成器置成结束**：挂起的生成器要在挂起点注入异常（第 46 轮）
+    # **三种调用形式**（`throw(t)` / `throw(t, v)` / `throw(t, v, tb)`）+ 类/实例都收：
+    # 用 `PyErr_SetObject`（它自己会规范化），实例形式按 CPython 的规矩取 `type(obj), obj`。
+    out.append("    if (crft_val == NULL) {")
+    out.append("        if (PyExceptionClass_Check(crft_typ)) {")
+    out.append("            PyErr_SetNone(crft_typ);")
+    out.append("        } else {")
+    out.append("            PyErr_SetObject((PyObject *)Py_TYPE(crft_typ), crft_typ);")
+    out.append("        }")
+    out.append("    } else {")
+    out.append("        PyErr_SetObject(crft_typ, crft_val);")
+    out.append("    }")
+    out.append("    if (crft_tb != NULL) {")
+    out.append("        PyObject *crft_t = NULL, *crft_v = NULL, *crft_b = NULL;")
+    out.append("        PyErr_Fetch(&crft_t, &crft_v, &crft_b);")
+    out.append("        Py_XDECREF(crft_b);")
+    out.append("        PyErr_Restore(crft_t, crft_v, Py_NewRef(crft_tb));")
+    out.append("    }")
+    # 已结束的生成器：异常直接抛给调用方
+    out.append("    if (((" + struct + " *)self)->state < 0) return NULL;")
+    # 挂起中：**在挂起点注入异常** —— resume 入口看到 pending 异常就 `goto crft_error`，
+    # 于是 `except` / `finally` / `with.__exit__` 都按正常异常路径执行（与 CPython 一致）。
+    out.append("    PyObject *crft_r = " + struct + "_resume((" + struct + " *)self);")
+    out.append("    if (crft_r == NULL && !PyErr_Occurred()) {")
+    out.append("        PyErr_SetNone(PyExc_StopIteration);   /* 捕获后跑完 -> 生成器结束 */")
+    out.append("        return NULL;")
+    out.append("    }")
+    out.append("    return crft_r;")
+    out.append("}")
+    out.append("")
+    out.append("static PyObject *" + struct + "_send(PyObject *self, PyObject *arg) {")
+    out.append("    " + struct + " *crft_g = (" + struct + " *)self;")
+    out.append("    if (crft_g->state == 0 && arg != Py_None) {")
+    out.append("        PyErr_SetString(PyExc_TypeError, \"can't send non-None value to a just-started generator\");")
+    out.append("        return NULL;")
+    out.append("    }")
+    # **把值存起来**：协程里 `await` 要把它喂给子迭代器（没有 await 时它只是被丢弃）
+    out.append("    Py_XSETREF(crft_g->sendval, Py_NewRef(arg));")
+    out.append("    return " + struct + "_next(self);")
+    out.append("}")
+    out.append("")
+    out.append("static PyMethodDef " + struct + "_methods[] = {")
+    out.append("    {\"close\", (PyCFunction)" + struct + "_close, METH_NOARGS, \"close()\"},")
+    out.append("    {\"throw\", (PyCFunction)" + struct + "_throw, METH_VARARGS, \"throw(typ[, val[, tb]])\"},")
+    out.append("    {\"send\", (PyCFunction)" + struct + "_send, METH_O, \"send(value)\"},")
+    if getattr(gen, "is_asyncgen", False):
+        out.append("    {\"__aiter__\", (PyCFunction)" + struct + "_aiter, METH_NOARGS, \"__aiter__\"},")
+        out.append("    {\"__anext__\", (PyCFunction)" + struct + "_anext, METH_NOARGS, \"__anext__\"},")
+        out.append("    {\"athrow\", (PyCFunction)" + struct + "_throw, METH_VARARGS, \"athrow(...)\"},")
+        out.append("    {\"aclose\", (PyCFunction)" + struct + "_close, METH_NOARGS, \"aclose()\"},")
+    elif getattr(gen, "is_async", False):
+        out.append("    {\"__await__\", (PyCFunction)" + struct + "_await, METH_NOARGS, \"__await__\"},")
+    out.append("    {NULL, NULL, 0, NULL}")
+    out.append("};")
+    out.append("")
+    out.append("static PyType_Slot " + struct + "_slots[] = {")
+    out.append("    {Py_tp_dealloc, (void *)" + struct + "_dealloc},")
+    out.append("    {Py_tp_iter, (void *)" + struct + "_iter},")
+    out.append("    {Py_tp_iternext, (void *)" + struct + "_next},")
+    out.append("    {Py_tp_methods, (void *)" + struct + "_methods},")
+    if getattr(gen, "is_asyncgen", False):
+        out.append("    {Py_am_aiter, (void *)" + struct + "_aiter},")
+        out.append("    {Py_am_anext, (void *)" + struct + "_anext},")
+    elif getattr(gen, "is_async", False):
+        # **`await x` 查的是 `tp_as_async->am_await`**（不是 `tp_methods` 里的 `__await__`）——
+        # 纯 C 类型必须显式给这个槽位，否则 CPython 报 "object can't be awaited"（实测）。
+        out.append("    {Py_am_await, (void *)" + struct + "_await},")
+    out.append("    {0, NULL}")
+    out.append("};")
+    out.append("")
+    out.append("static PyType_Spec " + struct + "_spec = {")
+    out.append("    " + c_string(str(getattr(gen, "module_name", "")) + "." + gen.func_name
+                                     + ("<coro>" if getattr(gen, "is_async", False) else "<gen>")) + ",")
+    out.append("    sizeof(" + struct + "), 0,")
+    out.append("    Py_TPFLAGS_DEFAULT,")
+    out.append("    " + struct + "_slots")
+    out.append("};")
+    out.append("")
+    # ---- 工厂：查参数 -> 分配实例 -> 绑定参数到槽位 -> 返回（**函数体不执行**） ----
+    out.append("static PyObject *crft_fn_" + name + "(PyObject *self, PyObject *args, PyObject *kwargs) {")
+    out.append("    static PyTypeObject *crft_type = NULL;")
+    out.append("    " + struct + " *gen = NULL;")
+    # `crft_kw` / `crft_kwv` 由**参数绑定块自己声明**（重复声明会 C2374），这里不再补。
+    for int_helper in gen.int_helpers:
+        out.append("    int " + int_helper + " = 0;")
+    for int64_helper in getattr(gen, "int64_helpers", []):
+        out.append("    long long " + int64_helper + " = 0;")
+    for tmp in gen.tmp_names:
+        out.append("    PyObject *" + tmp + " = NULL;")
+    out.append("    (void)self;")
+    out.append("    if (crft_type == NULL) {")
+    out.append("        crft_type = (PyTypeObject *)PyType_FromSpec(&" + struct + "_spec);")
+    out.append("        if (crft_type == NULL) return NULL;")
+    out.append("    }")
+    out.append("    gen = (" + struct + " *)crft_type->tp_alloc(crft_type, 0);")
+    out.append("    if (gen == NULL) return NULL;")
+    out.append("    gen->state = 0;")
+    # **参数绑定**：与普通函数同一套代码，写进 `gen->gN` 槽位
+    for line in gen.lines[:gen.binding_end]:
+        out.append(line)
+    out.append("    return (PyObject *)gen;")
+    out.append("crft_error:")
+    out.append("    Py_XDECREF(gen);")
+    out.append("    Py_XDECREF(crft_kw);")
+    out.append("    return NULL;")
+    out.append("}")
+    return nl.join(out)
+
 def generate_function(gen: FunctionGen) -> str:
     """生成一个函数的完整 C 代码 ✅。"""
+    if getattr(gen, "gen_mode", False):
+        return generate_generator_function(gen)
     nl = chr(10)
     body = nl.join(gen.lines)
     decls = []
@@ -620,7 +946,11 @@ def generate_function(gen: FunctionGen) -> str:
     lines.append("    result = NULL;")
     lines.append("    goto crft_done;")
     lines.append("crft_unwind:")
-    lines.extend(gen.emit_unwind_code())
+    if getattr(gen, "needs_unwind", False):
+        lines.extend(gen.emit_unwind_code())
+    else:
+        # **一次都没压过帧** -> 退栈段是死代码（每个函数省 ~12 行 C）
+        lines.append("    ;")
     lines.append("crft_done:")
     lines.extend(cleanup)
     lines.append("    return result;")
@@ -2048,12 +2378,16 @@ class FunctionGen:
     def __init__(self, func_name, params, body, scope, consts=None, use_pool=True,
                  class_methods=None, self_attr_writes=None, method_mode=False,
                  class_methods_all=None,
-                 known_classes=None, enclosing_class=None, package="", lambda_names=None,
+                 known_classes=None, class_attr_types=None, enclosing_class=None, package="", lambda_names=None,
                  cell_names=None, inner_sites=None, closure_names=None, lambda_captures=None,
                  genexp_captures=None, deleted_locals=None, mdef_names=None,
-                 cells_only=None, int_safe=None, str_safe=None, default_cells=None):
+                 cells_only=None, int_safe=None, str_safe=None, default_cells=None,
+                 module_names=None):
         # **所在模块的包名** ✅（相对导入要解析成绝对名 ✅）
         self.package = package or ""
+        # **模块级绑定的名字** —— 用来判断"这个名字还是不是内建"
+        # （`len = my_len` 写在模块里，函数里的 `len(x)` 就不是内建了）。
+        self.module_names = set(module_names or ())
         # **lambda 名字表** ✅（(行, 列) -> 模块级函数名 ✅）
         self.lambda_names = dict(lambda_names or {})
         # **闭包** ✅：本函数里"住在 cell 字典里"的局部 ✅ / 嵌套 def 的登记表 ✅ / 自己捕获的名字 ✅
@@ -2109,6 +2443,11 @@ class FunctionGen:
         self.lines: list[str] = []
         self.tmp_index = 0
         self.tmp_names: list[str] = []
+        # **临时量复用**：只复用「被显式置 NULL」且**中间没有进出过 C 块**的槽位
+        # （epoch 在每次出现 { 或 } 时 +1；epoch 对不上就作废 —— 那条路径上槽位可能还有值）。
+        self.release_epoch = 0
+        self.free_temps: list = []      # [(epoch, name)]
+        self.free_names: set = set()
         self.helper_names: list[str] = []
         self.int_helpers: list[str] = []
         # **int64 临时量** ✅ —— range 快路径的计数器 ✅（函数顶部 long long 声明 ✅）
@@ -2147,6 +2486,8 @@ class FunctionGen:
         self.stmt_marks: list = []
         # **类信息** ✅：名字 -> {属性名: 槽位下标} ✅（属性快路径用 ✅）
         self.known_classes: dict = dict(known_classes or {})
+        # **类属性类型事实**（类名 -> 属性 -> 类名）：`self.child.x` 这类链式读靠它走槽位
+        self.class_attr_types: dict = dict(class_attr_types or {})
         # 本方法所属的类 ✅（`self` 的静态类型 ✅）
         self.enclosing_class = enclosing_class
         # **局部变量的静态类型** ✅（只做乐观推断 ✅ —— 运行时还有 type check 兜底 ✅）
@@ -2160,12 +2501,43 @@ class FunctionGen:
         self.loop_stack: list = []
         self.loop_index = 0
         self.label_index = 0
+        # **名字绑定标注** —— IR 上的第一份静态事实（local / cell / global / builtin / comp）。
+        # 就地标注；codegen 只把它当**额外的保守判断**（原有回退判断保持不变），所以标错也不改语义。
+        self.ir_stats: dict = {}
+        if body:
+            # **一次调用跑完 IR 优化遍**（标注 -> 常量传播），统计记在 self.ir_stats 里。
+            body = optimize.optimize_body(body, self)
+            self.body = body
 
     # ---------- 基础设施 ----------
     def emit(self, line: str) -> None:
         self.lines.append("    " + line)
+        # 任何 { 或 } 都可能改变「这条路径上槽位是否为空」，所以 epoch 一律推进（保守）
+        if "{" in line or "}" in line:
+            self.release_epoch += 1
+        match = _TEMP_NULL_RE.match(line.strip())
+        if match:
+            name = match.group(1)
+            if name not in self.free_names:
+                self.free_names.add(name)
+                self.free_temps.append((self.release_epoch, name))
 
     def new_tmp(self) -> str:
+        """新临时量 —— **优先复用**同一个 C 块里刚被释放的槽位。
+
+        为什么安全：只有 `crft_tN = NULL;` 这一行能证明「槽位是空的」（所有权已转移或被释放）；
+        而只要中间进出过任何 `{` / `}`，这条证明对**当前路径**就不再成立（另一支可能没走到释放点），
+        所以 epoch 变了就作废。回收站是 LIFO，天然贴近「刚用完就复用」。
+        """
+        while self.free_temps:
+            epoch, name = self.free_temps[-1]
+            if epoch != self.release_epoch:
+                self.free_temps.pop()
+                self.free_names.discard(name)
+                continue
+            self.free_temps.pop()
+            self.free_names.discard(name)
+            return name
         name = "crft_t" + str(self.tmp_index)
         self.tmp_index += 1
         self.tmp_names.append(name)
@@ -2175,11 +2547,143 @@ class FunctionGen:
         """额外的清理变量 ✅（迭代器等 ✅）—— 也要在出口 DECREF ✅。"""
         name = "crft_h" + str(self.label_index)
         self.label_index += 1
+        if getattr(self, "gen_mode", False):
+            # **生成器**：迭代器必须活过 `yield` -> 放进结构体槽位（第 42 轮）
+            return self.gen_slot("h_" + name)
         self.helper_names.append(name)
         return name
 
+    def gen_slot(self, key: str) -> str:
+        """生成器的结构体槽位表达式（`gen->gN`）—— 同名 key 复用同一个槽位。"""
+        if getattr(self, "gen_slot_order", None) is None:
+            self.gen_slots = {}
+            self.gen_slot_order = []
+        slots = self.gen_slots
+        if key not in slots:
+            slots[key] = len(self.gen_slot_order)
+            self.gen_slot_order.append(key)
+        return "gen->g" + str(slots[key])
+
     def local_var(self, name: str) -> str:
+        if getattr(self, "gen_mode", False):
+            # **生成器**：局部变量（含参数）必须跨 `yield` 存活 -> 结构体槽位（第 42 轮）
+            return self.gen_slot("v_" + c_ident(name))
         return c_ident(name)
+
+    def name_is_shadowed(self, name: str) -> bool:
+        """这个名字在本函数里**不是内建**（参数/局部/cell/闭包/推导式/被 del 过）。
+
+        为什么必须查：`len` / `range` / `int` / `type` 这类直译快路径只比对**名字字符串**，
+        `def f(len, xs): return len(xs)` 会被静默翻成 `PyObject_Length(xs)` —— 实测返回 2
+        而源码返回 99。这是**错值**，不是慢。
+
+        也覆盖**模块级**同名绑定（`len = my_len`）—— driver 把 `module_bindings()` 传进来。
+        只剩一个理论缺口：运行期从外部改模块属性（`mod.len = ...`），那需要在运行期做守卫，
+        代价大于收益，不做。
+        """
+        if name in self.module_names:
+            return True
+        if name in self.scope.locals_:
+            return True
+        if name in self.cell_names or name in self.cells_only or name in self.closure_names:
+            return True
+        if name in self.deleted_locals:
+            return True
+        return self.comp_var(name) is not None
+
+    def node_is_builtin(self, node) -> bool:
+        """这个 name 节点**仍然指向内建**吗 —— IR 标注 + 原回退判断双保险。
+
+        标注来自 `optimize.annotate_bindings`（分析期事实）；没有标注时（模块体、手写 IR）
+        退回 `name_is_shadowed` 的字符串判断，行为与以前完全一致。
+        """
+        if node is None or node.kind != "name":
+            return False
+        binding = node.get("binding")
+        if binding is not None and binding != "builtin":
+            return False
+        return not self.name_is_shadowed(node.get("id"))
+
+    def is_str_name(self, node) -> bool:
+        """这个名字确定是 str 吗 —— **优先读 IR 类型事实**，退回旧的 `str_safe` 集合。
+
+        `ty == "str"` 表示「每个赋值点产出的都是 str」，所以在自拼接处左值一定是 unicode
+        （`PyUnicode_Append` 对非 unicode 左值会报内部错误）。
+        """
+        if node is None or node.kind != "name":
+            return False
+        if node.get("ty") == "str":
+            return True
+        return node.get("id") in self.str_safe
+
+    def is_int_name(self, node) -> bool:
+        """这个 name 节点是不是「不装箱的整数」局部 —— **优先读 IR 标注**。
+
+        标注由 `optimize.optimize_body` 从 `intflow` 的结论落到 IR 上（只标 True）；
+        手写 IR / 模块体没有标注时退回 `self.int_safe` 集合，行为与以前一致。
+        """
+        if node is None or node.kind != "name":
+            return False
+        if node.get("int_safe"):
+            return True
+        return node.get("id") in self.int_safe
+
+    _INT_CALL_NAMES = ("len", "ord", "abs", "min", "max")
+
+    def _int_builtin_call(self, node):
+        """认出 `len/ord/abs/min/max(纯实参)` -> `(名字, 实参节点列表)`，否则 None。
+
+        实参必须是**名字或 int64 字面量**（纯）：C 值路径判不可用时会重算装箱版本，
+        有副作用的实参就会被算两次（与 intflow 的 `_int_call_ok` 同一条约束）。
+        """
+        if node is None or node.kind != "call" or node.get("keywords"):
+            return None
+        kids = list(node.kids or ())
+        if len(kids) < 2:
+            return None
+        func = kids[0]
+        if not self.node_is_builtin(func):
+            return None
+        name = func.get("id")
+        if name not in self._INT_CALL_NAMES:
+            return None
+        args = kids[1:]
+        if len(args) != (1 if name in ("len", "ord", "abs") else 2):
+            return None
+        for arg in args:
+            if name in ("len", "ord"):
+                if arg is None or arg.kind != "name" or arg.get("ctx") != "load":
+                    return None
+            elif self._int_operand(arg) is None:
+                return None
+        return name, args
+
+    def _is_len_of_name(self, node) -> bool:
+        """`len(<局部名字>)` 且 `len` 没被遮蔽 —— 整数流分析只放行这种形状。
+
+        只收名字是**语义要求**：`emit_int_assign` 判「不可用」时会重算一遍装箱版本，
+        实参若有副作用就会被算两次（见 intflow._len_of_pure 的注释）。
+        """
+        if node is None or node.kind != "call" or node.get("keywords"):
+            return False
+        kids = node.kids or []
+        if len(kids) != 2:
+            return False
+        if not self.node_is_builtin(kids[0]) or kids[0].get("id") != "len":
+            return False
+        arg = kids[1]
+        return arg is not None and arg.kind == "name" and arg.get("ctx") == "load"
+
+    def release_temp(self, name: str) -> None:
+        """**用完就放**：DECREF 并置 NULL —— 同时把这个槽位交回复用池。
+
+        为什么值得：以前这些操作数临时量要活到函数出口（出口清理里有它们），
+        既抬高峰值引用，也占着槽位不能复用。CPython 是"用完即弹栈"，这里对齐它。
+        """
+        if not name:
+            return
+        self.emit("Py_DECREF(" + name + ");")
+        self.emit(name + " = NULL;")
 
     def new_static_tuple(self) -> str:
         """**每个调用点一个静态元组** ✅（懒创建 ✅，只给"目标一定是 AOT 函数"的直调用 ✅）。"""
@@ -2418,10 +2922,37 @@ class FunctionGen:
             self.bound_label = "crft_bound_" + str(self.label_index)
             self.emit(self.bound_label + ": ;")
             self.label_index += 1
+        # **整数参数的入口守卫**：参数可能是任意对象，只有"精确 int 且装得进 int64"才置 tag，
+        # 否则保持 0 —— 读路径自动退回装箱（语义一致，只是慢）。
+        for name in self.int_param_names():
+            var = self.local_var(name)
+            iv = self.int_iv(name)
+            ib = self.int_ib(name)
+            self.emit("/* " + name + "（整数参数） */")
+            self.emit(ib + " = 0;")
+            self.emit("if (" + var + " != NULL && PyLong_CheckExact(" + var + ")) {")
+            self.emit("    long long crft_pg = PyLong_AsLongLong(" + var + ");")
+            self.emit("    if (crft_pg == -1 && PyErr_Occurred()) { PyErr_Clear(); }")
+            self.emit("    else { " + iv + " = crft_pg; " + ib + " = 1; }")
+            self.emit("}")
+
+    def int_param_names(self) -> list:
+        """哪些**参数**被整数流判成不装箱（要发入口守卫）。"""
+        params = self.params or {}
+        names = list(params.get("names") or []) + list(params.get("kwonly") or [])
+        out = []
+        for name in names:
+            if name in ("self", "_crft_cells"):
+                continue
+            if name in self.int_safe and name not in self.cell_names and name not in self.cells_only:
+                out.append(name)
+        return sorted(set(out))
 
     # ---------- 赋值 ----------
     def int_iv(self, name: str) -> str:
         """不装箱整数的 **C 值** 变量名 ✅（函数顶部 long long 声明 ✅）。"""
+        if getattr(self, "gen_mode", False):
+            return self.gen_slot("iv_" + c_ident(name))
         var = "crft_iv_" + c_ident(name)
         if var not in self.int64_helpers:
             self.int64_helpers.append(var)
@@ -2429,6 +2960,8 @@ class FunctionGen:
 
     def int_ib(self, name: str) -> str:
         """不装箱整数的 **tag** 变量名 ✅（1 = C 值有效 ✅）。"""
+        if getattr(self, "gen_mode", False):
+            return self.gen_slot("ib_" + c_ident(name))
         var = "crft_ib_" + c_ident(name)
         if var not in self.int_helpers:
             self.int_helpers.append(var)
@@ -2450,22 +2983,21 @@ class FunctionGen:
         ib = self.int_ib(name)
         var = self.local_var(name)
         ok, val = self.emit_int_value(value_node)
+        # **装箱回退走 `goto`，不缩进成 else 块**：缩进会让"临时量复用"的簿记失效
+        # （它按行首形态识别"已置 NULL"的槽位），实测同样一份 `straight` 从 6 个槽位涨到 13 个。
+        done = "crft_ia_" + str(self.label_index)
+        self.label_index += 1
         self.emit("if (" + ok + ") {")
         self.emit("    " + iv + " = " + val + ";")
         self.emit("    " + ib + " = 1;")
         self.emit("    Py_CLEAR(" + var + ");")
-        self.emit("} else {")
-        saved = self.lines
-        self.lines = []
-        boxed = self.emit_expr(value_node)
-        inner = self.lines
-        self.lines = saved
-        for line in inner:
-            self.emit("    " + line)
-        self.emit("    Py_XSETREF(" + var + ", " + boxed + ");")
-        self.emit("    " + boxed + " = NULL;")
-        self.emit("    " + ib + " = 0;")
+        self.emit("    goto " + done + ";")
         self.emit("}")
+        boxed = self.emit_expr(value_node)
+        self.emit("Py_XSETREF(" + var + ", " + boxed + ");")
+        self.emit(boxed + " = NULL;")
+        self.emit(ib + " = 0;")
+        self.emit(done + ": ;")
         if name in self.cell_names and self.cells_var:
             self.emit("if (PyDict_SetItemString(" + self.cells_var + ", " + c_string(name) + ", "
                       + var + " != NULL ? " + var + " : Py_None) < 0) goto crft_error;")
@@ -2484,9 +3016,47 @@ class FunctionGen:
             self.emit(ok + " = 1;")
             self.emit(val + " = " + str(node.get("value")) + "LL;")
             return ok, val
-        if kind == "name" and node.get("id") in self.int_safe:
+        if kind == "name" and self.is_int_name(node):
             self.emit(ok + " = " + self.int_ib(node.get("id")) + ";")
             self.emit(val + " = " + self.int_iv(node.get("id")) + ";")
+            return ok, val
+        if self._is_len_of_name(node):
+            # **`len(局部名字)`** —— 精确内置类型直接拿长度（不建 PyLong）。
+            # 子类 / 自定义对象 -> `crft_len_ll` 返回 0 -> 装箱回退（走真的内置 `len`）。
+            arg = self.emit_expr(node.kids[1])
+            self.emit("if (" + arg + " == NULL) goto crft_error;")
+            self.emit(ok + " = crft_len_ll(" + arg + ", &" + val + ");")
+            self.release_temp(arg)
+            return ok, val
+        call = self._int_builtin_call(node)
+        if call is not None:
+            call_name, call_args = call
+            if call_name == "len":
+                arg = self.emit_expr(call_args[0])
+                self.emit("if (" + arg + " == NULL) goto crft_error;")
+                self.emit(ok + " = crft_len_ll(" + arg + ", &" + val + ");")
+                self.release_temp(arg)
+                return ok, val
+            if call_name == "ord":
+                arg = self.emit_expr(call_args[0])
+                self.emit("if (" + arg + " == NULL) goto crft_error;")
+                self.emit(ok + " = crft_ord_ll(" + arg + ", &" + val + ");")
+                self.release_temp(arg)
+                return ok, val
+            if call_name == "abs":
+                tag, cval = self._int_operand(call_args[0])
+                self.emit(ok + " = " + tag + ";")
+                self.emit(val + " = " + cval + ";")
+                self.emit("if (" + val + " == (-9223372036854775807LL - 1)) { " + ok + " = 0; }")
+                self.emit("else if (" + val + " < 0) { " + val + " = -" + val + "; }")
+                return ok, val
+            tag1, val1 = self._int_operand(call_args[0])
+            tag2, val2 = self._int_operand(call_args[1])
+            self.emit(ok + " = " + tag1 + " && " + tag2 + ";")
+            self.emit("if (" + ok + ") {")
+            cmp_op = ">" if call_name == "max" else "<"
+            self.emit("    " + val + " = (" + val1 + " " + cmp_op + " " + val2 + ") ? " + val1 + " : " + val2 + ";")
+            self.emit("}")
             return ok, val
         if kind == "unaryop" and node.get("op") == "-" and node.kids:
             inner_ok, inner_val = self.emit_int_value(node.kids[0])
@@ -2507,6 +3077,95 @@ class FunctionGen:
             self.emit("            if (" + left_val + " == (-9223372036854775807LL - 1)) " + ok + " = 0;")
             self.emit("        } else if (" + val + " / " + right_val + " != " + left_val + ") " + ok + " = 0;")
             self.emit("    }")
+            self.emit("} else { " + ok + " = 0; }")
+            return ok, val
+        if kind == "binop" and node.get("op") in ("//", "%"):
+            # **整数除法/取模**：C 是截断语义，Python 是地板语义 -> 走助手。
+            # 除数为 0 或 `LLONG_MIN // -1` 时 `ok = 0`，交给装箱回退（抛 ZeroDivisionError / 任意精度）。
+            left_ok, left_val = self.emit_int_value(node.kids[0])
+            right_ok, right_val = self.emit_int_value(node.kids[1])
+            self.emit("if (" + left_ok + " && " + right_ok + " && " + right_val + " != 0) {")
+            helper = "crft_floor_div" if node.get("op") == "//" else "crft_floor_mod"
+            self.emit("    " + val + " = " + helper + "(" + left_val + ", " + right_val + ");")
+            self.emit("    " + ok + " = 1;")
+            if node.get("op") == "//":
+                self.emit("    if (" + left_val + " == (-9223372036854775807LL - 1) && " + right_val + " == -1) " + ok + " = 0;")
+            self.emit("} else { " + ok + " = 0; }")
+            return ok, val
+        if kind == "subscript" and node.kids[0].kind == "name" \
+                and node.kids[1].kind in ("name", "const"):
+            # **列表元素的整数推测**（第 39 轮）：`xs[i]` 里接收者与下标都是纯名字/常量，
+            # 所以"读一次取 C 值、退回时再读一次"是无害的（精确 list 的下标读没有副作用）。
+            # 双守卫：`PyList_CheckExact` + `PyLong_CheckExact(元素)`，任一不符 -> ok = 0 -> 装箱路径。
+            obj = self.emit_expr(node.kids[0])
+            key = self.emit_expr(node.kids[1])
+            self.emit("if (PyList_CheckExact(" + obj + ") && PyLong_CheckExact(" + key + ")) {")
+            self.emit("    Py_ssize_t crft_si = PyLong_AsSsize_t(" + key + ");")
+            self.emit("    if (crft_si == -1 && PyErr_Occurred()) { PyErr_Clear(); " + ok + " = 0; }")
+            self.emit("    else {")
+            self.emit("        if (crft_si < 0) crft_si += PyList_GET_SIZE(" + obj + ");")
+            self.emit("        if (crft_si < 0 || crft_si >= PyList_GET_SIZE(" + obj + ")) { " + ok + " = 0; }")
+            self.emit("        else {")
+            self.emit("            PyObject *crft_ev = PyList_GET_ITEM(" + obj + ", crft_si);")
+            self.emit("            if (crft_ev != NULL && PyLong_CheckExact(crft_ev)) {")
+            self.emit("                long long crft_el = PyLong_AsLongLong(crft_ev);")
+            self.emit("                if (crft_el == -1 && PyErr_Occurred()) { PyErr_Clear(); " + ok + " = 0; }")
+            self.emit("                else { " + val + " = crft_el; " + ok + " = 1; }")
+            self.emit("            } else { " + ok + " = 0; }")
+            self.emit("        }")
+            self.emit("    }")
+            self.emit("} else { " + ok + " = 0; }")
+            self.release_temp(obj)
+            self.release_temp(key)
+            return ok, val
+        if kind == "call" and node.kids[0].kind == "name" and node.kids[0].get("id") == "int" \
+                and not node.get("keywords") and len(node.kids) == 2:
+            # **`int(x)` 的恒等**（第 38 轮）：实参已是整数表达式时，结果就是它自己（含 tag）。
+            return self.emit_int_value(node.kids[1])
+        if kind == "unaryop" and node.get("op") == "~":
+            # **`~x`**：int64 的按位取反与 Python 一致（`~LLONG_MIN` 正好是 `LLONG_MAX` ✅）。
+            operand_ok, operand_val = self.emit_int_value(node.kids[0])
+            self.emit("if (" + operand_ok + ") {")
+            self.emit("    " + val + " = ~" + operand_val + ";")
+            self.emit("    " + ok + " = 1;")
+            self.emit("} else { " + ok + " = 0; }")
+            return ok, val
+        if kind == "ifexp":
+            # **`a if c else b`**：条件在 C 里判（零分配），两个分支各自算 C 值。
+            cond = self.emit_condition(node.kids[0])
+            then_ok, then_val = self.emit_int_value(node.kids[1])
+            else_ok, else_val = self.emit_int_value(node.kids[2])
+            self.emit("if (" + cond + ") {")
+            self.emit("    " + ok + " = " + then_ok + ";")
+            self.emit("    " + val + " = " + then_val + ";")
+            self.emit("} else {")
+            self.emit("    " + ok + " = " + else_ok + ";")
+            self.emit("    " + val + " = " + else_val + ";")
+            self.emit("}")
+            return ok, val
+        if kind == "binop" and node.get("op") in ("&", "|", "^"):
+            # **位与/或/异或**：两个 int64 上的结果不会溢出（与 Python 的无限精度二进制一致 ✅）。
+            left_ok, left_val = self.emit_int_value(node.kids[0])
+            right_ok, right_val = self.emit_int_value(node.kids[1])
+            cop = {"&": "&", "|": "|", "^": "^"}[node.get("op")]
+            self.emit("if (" + left_ok + " && " + right_ok + ") {")
+            self.emit("    " + val + " = " + left_val + " " + cop + " " + right_val + ";")
+            self.emit("    " + ok + " = 1;")
+            self.emit("} else { " + ok + " = 0; }")
+            return ok, val
+        if kind == "binop" and node.get("op") in ("<<", ">>"):
+            # **移位**：Python 的 `>>` 是算术右移（地板）✅ 与 MSVC 的 `>>` 一致；
+            # `<<` 可能溢出 int64 -> 用**无符号**算再用有符号反推校验（C 里有符号左移溢出是 UB ✅）。
+            # 负数移位位数会抛 ValueError -> `ok = 0` 退回装箱路径 ✅。
+            left_ok, left_val = self.emit_int_value(node.kids[0])
+            right_ok, right_val = self.emit_int_value(node.kids[1])
+            self.emit("if (" + left_ok + " && " + right_ok + " && " + right_val + " >= 0 && " + right_val + " < 64) {")
+            if node.get("op") == "<<":
+                self.emit("    " + val + " = (long long)((unsigned long long)" + left_val + " << " + right_val + ");")
+                self.emit("    " + ok + " = ((" + val + " >> " + right_val + ") == " + left_val + ");")
+            else:
+                self.emit("    " + val + " = " + left_val + " >> " + right_val + ";")
+                self.emit("    " + ok + " = 1;")
             self.emit("} else { " + ok + " = 0; }")
             return ok, val
         if kind == "binop" and node.get("op") in ("+", "-"):
@@ -2533,7 +3192,13 @@ class FunctionGen:
         self.emit(t + " = NULL;")
 
     def track_local_type(self, node) -> None:
-        """**乐观**记录 `name = SomeClass(...)` ✅（生成代码里仍有 type check 兜底 ✅）。"""
+        """**乐观**记录 `name = SomeClass(...)` ✅（生成代码里仍有 type check 兜底 ✅）。
+
+        试过扩成「`q = p` 复制传播 + 未知赋值不清空（sticky）」，**实测对真实代码是空操作**：
+        10 个文件（含 `examples/notes`、dataclasses、enum、pathlib）里槽位守卫 131 -> 131、
+        直调 39 -> 39，一个都没多。原因是这两个形状很少和属性读/方法直调同时出现。
+        既然没有收益就没留下这段代码（合成微基准里能到 1.35x，但真实代码里触发不了）。
+        """
         if len(node.get("targets", [])) != 1:
             return
         target = node.get("targets")[0]
@@ -2552,13 +3217,37 @@ class FunctionGen:
             self.local_types[name] = class_name
 
     def receiver_type(self, node):
-        """静态推断接收者的类名 ✅（乐观 ✅ —— 生成代码里还有 type check 兜底 ✅）。"""
-        if node is None or node.kind != "name":
+        """静态推断接收者的类名 ✅（乐观 ✅ —— 生成代码里还有 `Py_TYPE` 守卫兜底 ✅）。
+
+        **优先读 IR 类型事实**（`ty == "cls:X"`）：那是 `optimize.annotate_types` 用不动点
+        算出来的「所有赋值点都产出同一个类」，别名（`q = p`）和分支赋值都在内；
+        没有事实时退回发射期的 `local_types`（只认 `x = Cls(...)` 的线性扫描）。
+        """
+        if node is None:
+            return None
+        if node.kind == "attr":
+            return self.attr_owner_type(node)
+        if node.kind != "name":
             return None
         name = node.get("id")
         if name == "self":
             return self.enclosing_class
+        ty = node.get("ty")
+        if ty and ty.startswith("cls:"):
+            return ty[4:]
         return self.local_types.get(name)
+
+    def attr_owner_type(self, node):
+        """`a.b` 里的 `a.b` 是什么类型 —— 走**类属性类型事实**（`self.child = Child()`）。
+
+        只对槽位类给出答案，而且读的时候外层仍有 `Py_TYPE` 守卫（猜错只是慢一点）。
+        """
+        if node is None or node.kind != "attr":
+            return None
+        owner = self.receiver_type(node.kids[0])
+        if not owner:
+            return None
+        return (self.class_attr_types.get(owner) or {}).get(node.get("attr"))
 
     def slot_fast_path(self, receiver, attr):
         """槽位快路径的三元组 ✅（结构体名 ✅ / 字段名 ✅ / 类名 ✅）；不适用返回 None ✅。"""
@@ -3269,10 +3958,21 @@ class FunctionGen:
                 self.emit("    " + hv + " = NULL;")
         for stmt in node.get("body", []):
             self.emit_stmt(stmt)
-        self.emit("    crft_try_n--;")
-        for j in range(len(handlers)):
-            self.emit("    Py_XDECREF(crft_try_types[crft_ti][" + str(j) + "]);")
-            self.emit("    crft_try_types[crft_ti][" + str(j) + "] = NULL;")
+        if getattr(self, "gen_mode", False):
+            # **生成器**（第 46 轮）：恢复点是 `goto` 到循环体/try 体里的标签，
+            # 会**跳过** `int crft_ti = crft_try_n++;` —— `crft_ti` 是未初始化的。
+            # 所以这里用一个**紧跟标签之后声明**的索引（`crft_try_n - 1`），值与原 `crft_ti` 相同。
+            self.emit("    { int crft_tk = crft_try_n - 1;")
+            self.emit("      crft_try_n--;")
+            for j in range(len(handlers)):
+                self.emit("      Py_XDECREF(crft_try_types[crft_tk][" + str(j) + "]);")
+                self.emit("      crft_try_types[crft_tk][" + str(j) + "] = NULL;")
+            self.emit("    }")
+        else:
+            self.emit("    crft_try_n--;")
+            for j in range(len(handlers)):
+                self.emit("    Py_XDECREF(crft_try_types[crft_ti][" + str(j) + "]);")
+                self.emit("    crft_try_types[crft_ti][" + str(j) + "] = NULL;")
         # **else 只在这条"正常完成"的路上跑** ✅（handler 直接跳到结束标签 ✅ -> 不跑 else ✅）
         for stmt in node.get("orelse", []):
             self.emit_stmt(stmt)
@@ -3537,6 +4237,21 @@ class FunctionGen:
             # **字典直连存** ✅（对应 `STORE_SUBSCR_DICT` ✅）
             self.emit("if (PyDict_CheckExact(" + obj + ")) {")
             self.emit("    if (PyDict_SetItem(" + obj + ", " + key + ", " + value_var + ") < 0) goto crft_error;")
+            # **精确 list + 精确 int 下标**（对应 `STORE_SUBSCR_LIST_INT`；第 29 轮 A/B 实测 1.079×）：
+            # 负索引按 Python 语义折算，越界自己抛 `IndexError`；值引用先 INCREF 再交给 `PyList_SET_ITEM`
+            # （宏只写槽位、不动引用计数 —— 旧值自己 DECREF，语义与 `PyList_SetItem` 一致但更显式）。
+            self.emit("} else if (PyList_CheckExact(" + obj + ") && PyLong_CheckExact(" + key + ")) {")
+            self.emit("    Py_ssize_t crft_ix = PyLong_AsSsize_t(" + key + ");")
+            self.emit("    if (crft_ix == -1 && PyErr_Occurred()) goto crft_error;")
+            self.emit("    if (crft_ix < 0) crft_ix += PyList_GET_SIZE(" + obj + ");")
+            self.emit("    if (crft_ix < 0 || crft_ix >= PyList_GET_SIZE(" + obj + ")) {")
+            self.emit("        PyErr_SetString(PyExc_IndexError, \"list assignment index out of range\");")
+            self.emit("        goto crft_error;")
+            self.emit("    }")
+            self.emit("    { PyObject *crft_old = PyList_GET_ITEM(" + obj + ", crft_ix);")
+            self.emit("      Py_INCREF(" + value_var + ");")
+            self.emit("      PyList_SET_ITEM(" + obj + ", crft_ix, " + value_var + ");")
+            self.emit("      Py_DECREF(crft_old); }")
             self.emit("} else {")
             self.emit("    if (PyObject_SetItem(" + obj + ", " + key + ", " + value_var + ") < 0) goto crft_error;")
             self.emit("}")
@@ -3630,8 +4345,15 @@ class FunctionGen:
         head = node.kids[0]
         if head.kind != "name" or head.get("id") != "range":
             return None
+        # 同名局部/参数/模块绑定遮蔽了 range -> 不是内建
+        if not self.node_is_builtin(head):
+            return None
         args = list(node.kids[1:])
         if not 1 <= len(args) <= 3:
+            return None
+        # **`range(*t)` 不能走快路径**：starred 的发射只是"取内层值"，
+        # 以前这里不判 -> 生成 `range(t)` -> 运行期 "tuple cannot be interpreted as an integer"。
+        if any(arg is not None and arg.kind == "starred" for arg in args):
             return None
         return args
 
@@ -3719,7 +4441,7 @@ class FunctionGen:
         self.emit("    }")
         self.emit_assign(node.kids[0], item)
         target = node.kids[0]
-        if target.kind == "name" and target.get("id") in self.int_safe:
+        if target.kind == "name" and self.is_int_name(target):
             # **循环变量也走 tag** ✅ —— 快路径直接拿 C 值 ✅（省掉每轮一次装箱 ✅）；
             # 慢路径把对象解回 int64 ✅（解不出来就标成装箱 ✅）。
             nm = target.get("id")
@@ -3761,6 +4483,9 @@ class FunctionGen:
             "helpers": len(self.helper_names),
             # **循环开始时已有的 finally 块数** ✅（break/continue 只跑"循环体内"的 ✅）
             "finally": len(self.finally_blocks),
+            # **循环体内有没有压过帧**（try / with / finally）—— 没有就不用发退栈代码
+            "frames": (self.try_label_index, len(self.with_blocks), len(self.finally_all)),
+            "body_start": self.tmp_index,
             # **本循环的跳转标签** ✅ —— break/continue 一律用 goto ✅（handler 体在函数级 ✅ 不能写 C 的 continue）
             "label": "crft_lp_" + str(idx),
         })
@@ -3804,6 +4529,21 @@ class FunctionGen:
                 self.emit_stmt(stmt)
             self.emit("    }")
         self.emit("}")
+
+    def _maybe_unwind(self, frame) -> None:
+        """循环体的 break/continue 要不要退栈 —— **静态就能回答**。
+
+        循环体里没压过帧（没有 try / with / finally），`crft_try_n` 必然等于进入循环时的深度，
+        那段 `while (crft_try_n > depth)` 只是一次白判 + 8 行 C。
+        """
+        if frame.get("frames") == (self.try_label_index, len(self.with_blocks), len(self.finally_all)):
+            return
+        self.emit_unwind_to(frame["depth"])
+
+    @property
+    def needs_unwind(self) -> bool:
+        """这个函数有没有可能压过帧（没有就**不需要**函数级退栈段）。"""
+        return bool(self.try_label_index or self.with_blocks or self.finally_all)
 
     def emit_unwind_to(self, depth_var: str) -> None:
         """退栈到指定深度 ✅（break / continue ✅ —— 只跑 with 的 __exit__ ✅ 不跑 handler ✅）。"""
@@ -3891,8 +4631,15 @@ class FunctionGen:
         else:
             for stmt in body:
                 self.emit_stmt(stmt)
-        self.emit("    crft_try_n--;")
-        self.emit("    crft_with_mgr[crft_ti] = NULL;")
+        if getattr(self, "gen_mode", False):
+            # **生成器**（第 46 轮）：恢复点会跳过 `int crft_ti = crft_try_n++;` —— 用标签之后声明的索引
+            self.emit("    { int crft_wk = crft_try_n - 1;")
+            self.emit("      crft_try_n--;")
+            self.emit("      crft_with_mgr[crft_wk] = NULL;")
+            self.emit("    }")
+        else:
+            self.emit("    crft_try_n--;")
+            self.emit("    crft_with_mgr[crft_ti] = NULL;")
         res = self.new_tmp()
         self.emit("    " + res + " = PyObject_CallMethod(" + mgr + ", \"__exit__\", \"OOO\", Py_None, Py_None, Py_None);")
         self.emit("    if (" + res + " == NULL) {")
@@ -3909,6 +4656,51 @@ class FunctionGen:
     # ---------- 语句 ----------
     def emit_stmt(self, node) -> None:
         kind = node.kind
+        # **`yield` 语句**（第 41 轮）：`yield x` 在 Python 语法里是"表达式语句包一层 yield"，
+        # 所以要在通用表达式语句之前单独接住，否则会掉进 `emit_expr` 的"yield 不能作表达式"分支。
+        if kind == "yield" and getattr(self, "gen_mode", False):
+            self.emit_yield(node)
+            return
+        if kind == "yieldfrom" and getattr(self, "gen_mode", False):
+            self.emit_yield_from(node)
+            return
+        if kind == "return" and getattr(self, "gen_mode", False):
+            # `return await x`：先 await 到值，再按"带值返回"处理（第 52 轮）
+            if node.kids and getattr(node.kids[0], "kind", "") == "await":
+                value_tmp = self.new_tmp()
+                self.emit_await(node.kids[0], value_tmp)
+                self.emit("Py_XSETREF(gen->retval, " + value_tmp + ");")
+                self.emit(value_tmp + " = NULL;")
+                self.emit("if (crft_gen_exit() == NULL) goto crft_error;")
+                self.emit("PyErr_SetObject(crft_gen_exit(), Py_None);")
+                self.emit("goto crft_error;")
+                return
+            self.emit_generator_return(node)
+            return
+        # **`await` 语句**（第 52 轮）：`await f()` 单独一句 / `x = await f()` 两种形状
+        if getattr(self, "gen_mode", False) and getattr(self, "is_async", False):
+            if kind == "expr_stmt" and node.kids and getattr(node.kids[0], "kind", "") == "await":
+                scratch = self.new_tmp()
+                self.emit_await(node.kids[0], scratch)
+                self.emit("Py_CLEAR(" + scratch + ");")
+                return
+            if kind == "assign" and getattr(node, "get", None) is not None:
+                targets = node.get("targets") or []
+                value = node.kids[0] if node.kids else None
+                if (len(targets) == 1 and targets[0].kind == "name" and value is not None
+                        and getattr(value, "kind", "") == "await"):
+                    scratch = self.new_tmp()
+                    self.emit_await(value, scratch)
+                    self.emit_assign(targets[0], scratch)
+                    return
+        if kind == "expr_stmt" and getattr(self, "gen_mode", False) and node.kids \
+                and getattr(node.kids[0], "kind", "") == "yieldfrom":
+            self.emit_yield_from(node.kids[0])
+            return
+        if kind == "expr_stmt" and getattr(self, "gen_mode", False) and node.kids \
+                and getattr(node.kids[0], "kind", "") == "yield":
+            self.emit_yield(node.kids[0])
+            return
         if kind == "exec_stmt":
             # **模块级语句回退** ✅：模块级语句的语义就是“在模块字典里执行” ✅ ——
             # `type X = int` / 模块级 `match` / `async for` 这类直接按源码执行 ✅。
@@ -3954,7 +4746,7 @@ class FunctionGen:
                 and value_node.kids[0].kind == "name"
                 and value_node.kids[0].get("id") == targets[0].get("id")
                 and targets[0].get("id") in self.scope.locals_
-                and targets[0].get("id") in self.str_safe
+                and self.is_str_name(targets[0])
                 and targets[0].get("id") not in self.int_safe
                 and targets[0].get("id") not in self.cells_only
                 and self.comp_var(targets[0].get("id")) is None
@@ -3962,10 +4754,14 @@ class FunctionGen:
                 name = targets[0].get("id")
                 var = self.local_var(name)
                 rhs = self.emit_expr(value_node.kids[1])
+                # **未绑定要报 UnboundLocalError**（以前这里悄悄把 rhs 当成结果 —— 值错了）：
+                # 类型事实是"每次赋值产出 str"，不等于"执行到这里一定赋过值"
+                # （`if flag: s = "a"` 之后 `s = s + t` 在 flag 为假时必须抛异常）。
                 self.emit("if (" + var + " == NULL) {")
-                self.emit("    " + var + " = " + rhs + ";")
-                self.emit("    " + rhs + " = NULL;")
-                self.emit("} else {")
+                self.emit("    PyErr_Format(PyExc_UnboundLocalError, \"cannot access local variable '%s' where it is not associated with a value\", " + c_string(name) + ");")
+                self.emit("    goto crft_error;")
+                self.emit("}")
+                self.emit("{")
                 # **`PyUnicode_Append` 在新版 CPython 里是 `void`** ✅（3.14 ✅）——
                 # 不能接返回值 ✅（实测：`error C2186: 操作数不能具有类型 void` ✅），改成查 `PyErr_Occurred` ✅。
                 self.emit("    PyUnicode_Append(&" + var + ", " + rhs + ");")
@@ -4014,7 +4810,22 @@ class FunctionGen:
                 if _aname in self.int_safe:
                     _iv = self.int_iv(_aname)
                     _ib = self.int_ib(_aname)
+                    # **C 值路径**（第 24 轮）：`x += 1` 以前只能"物化 + PyNumber_InPlace*"，
+                    # 每轮多一次装箱。这里把 `x op rhs` 当成普通整数表达式算一遍：
+                    # tag 都在时直接算 C 值（含溢出/除零守卫），否则走下面那条物化路径。
+                    # 复用 `emit_int_value` 是**故意**的 —— 溢出检查、负数地板除法、除零回退
+                    # 全在它里面，不重复实现一遍。
+                    _fast = None
+                    if node.get("op") in ("+", "-", "*", "//", "%") and self.comp_var(_aname) is None:
+                        _saved = self.lines
+                        self.lines = []
+                        _synth = ir.node("binop", ir.node("name", id=_aname, ctx="load"), node.kids[0], op=node.get("op"))
+                        _fast = self.emit_int_value(_synth)
+                        _fast_lines = self.lines
+                        self.lines = _saved
                     _cur = self.new_tmp()
+                    _body = self.lines
+                    self.lines = []
                     self.emit("if (" + _ib + ") { " + _cur + " = PyLong_FromLongLong(" + _iv + "); if (" + _cur + " == NULL) goto crft_error; }")
                     # **`else` 也要查 NULL**（#451 ✅）：`value += 1` 里 `value` 从没赋过值 ✅ ->
                     # 对象槽是 NULL ✅ -> `Py_INCREF(NULL)` 访问违例 ✅。CPython 这里是 `UnboundLocalError` ✅。
@@ -4037,6 +4848,37 @@ class FunctionGen:
                     self.emit("Py_XSETREF(" + var + ", " + tmp + ");")
                     self.emit(tmp + " = NULL;")
                     self.emit(_ib + " = 0; /* 之后按装箱读 */")
+                    _boxed_lines = self.lines
+                    self.lines = _body
+                    if _fast is not None:
+                        # 快路径走 `goto` 跳出，**不**把物化路径缩进成 else 块 ——
+                        # 缩进会破坏临时量复用的簿记（它按行首形态找"已置 NULL"的槽位）。
+                        for _line in _fast_lines:
+                            self.emit(_line)
+                        _done = "crft_aug_" + str(self.label_index)
+                        self.label_index += 1
+                        self.emit("if (" + _fast[0] + ") {")
+                        self.emit("    " + _iv + " = " + _fast[1] + ";")
+                        self.emit("    " + _ib + " = 1;")
+                        self.emit("    Py_CLEAR(" + var + ");")
+                        self.emit("    goto " + _done + ";")
+                        self.emit("}")
+                    for _line in _boxed_lines:
+                        self.emit(_line)
+                    if _fast is not None:
+                        self.emit(_done + ": ;")
+                    return
+                # **`s += t`（确定是 str）-> 原地追加**：与 `s = s + t` 同一套语义
+                # （str 没有 `__iadd__`，`+=` 就是 `+`），省掉一次整串复制。
+                if node.get("op") == "+" and _aname not in self.cell_names and self.is_str_name(target):
+                    self.emit("if (" + var + " == NULL) {")
+                    self.emit("    PyErr_Format(PyExc_UnboundLocalError, \"cannot access local variable '%s' where it is not associated with a value\", " + c_string(_aname) + ");")
+                    self.emit("    goto crft_error;")
+                    self.emit("}")
+                    self.emit("PyUnicode_Append(&" + var + ", " + rhs + ");")
+                    self.emit("if (PyErr_Occurred()) { Py_DECREF(" + rhs + "); goto crft_error; }")
+                    self.emit("Py_DECREF(" + rhs + ");")
+                    self.emit(rhs + " = NULL;")
                     return
                 # **结果必须是和** ✅（旧口径把 RHS 赋给了目标 ✅ —— 值错了 ✅）
                 # **结果必须是和 ✅**（旧口径把 RHS 赋给了目标 ✅ —— 值错了 ✅）
@@ -4089,20 +4931,31 @@ class FunctionGen:
             self.emit("goto crft_unwind;")
             return
         if kind == "if":
-            test = self.emit_expr(node.kids[0])
-            self.emit("if (crft_truth(" + test + ")) {")
+            # **条件上下文**：比较/短路/常量不必物化成 bool 对象
+            cond = self.emit_condition(node.kids[0])
+            orelse = node.get("orelse") or []
+            self.emit("if (" + cond + ") {")
             for stmt in node.get("body", []):
                 self.emit_stmt(stmt)
-            self.emit("} else {")
-            for stmt in node.get("orelse", []):
-                self.emit_stmt(stmt)
+            if orelse:
+                self.emit("} else {")
+                for stmt in orelse:
+                    self.emit_stmt(stmt)
+            # **没有 else 就不发空块**（每个 if 省 2 行 C，且不产生空作用域）
             self.emit("}")
             return
         if kind == "while":
             depth_var, broke_var = self.begin_loop()
             self.emit("while (1) {")
-            test = self.emit_expr(node.kids[0])
-            self.emit("    if (!crft_truth(" + test + ")) break;")
+            test_node = node.kids[0] if node.kids else None
+            # **常量真值条件不需要每轮再判一次**（`while True:`）—— 求值它只是
+            # 一次池引用 + INCREF/DECREF；判真值也是白判。
+            # 常量**假**条件不能这样省（可能是模块体里没经过 optimize 的 `while 0:`）。
+            always = (test_node is not None and test_node.kind == "const"
+                      and bool(test_node.get("value")))
+            if not always:
+                cond = self.emit_condition(test_node)
+                self.emit("    if (!(" + cond + ")) break;")
             for stmt in node.get("body", []):
                 self.emit_stmt(stmt)
             self.emit("    ")
@@ -4110,17 +4963,25 @@ class FunctionGen:
             self.emit("}")
             self.end_loop(broke_var, node.get("orelse", []))
             return
+        if kind == "asyncfor":
+            self.emit_async_for(node)
+            return
         if kind == "for":
             # **迭代器在进入循环前建好** ✅ —— 这样"循环体内"的辅助变量集合是干净的 ✅
             # （每轮结束要释放体内辅助变量 ✅；迭代器本身不能释放 ✅）
-            rng_args = self._range_args(node.kids[1])
+            # **生成器里禁用循环快路径**（第 43 轮）：`range` / `enumerate` / `dict.items` 的快路径会
+            # 复制循环体、或用 `for (long long ...)` 的 C 循环 —— 而 resume 是 `goto` 到循环体里的标签，
+            # 跳进 C 的 `for` 会绕过循环变量初始化（实测：崩溃）。通用迭代器路径是 `while (1)` +
+            # `PyIter_Next`，resume 落在体内后自然回到循环头 ✅。
+            _gen_mode = getattr(self, "gen_mode", False)
+            rng_args = None if _gen_mode else self._range_args(node.kids[1])
             if rng_args is not None:
                 self.emit_range_loop(node, rng_args)
                 return
-            enum_args = self._enumerate_args(node.kids[1])
+            enum_args = None if _gen_mode else self._enumerate_args(node.kids[1])
             if enum_args is not None and self.emit_enumerate_loop(node, enum_args):
                 return
-            if self.emit_dict_items_loop(node):
+            if not _gen_mode and self.emit_dict_items_loop(node):
                 return
             iter_expr = self.emit_expr(node.kids[1])
             it = self.new_helper()
@@ -4151,7 +5012,7 @@ class FunctionGen:
             self.emit(frame["broke"] + " = 1;")
             # **循环体内的 finally 先跑** ✅（Python 语义 ✅）
             self.emit_finally_runaways(frame["finally"])
-            self.emit_unwind_to(frame["depth"])
+            self._maybe_unwind(frame)
             # **跳之前也要放** ✅（否则这条路径上的引用会留到函数出口 ✅）
             self.emit_tmp_cleanup(frame["tmp"])
             self.emit_helper_cleanup(frame["helpers"])
@@ -4163,7 +5024,7 @@ class FunctionGen:
                 raise Unsupported("continue 不在循环里")
             frame = self.loop_stack[-1]
             self.emit_finally_runaways(frame["finally"])
-            self.emit_unwind_to(frame["depth"])
+            self._maybe_unwind(frame)
             self.emit_tmp_cleanup(frame["tmp"])
             self.emit_helper_cleanup(frame["helpers"])
             self.emit("goto " + frame["label"] + "_cont;")
@@ -4304,8 +5165,8 @@ class FunctionGen:
             self.emit("goto crft_error;")
             return
         if kind == "assert":
-            t = self.emit_expr(node.kids[0])
-            self.emit("if (!crft_truth(" + t + ")) {")
+            cond = self.emit_condition(node.kids[0])
+            self.emit("if (!(" + cond + ")) {")
             if len(node.kids) > 1 and node.kids[1] is not None:
                 msg = self.emit_expr(node.kids[1])
                 # **别把 PyObject* 当 %s 传**（#155 实测：断言消息变成 '\x03'）：
@@ -4408,7 +5269,222 @@ class FunctionGen:
         if kind == "with":
             self.emit_with(node)
             return
+        if kind == "yield":
+            self.emit_yield(node)
+            return
         raise Unsupported("语句：" + kind)
+
+    def emit_yield(self, node) -> None:
+        """生成器 `yield`（第 41 轮）：**保存恢复点、返回值、留恢复标签**。
+
+        与 CPython 字节码等价：`gen->state = N; return <值>;` + `crft_rs_N:` 标签。
+        返回值是**新引用**（所有权交给调用方 `next()`）；`yield` 后没写值时返回 `None`。
+        """
+        if not getattr(self, "gen_mode", False):
+            raise Unsupported("生成器（`yield` 出现在非生成器路径）")
+        value = node.kids[0] if node.kids else None
+        if value is None:
+            payload = self.new_tmp()
+            self.emit(payload + " = Py_NewRef(Py_None);")
+        else:
+            payload = self.emit_expr(value)
+        self.emit_suspend(payload)
+
+    def emit_suspend(self, payload: str) -> None:
+        """**挂起**（第 48 轮）：关闭检查 + 保存 try 帧栈 + 记恢复点 + 返回值 + 恢复标签。
+
+        `yield` 与 `yield from` 共用这一段；恢复标签就落在"返回值之后"，
+        于是恢复时从标签继续（`for`/`while` 里则会自然回到循环头）。
+        """
+        # **关闭中又挂起** -> CPython 抛 RuntimeError（不无限挂起）
+        self.emit("if (gen->closing) {")
+        self.emit("    Py_DECREF(" + payload + ");")
+        self.emit("    " + payload + " = NULL;")
+        self.emit("    PyErr_SetString(PyExc_RuntimeError, \"generator ignored GeneratorExit\");")
+        self.emit("    goto crft_error;")
+        self.emit("}")
+        slot = len(self.resume_labels) + 1
+        label = "crft_rs_" + str(slot)
+        self.resume_labels.append(label)
+        self.emit("gen->try_n = crft_try_n;")
+        self.emit("memcpy(gen->try_idx, crft_try_idx, sizeof(gen->try_idx));")
+        self.emit("memcpy(gen->try_types, crft_try_types, sizeof(gen->try_types));")
+        self.emit("memcpy(gen->try_nh, crft_try_nh, sizeof(gen->try_nh));")
+        self.emit("memcpy(gen->with_mgr, crft_with_mgr, sizeof(gen->with_mgr));")
+        self.emit("gen->state = " + str(slot) + ";")
+        self.emit("return " + payload + ";")
+        self.emit(label + ": ;")
+
+    def emit_await(self, node, result_slot) -> None:
+        """`await x`（第 52 轮）：驱动 `x.__await__()` 的迭代器，把它的产出**原样透传**给驱动方。
+
+        与 `yield from` 同构，但用 `PyIter_Send` 而不是 `PyIter_Next` —— 这样子迭代器结束时
+        能拿到 `StopIteration.value`（就是 `await` 的值），也支持驱动方 `send(v)` 把值喂回去。
+        结果写进 `result_slot`（一个 C 左值表达式）。
+        """
+        if not getattr(self, "gen_mode", False) or not getattr(self, "is_async", False):
+            raise Unsupported("await 只能出现在协程里")
+        value = node.kids[0] if node.kids else None
+        if value is None:
+            raise Unsupported("await 缺少被等待对象")
+        src = self.emit_expr(value)
+        aw = self.new_tmp()
+        self.emit(aw + " = PyObject_CallMethod(" + src + ", \"__await__\", NULL);")
+        self.emit("Py_DECREF(" + src + ");")
+        self.emit(src + " = NULL;")
+        self.emit("if (" + aw + " == NULL) goto crft_error;")
+        it = self.new_helper()
+        self.emit(it + " = PyObject_GetIter(" + aw + ");")
+        self.emit("Py_DECREF(" + aw + ");")
+        self.emit(aw + " = NULL;")
+        self.emit("if (" + it + " == NULL) goto crft_error;")
+        self.emit("gen->deleg = " + it + ";")
+        self.emit("while (1) {")
+        item = self.new_tmp()
+        # **把驱动方送进来的值喂给子迭代器**（首轮是 None）
+        self.emit("    int crft_st = PyIter_Send(" + it + ", gen->sendval != NULL ? gen->sendval : Py_None, "
+                  + "&" + item + ");")
+        self.emit("    Py_CLEAR(gen->sendval);")
+        self.emit("    if (crft_st == PYGEN_ERROR) goto crft_error;")
+        self.emit("    if (crft_st == PYGEN_RETURN) {")
+        self.emit("        " + result_slot + " = Py_NewRef(" + item + " != NULL ? " + item + " : Py_None);")
+        self.emit("        Py_XDECREF(" + item + ");")
+        self.emit("        " + item + " = NULL;")
+        self.emit("        break;")
+        self.emit("    }")
+        self.emit_suspend(item)
+        self.emit("}")
+        self.emit("gen->deleg = NULL;")
+        self.emit("Py_DECREF(" + it + ");")
+        self.emit(it + " = NULL;")
+
+    def emit_await_c(self, src: str, result_slot: str, break_on_stop: bool = False) -> str:
+        """驱动 `src.__await__()` 直到结束，值写进 `result_slot`（第 53 轮抽出复用）。
+
+        用 `PyIter_Send`：能区分"子迭代器又产出一步"（透传给驱动方）与"子迭代器结束"（拿到值），
+        也能把驱动方 `send(v)` 送进来的值喂回去（`gen->sendval`）。
+
+        `break_on_stop=True`：`StopAsyncIteration` 不当错误，而是把 `result_slot` 置 NULL 并跳出 ——
+        `async for` 据此结束循环。
+        """
+        aw = self.new_tmp()
+        self.emit(aw + " = PyObject_CallMethod(" + src + ", \"__await__\", NULL);")
+        self.emit("Py_DECREF(" + src + ");")
+        self.emit(src + " = NULL;")
+        self.emit("if (" + aw + " == NULL) goto crft_error;")
+        it = self.new_helper()
+        self.emit(it + " = PyObject_GetIter(" + aw + ");")
+        self.emit("Py_DECREF(" + aw + ");")
+        self.emit(aw + " = NULL;")
+        self.emit("if (" + it + " == NULL) goto crft_error;")
+        self.emit("gen->deleg = " + it + ";")
+        item = self.new_tmp()
+        self.emit("while (1) {")
+        self.emit("    int crft_st = PyIter_Send(" + it + ", gen->sendval != NULL ? gen->sendval : Py_None, &" + item + ");")
+        self.emit("    Py_CLEAR(gen->sendval);")
+        self.emit("    if (crft_st == PYGEN_ERROR) {")
+        if break_on_stop:
+            self.emit("        if (PyErr_ExceptionMatches(PyExc_StopAsyncIteration)) {")
+            self.emit("            PyErr_Clear();")
+            self.emit("            " + result_slot + " = NULL;")
+            self.emit("            break;")
+            self.emit("        }")
+        self.emit("        goto crft_error;")
+        self.emit("    }")
+        self.emit("    if (crft_st == PYGEN_RETURN) {")
+        self.emit("        " + result_slot + " = " + item + ";")
+        self.emit("        " + item + " = NULL;")
+        self.emit("        break;")
+        self.emit("    }")
+        self.emit_suspend(item)
+        self.emit("}")
+        self.emit("gen->deleg = NULL;")
+        self.emit("Py_DECREF(" + it + ");")
+        self.emit(it + " = NULL;")
+        return result_slot
+
+    def emit_async_for(self, node) -> None:
+        """`async for`（第 53 轮）：`aiter = x.__aiter__()`，循环里 `await aiter.__anext__()`。
+
+        两层循环：外层取下一项 + 跑循环体，内层是 `await` 的驱动循环（`emit_await_c` 发的）。
+        `StopAsyncIteration` 结束外层循环（其它异常照常往外抛）。
+        """
+        if not (getattr(self, "gen_mode", False) and getattr(self, "is_async", False)):
+            raise Unsupported("async for 只能出现在协程里")
+        if node.get("orelse"):
+            raise Unsupported("async for 的 else 分支暂不支持")
+        src = self.emit_expr(node.kids[1])
+        it = self.new_helper()
+        self.emit(it + " = PyObject_CallMethod(" + src + ", \"__aiter__\", NULL);")
+        self.emit("Py_DECREF(" + src + ");")
+        self.emit(src + " = NULL;")
+        self.emit("if (" + it + " == NULL) goto crft_error;")
+        depth_var, broke_var = self.begin_loop()
+        self.emit("while (1) {")
+        anext = self.new_tmp()
+        self.emit("    " + anext + " = PyObject_CallMethod(" + it + ", \"__anext__\", NULL);")
+        self.emit("    if (" + anext + " == NULL) goto crft_error;")
+        item = self.new_tmp()
+        self.emit_await_c(anext, item, break_on_stop=True)
+        self.emit("    if (" + item + " == NULL) break;   /* StopAsyncIteration -> 结束循环 */")
+        self.emit_assign(node.kids[0], item)
+        for stmt in node.get("body", []):
+            self.emit_stmt(stmt)
+        self.emit("    ")
+        self.end_loop_body()
+        self.emit("}")
+        self.emit("Py_DECREF(" + it + ");")
+        self.emit(it + " = NULL;")
+        self.end_loop(broke_var, [])
+    def emit_generator_return(self, node) -> None:
+        """生成器里的 `return x`（第 49 轮）：等价于 `raise StopIteration(x)`。
+
+        做法：把值存进 `gen->retval`，再抛一个**内部哨兵异常**走正常分派 ——
+        这样 `finally` / `with.__exit__` 会真的被执行，最后在 resume 出口把哨兵翻译成"正常结束"，
+        由 `_next` 翻成 `StopIteration(value)`。
+        """
+        value = node.kids[0] if node.kids else None
+        if value is None:
+            self.emit("Py_CLEAR(gen->retval);")
+        else:
+            payload = self.emit_expr(value)
+            self.emit("Py_XSETREF(gen->retval, " + payload + ");")
+            self.emit(payload + " = NULL;")
+        self.emit("if (crft_gen_exit() == NULL) goto crft_error;")
+        self.emit("PyErr_SetObject(crft_gen_exit(), Py_None);")
+        self.emit("goto crft_error;")
+
+    def emit_yield_from(self, node) -> None:
+        """`yield from`（第 48 轮）：委托迭代 —— 每个子项**原样透传**给调用方。
+
+        结构就是"迭代器 + `while (1)` + `PyIter_Next`"，挂起点落在循环体内：
+        恢复后控制流回到循环头接着取下一项（与 `for` 循环同一套办法）。
+        迭代器放在**结构体槽位**里，所以跨 `yield` 存活；`close()` 会顺手关掉它（`finally` 才会跑）。
+        """
+        if not getattr(self, "gen_mode", False):
+            raise Unsupported("`yield from` 只能在生成器里用")
+        value = node.kids[0] if node.kids else None
+        if value is None:
+            raise Unsupported("`yield from` 缺少被委托对象")
+        src = self.emit_expr(value)
+        it = self.new_helper()
+        self.emit(it + " = PyObject_GetIter(" + src + ");")
+        self.emit(src + " = NULL;")
+        self.emit("if (" + it + " == NULL) goto crft_error;")
+        self.emit("gen->deleg = " + it + ";")
+        self.emit("while (1) {")
+        item = self.new_tmp()
+        self.emit("    " + item + " = PyIter_Next(" + it + ");")
+        self.emit("    if (" + item + " == NULL) {")
+        self.emit("        if (PyErr_Occurred()) goto crft_error;")
+        self.emit("        break;")
+        self.emit("    }")
+        self.emit_suspend(item)
+        self.emit("}")
+        self.emit("gen->deleg = NULL;")
+        self.emit("Py_DECREF(" + it + ");")
+        self.emit(it + " = NULL;")
+
     # ---------- 表达式 ----------
     def emit_fast_builtin(self, node, t) -> bool:
         """内建函数**直译** ✅ —— 绕开通用调用开销 ✅。
@@ -4420,6 +5496,9 @@ class FunctionGen:
         if target.kind != "name" or node.get("keywords"):
             return False
         name = target.get("id")
+        # **同名局部/参数/闭包/模块绑定 -> 不是内建**（否则静默错值：def f(len, xs): len(xs)）
+        if not self.node_is_builtin(target):
+            return False
         args = node.kids[1:]
         if name == "len" and len(args) == 1:
             v = self.emit_expr(args[0])
@@ -4611,6 +5690,39 @@ class FunctionGen:
                 self.emit("    if (crft_b < crft_a) crft_b = crft_a;")
                 self.emit("    " + t + " = PyUnicode_Substring(" + obj + ", crft_a, crft_b);")
                 self.emit("    if (" + t + " == NULL) goto crft_error;")
+                # **精确 list + 常量切片** -> `PyList_GetSlice`** ✅（第 30 轮）：
+                # 省掉切片对象分配 + 订阅协议；边界钳制语义与 `lst[a:b]` 完全一致（C API 自己 clamp）。
+                # ⚠️ `PyList_GetSlice` **不做负数折算**（它把负数直接钳到 0），所以负边界必须自己折算：
+                # Python 语义是 `i += n; if (i < 0) i = 0`。两个边界都非负时才直接调（常见形态走这条）。
+                self.emit("} else if (PyList_CheckExact(" + obj + ")) {")
+                if start < 0 or stop < 0:
+                    self.emit("    Py_ssize_t crft_a = " + str(start) + ";")
+                    self.emit("    Py_ssize_t crft_b = " + str(stop) + ";")
+                    if start < 0:
+                        self.emit("    crft_a += PyList_GET_SIZE(" + obj + ");")
+                        self.emit("    if (crft_a < 0) crft_a = 0;")
+                    if stop < 0:
+                        self.emit("    crft_b += PyList_GET_SIZE(" + obj + ");")
+                        self.emit("    if (crft_b < 0) crft_b = 0;")
+                    self.emit("    " + t + " = PyList_GetSlice(" + obj + ", crft_a, crft_b);")
+                else:
+                    self.emit("    " + t + " = PyList_GetSlice(" + obj + ", " + str(start) + ", " + str(stop) + ");")
+                self.emit("    if (" + t + " == NULL) goto crft_error;")
+                # **精确 tuple + 常量切片** -> `PyTuple_GetSlice`**（同一个语义坑：它也**不折算负数**）。
+                self.emit("} else if (PyTuple_CheckExact(" + obj + ")) {")
+                if start < 0 or stop < 0:
+                    self.emit("    Py_ssize_t crft_a = " + str(start) + ";")
+                    self.emit("    Py_ssize_t crft_b = " + str(stop) + ";")
+                    if start < 0:
+                        self.emit("    crft_a += PyTuple_GET_SIZE(" + obj + ");")
+                        self.emit("    if (crft_a < 0) crft_a = 0;")
+                    if stop < 0:
+                        self.emit("    crft_b += PyTuple_GET_SIZE(" + obj + ");")
+                        self.emit("    if (crft_b < 0) crft_b = 0;")
+                    self.emit("    " + t + " = PyTuple_GetSlice(" + obj + ", crft_a, crft_b);")
+                else:
+                    self.emit("    " + t + " = PyTuple_GetSlice(" + obj + ", " + str(start) + ", " + str(stop) + ");")
+                self.emit("    if (" + t + " == NULL) goto crft_error;")
                 self.emit("} else {")
                 self.emit("    " + t + " = PyObject_GetItem(" + obj + ", " + self.emit_expr(key_ir) + ");")
                 self.emit("    if (" + t + " == NULL) goto crft_error;")
@@ -4655,6 +5767,14 @@ class FunctionGen:
             # 语义等价 ✅：x >= 0 且 k > 0 时，Python 的地板除/取模与 C 的截断版**完全一致** ✅；
             # 任何可疑情况（非精确 int ✅ / 负数 ✅ / 溢出 ✅）都退回 `PyNumber_*` ✅。
             _op = node.get("op")
+            # **`"..." % x`（格式串是字面量）-> 直接 `PyUnicode_Format`** ✅（第 32 轮）：
+            # `PyNumber_Remainder` 要过一遍槽位分派才到 `unicode_mod`；这里在**编译期**就判定
+            # （字面量一定是精确 str ✅），运行时零分支 —— 符合"C API 整个跳过 Python 层"的原则。
+            _fmt = node.kids[0]
+            if _op == "%" and _fmt.kind == "const" and isinstance(_fmt.get("value"), str):
+                self.emit(t + " = PyUnicode_Format(" + left + ", " + right + ");")
+                self.emit("if (" + t + " == NULL) goto crft_error;")
+                return t
             _lit = node.kids[1]
             _k = _lit.get("value") if _lit.kind == "const" else None
             if _op in ("%", "//") and isinstance(_k, int) and not isinstance(_k, bool) and 0 < _k <= (1 << 30):
@@ -4681,6 +5801,9 @@ class FunctionGen:
             else:
                 self.emit(t + " = " + fn + "(" + left + ", " + right + ");")
             self.emit("if (" + t + " == NULL) goto crft_error;")
+            # **操作数用完即放**（`PyNumber_*` 不持有它们）—— 顺带把槽位还回复用池
+            self.release_temp(left)
+            self.release_temp(right)
             return t
         if kind == "unaryop":
             operand = self.emit_expr(node.kids[0])
@@ -4698,6 +5821,8 @@ class FunctionGen:
                 self.emit("if (" + t + " == NULL) goto crft_error;")
             else:
                 raise Unsupported("一元运算符：" + str(op))
+            # **操作数用完即放**（四条分支都一样：结果已经拿到手）
+            self.release_temp(operand)
             return t
         if kind == "compare":
             self.emit_compare(node, t)
@@ -4713,6 +5838,8 @@ class FunctionGen:
                 super_node is not None
                 and super_node.kind == "name"
                 and super_node.get("id") == "super"
+                # 同名参数/局部/模块绑定遮蔽了 super -> 那是用户的对象，不能改写
+                and self.node_is_builtin(super_node)
                 and len(node.kids) == 1
                 and not node.get("keywords")
                 and self.enclosing_class
@@ -4733,8 +5860,8 @@ class FunctionGen:
             self.emit_call(node, t)
             return t
         if kind == "ifexp":
-            test = self.emit_expr(node.kids[0])
-            self.emit("if (crft_truth(" + test + ")) {")
+            cond = self.emit_condition(node.kids[0])
+            self.emit("if (" + cond + ") {")
             body_var = self.emit_expr(node.kids[1])
             self.emit("} else {")
             else_var = self.emit_expr(node.kids[2])
@@ -4815,9 +5942,170 @@ class FunctionGen:
         if kind == "genexp":
             self.emit_genexp(node, t)
             return t
+        if kind == "yield":
+            raise Unsupported("生成器（`yield` 只能作语句用）")
         raise Unsupported("表达式：" + kind)
+    # ---------- 条件上下文 ----------
+    def emit_condition(self, node) -> str:
+        """把条件表达式发射成 **C 的 0/1**，不物化 True/False 对象。
+
+        IR 没有"值上下文 / 条件上下文"之分，所以以前 `if a < b:` 会先建一个 bool 对象
+        （`Py_NewRef(True/False)`）再 `crft_truth` 问它真不真。条件里只需要"真不真"：
+
+            const      -> "1" / "0"（连临时变量都不建，`while True:` 因此变成 `while (1)`）
+            not x      -> !(<条件 x>)
+            and / or   -> 短路嵌套 if，各操作数仍走条件上下文
+            单比较      -> RichCompareBool 的 int（`is` / `is not` 走指针比较）
+            其它        -> emit_expr + crft_truth（与以前完全一致）
+
+        返回的是**已经求值好的 C 表达式**，调用方只负责 `if (…)`。
+        """
+        if node is None:
+            return "1"
+        kind = node.kind
+        if kind == "const":
+            return "1" if node.get("value") else "0"
+        if kind == "unaryop" and node.get("op") == "not":
+            return "!(" + self.emit_condition(node.kids[0]) + ")"
+        if kind == "boolop":
+            return self._emit_condition_boolop(node)
+        if kind == "compare":
+            ops = node.get("ops") or []
+            if ops:
+                return self._emit_condition_compare(node, ops)
+        if self.is_int_name(node):
+            # **整数局部当条件**：tag 为真直接比 C 值，不建 PyLong。
+            # tag 为假（没走整数路径 / 未绑定）就退回装箱读 + 真值判断（异常语义不变）。
+            name = node.get("id")
+            if name in self.scope.locals_:
+                result = self.new_int_helper()
+                self.emit("if (" + self.int_ib(name) + ") { " + result + " = (" + self.int_iv(name) + " != 0); } else {")
+                boxed = self.emit_expr(node)
+                self.emit("    " + result + " = crft_truth(" + boxed + ");")
+                self.release_temp(boxed)
+                self.emit("}")
+                return result
+        t = self.emit_expr(node)
+        return "crft_truth(" + t + ")"
+
+    def _emit_condition_compare(self, node, ops) -> str:
+        """条件上下文里的比较 —— **单比较走最短形态**（不建 failed 标志、不多包一层 if）。
+
+        为什么单列：`failed` 那套是给**链式**比较用的（要短路后续对），
+        单个比较套上它只会让 C 变大（实测 +5 KB/模块级）。
+        """
+        if len(ops) != 1:
+            return "!" + self._emit_compare_failed(node)
+        op = ops[0]
+        fast = self._int_compare_condition(node.kids[0], node.kids[1], op)
+        if fast is not None:
+            return fast
+        left = self.emit_expr(node.kids[0])
+        right = self.emit_expr(node.kids[1])
+        if op in ("is", "is not"):
+            return "(" + left + (" == " if op == "is" else " != ") + right + ")"
+        if op in ("in", "not in"):
+            found = self.new_int_helper()
+            self.emit(found + " = PySequence_Contains(" + right + ", " + left + ");")
+            self.emit("if (" + found + " < 0) goto crft_error;")
+            return found if op == "in" else "!" + found
+        code = CMP_CODES.get(op)
+        if code is None:
+            raise Unsupported("比较运算符：" + str(op))
+        result = self.new_int_helper()
+        self.emit(result + " = PyObject_RichCompareBool(" + left + ", " + right + ", " + code + ");")
+        self.emit("if (" + result + " < 0) goto crft_error;")
+        return result
+
+    def _int_operand(self, node):
+        """把一个操作数翻译成「tag 表达式 + C 值表达式」；不是整数事实就返回 None。
+
+        - int-safe 名字 -> (`crft_ib_x`, `crft_iv_x`)
+        - int 字面量 -> (`1`, `123LL`)
+        """
+        if self.is_int_name(node):
+            name = node.get("id")
+            if name not in self.scope.locals_:
+                return None
+            return self.int_ib(name), self.int_iv(name)
+        if node is not None and node.kind == "const":
+            value = node.get("value")
+            if isinstance(value, int) and not isinstance(value, bool) and -(1 << 63) <= value < (1 << 63):
+                return "1", str(value) + "LL"
+        return None
+
+    def _int_compare_condition(self, left_node, right_node, op: str):
+        """条件上下文里的整数比较 —— **直接比 C 的 long long**，不建 PyLong。
+
+        为什么值得：`while i < n:`（两个整数局部）以前每轮要**造两个 PyLong** 再调
+        `PyObject_RichCompareBool`；tag 为真时这里只是一次 C 比较。
+
+        安全性：tag 为真 <=> 变量当前值是**精确 int 且装得进 int64**（赋值路径只在这时置 tag），
+        所以 C 比较与 Python 比较结果一致。tag 为假就退回通用路径（可能抛 UnboundLocalError ✅），
+        而且**只有走 k 通用路径才分配对象**。
+        """
+        cop = _INT_CMP_C.get(op)
+        if cop is None:
+            return None
+        left = self._int_operand(left_node)
+        right = self._int_operand(right_node)
+        if left is None or right is None:
+            return None
+        if left[1].endswith("LL") and right[1].endswith("LL"):
+            return None    # 两边都是字面量 —— 常量折叠早就该折掉了
+        code = CMP_CODES.get(op)
+        if code is None:
+            return None
+        result = self.new_int_helper()
+        self.emit("if (" + left[0] + " && " + right[0] + ") {")
+        self.emit("    " + result + " = (" + left[1] + " " + cop + " " + right[1] + ");")
+        self.emit("} else {")
+        a = self.emit_expr(left_node)
+        b = self.emit_expr(right_node)
+        self.emit("    " + result + " = PyObject_RichCompareBool(" + a + ", " + b + ", " + code + ");")
+        self.emit("    if (" + result + " < 0) goto crft_error;")
+        self.release_temp(a)
+        self.release_temp(b)
+        self.emit("}")
+        return result
+
+    def _emit_condition_boolop(self, node) -> str:
+        """短路条件：`if a and b:` 的每个操作数都按**条件**求值（不建 bool 对象）。"""
+        op = node.get("op")
+        result = self.new_int_helper()
+        self.emit(result + " = 0;")
+        kids = list(node.kids)
+
+        def step(index: int) -> None:
+            if index >= len(kids):
+                # **`and` 走到底 = 全真**；`or` 走到底 = 全假（结果保持 0）
+                if op == "and":
+                    self.emit(result + " = 1;")
+                return
+            cond = self.emit_condition(kids[index])
+            if op == "and":
+                self.emit("if (" + cond + ") {")
+                step(index + 1)
+                self.emit("}")
+            else:
+                self.emit("if (" + cond + ") { " + result + " = 1; } else {")
+                step(index + 1)
+                self.emit("}")
+
+        step(0)
+        return result
+
     def emit_compare(self, node, t) -> None:
-        """比较链 ✅（短路 ✅ —— 中间的值只求值一次 ✅）。"""
+        """值上下文：比较链的结果**物化成 bool 对象**（`return a < b` 要返回 True/False）。"""
+        failed = self._emit_compare_failed(node)
+        self.emit(t + " = " + failed + " ? Py_NewRef(Py_False) : Py_NewRef(Py_True);")
+
+    def _emit_compare_failed(self, node) -> str:
+        """比较链（含链式 / `in` / `not in` / `is`）-> **"不成立"标志**的 int 变量。
+
+        值上下文与条件上下文共用这一份：值上下文把标志物化成 bool，
+        条件上下文直接 `!标志` —— 少一次 bool 对象的建/拆。
+        """
         ops = node.get("ops", [])
         cur = self.emit_expr(node.kids[0])
         failed = self.new_int_helper()
@@ -4851,7 +6139,7 @@ class FunctionGen:
                 self.emit("    if (!" + r + ") " + failed + " = 1;")
             self.emit("}")
             cur = right
-        self.emit(t + " = " + failed + " ? Py_NewRef(Py_False) : Py_NewRef(Py_True);")
+        return failed
 
     def emit_boolop(self, node, t) -> None:
         """and / or ✅（短路 ✅ —— 返回决定结果的那个值 ✅）。"""
@@ -5348,7 +6636,8 @@ class FunctionGen:
         if n_kw:
             self.emit("Py_DECREF(crft_kwnames);")
             self.emit("crft_kwnames = NULL;")
-        # **vectorcall 会取走参数的引用** ✅ —— 这里不能 DECREF ✅（否则双重释放 ✅）
+        # **实参不在这里释放**：实测"调用参数也即时 DECREF"会让 C 反而变大
+        # （每个实参 +2 行，换来的复用不够抵消）—— 记在这里，避免以后重复试。
         self.emit("if (" + t + " == NULL) goto crft_error;")
 
     def emit_call_generic(self, node, func, t) -> None:
@@ -5609,7 +6898,11 @@ class FunctionGen:
         func = node.kids[0]
         if func.kind != "name" or func.get("id") != "enumerate":
             return None
+        if not self.node_is_builtin(func):
+            return None
         args = node.kids[1:]
+        if any(arg is not None and arg.kind == "starred" for arg in args):
+            return None
         if len(args) not in (1, 2):
             return None
         start = 0
@@ -5677,7 +6970,7 @@ class FunctionGen:
             return None
         def _int_or_none(ir):
             if ir is None:
-                return 0 if ir is None and False else None
+                return None
             if ir.kind != "const":
                 return None
             value = ir.get("value")
@@ -5685,12 +6978,11 @@ class FunctionGen:
                 return None
             return value
         start = 0 if lower is None else _int_or_none(lower)
-        stop = _int_or_none(upper)
+        # **缺省上限**：IR 用 None 表示"到结尾"，这里换成一个大数，发射处 clamp 到实际长度。
+        # 以前这里先判 stop is None 再赋值，`s[2:]` 永远走不到快路径（下面那段是死代码）。
+        stop = _OPEN_UPPER if upper is None else _int_or_none(upper)
         if start is None or stop is None:
             return None
-        # **缺省上限** ✅：用一个大数 ✅（下面会 clamp 到长度 ✅）。
-        if upper is None:
-            stop = 1 << 62
         return int(start), int(stop)
 
     def emit_formatted(self, node, t) -> None:
@@ -5889,9 +7181,9 @@ class FunctionGen:
         self.emit("    " + item + " = PyIter_Next(" + iterator + ");")
         self.emit("    if (" + item + " == NULL) { if (PyErr_Occurred()) goto crft_error; break; }")
         self.emit_assign(target, item)
-        for cond in ifs:
-            c = self.emit_expr(cond)
-            self.emit("    if (!crft_truth(" + c + ")) {")
+        for cond_node in ifs:
+            cond = self.emit_condition(cond_node)
+            self.emit("    if (!(" + cond + ")) {")
             self.emit_tmp_cleanup(mark, "        ")
             self.emit("        continue;")
             self.emit("    }")

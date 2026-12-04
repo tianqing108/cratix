@@ -78,6 +78,26 @@ def logical_or(a, b):
     return a or b
 
 
+# **条件上下文**（`if <表达式>:`）—— 与上面的"值上下文"走两条不同的发射路径：
+# 条件里不需要物化 True/False 对象，所以短路/取反要单独覆盖。
+def cond_and(a, b):
+    if a and b:
+        return 1
+    return 0
+
+
+def cond_or(a, b):
+    if a or b:
+        return 1
+    return 0
+
+
+def cond_not(x):
+    if not x:
+        return 1
+    return 0
+
+
 def contains(a, b):
     return a in b
 

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -26,6 +27,10 @@ def _line(label: str, data: dict) -> str:
 
 
 def main() -> int:
+    # **IR 结构自检也进这道门**：全量扫一遍时每个函数优化完都跑 validate()，
+    # 形状不对会让该函数回退（原因带「IR 校验失败」）-> 下面单独判一条，
+    # 而不是只靠"回退数没涨太多"这种间接信号。
+    os.environ.setdefault("CRFT_IR_VALIDATE", "1")
     data = cr.collect()
     third = cr._third_party()
     data["third_party"] = third
@@ -44,6 +49,13 @@ def main() -> int:
             problems.append("pip 崩溃 " + str(third["crashes"]) + " 个模块")
         if third["ok"] < third["total"] - 10:
             problems.append("pip 编译成功数异常：" + str(third["ok"]) + " / " + str(third["total"]))
+    # **IR 结构自检失败**要单独报（哪怕没有崩溃、回退数也还在阈值内）
+    for label, item in (("标准库", data), ("pip", third)):
+        if not item:
+            continue
+        for reason in (item.get("func_reasons") or {}):
+            if "IR 校验" in str(reason):
+                problems.append(label + " 有函数 IR 结构自检失败：" + str(reason))
     if problems:
         print("  [coverage] " + "；".join(problems), file=sys.stderr)
         return 1

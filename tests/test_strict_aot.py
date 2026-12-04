@@ -48,6 +48,12 @@ def main():
 GENERATOR_MAIN = '''"""含生成器函数：必然回退 ✅。"""
 
 
+def _noop(fn):
+    return fn
+
+
+# **装饰过的生成器**：装饰器要按源码位置安装 -> 仍然回退（第 59 轮换样例）
+@_noop
 def counting(n):
     for i in range(n):
         yield i

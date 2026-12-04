@@ -1,0 +1,2586 @@
+{
+ "corpus_attr_branches.raise_in_second_handler": {
+  "b": "builtin:6,local:8",
+  "i": 0,
+  "k": "assign:1,attr:4,binop:4,call:5,classdef:1,compare:1,const:10,expr_stmt:2,funcdef:1,handler:2,if:1,module:1,name:14,params:1,raise:2,return:3,try:2",
+  "n": 54,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_attr_branches.read_in_second_branch": {
+  "b": "builtin:1,global:1,local:4",
+  "i": 0,
+  "k": "assign:1,attr:2,call:2,const:1,expr_stmt:1,if:1,module:1,name:6,return:2",
+  "n": 16,
+  "p": 0,
+  "t": "cls:Box:3"
+ },
+ "corpus_attr_branches.two_attr_branches": {
+  "b": "builtin:2,global:1,local:9",
+  "i": 0,
+  "k": "assign:3,attr:3,binop:1,call:3,if:1,module:1,name:12,return:2",
+  "n": 25,
+  "p": 0,
+  "t": "cls:Box:4"
+ },
+ "corpus_basic.add": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_basic.containers": {
+  "b": "builtin:4,comp:9,local:19",
+  "i": 0,
+  "k": "assign:6,attr:2,binop:2,call:6,compare:1,const:8,dict:2,dictcomp:1,expr_stmt:1,listcomp:1,module:1,name:32,return:1,setcomp:1,starred:1,tuple:2",
+  "n": 67,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_basic.control": {
+  "b": "builtin:1,local:14",
+  "i": 7,
+  "k": "assign:1,attr:3,augassign:1,binop:2,break:1,call:4,compare:4,const:8,continue:1,expr_stmt:3,for:1,if:3,list:1,module:1,name:15,return:1,unaryop:1,while:1",
+  "n": 51,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_basic.mixed": {
+  "b": "builtin:3,local:13",
+  "i": 5,
+  "k": "assign:1,augassign:3,binop:1,call:3,compare:1,const:1,for:1,if:1,module:1,name:16,return:1",
+  "n": 29,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_basic.strings": {
+  "b": "local:8",
+  "i": 0,
+  "k": "assign:3,attr:3,call:3,const:5,formattedvalue:2,joinedstr:1,module:1,name:8,return:1",
+  "n": 26,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures._crft_inner_0": {
+  "b": "cell:1,local:1",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures._crft_inner_1": {
+  "b": "cell:1,local:1",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures._crft_inner_2": {
+  "b": "cell:1,local:1",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures._crft_inner_3": {
+  "b": "cell:1,local:1",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures._crft_inner_4": {
+  "b": "cell:1,local:1",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures._crft_inner_5": {
+  "b": "local:1",
+  "i": 0,
+  "k": "binop:1,const:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures.counter_factory": {
+  "b": "builtin:1,local:2",
+  "i": 0,
+  "k": "binop:1,funcdef:1,module:1,name:3,params:1,return:2",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures.make_adder": {
+  "b": "builtin:1,local:2",
+  "i": 0,
+  "k": "binop:1,funcdef:1,module:1,name:3,params:1,return:2",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures.nested_call": {
+  "b": "builtin:1,comp:2,local:5",
+  "i": 0,
+  "k": "assign:1,binop:1,call:2,const:1,funcdef:1,genexp:1,module:1,name:8,params:1,return:2",
+  "n": 18,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures.no_capture": {
+  "b": "comp:2,local:3",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,funcdef:1,listcomp:1,module:1,name:5,params:1,return:2",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures.uses_before_after": {
+  "b": "builtin:2,comp:6,local:12",
+  "i": 0,
+  "k": "assign:4,call:4,compare:1,const:2,funcdef:1,listcomp:2,module:1,name:20,params:1,return:2,tuple:1",
+  "n": 38,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_closures.with_loop": {
+  "b": "builtin:2,local:10",
+  "i": 0,
+  "k": "assign:3,binop:2,call:3,const:3,for:1,funcdef:1,module:1,name:12,params:1,return:2",
+  "n": 28,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_comprehensions.dict_multi": {
+  "b": "builtin:1,comp:2,local:6",
+  "i": 0,
+  "k": "attr:1,binop:1,call:2,dictcomp:1,listcomp:1,module:1,name:9,return:1,tuple:1",
+  "n": 17,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_comprehensions.filtered_multi": {
+  "b": "comp:6,local:2",
+  "i": 0,
+  "k": "binop:1,compare:2,const:2,listcomp:1,module:1,name:8,return:1",
+  "n": 15,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_comprehensions.multi": {
+  "b": "comp:6,local:2",
+  "i": 0,
+  "k": "compare:1,listcomp:1,module:1,name:8,return:1,tuple:1",
+  "n": 12,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_comprehensions.nested": {
+  "b": "comp:4,local:1",
+  "i": 0,
+  "k": "binop:1,const:1,listcomp:2,module:1,name:5,return:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_comprehensions.scoped": {
+  "b": "comp:2,local:5",
+  "i": 0,
+  "k": "assign:2,const:1,listcomp:1,module:1,name:7,return:1,tuple:1",
+  "n": 13,
+  "p": 0,
+  "t": "int:4"
+ },
+ "corpus_comprehensions.self_iter": {
+  "b": "comp:2,local:2",
+  "i": 0,
+  "k": "assign:1,const:3,list:1,listcomp:1,module:1,name:4,return:1",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_comprehensions.setcomp_cond": {
+  "b": "comp:3,local:1",
+  "i": 0,
+  "k": "binop:2,const:2,module:1,name:4,return:1,setcomp:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_comprehensions.shadowed": {
+  "b": "builtin:1,comp:3,local:5",
+  "i": 0,
+  "k": "assign:2,call:1,const:2,listcomp:2,module:1,name:9,return:1,tuple:1",
+  "n": 18,
+  "p": 0,
+  "t": "str:4"
+ },
+ "corpus_comprehensions.single": {
+  "b": "comp:4,local:1",
+  "i": 0,
+  "k": "binop:1,compare:1,const:1,listcomp:1,module:1,name:5,return:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_comprehensions.str_join": {
+  "b": "builtin:1,comp:3,local:1",
+  "i": 0,
+  "k": "attr:2,call:3,compare:1,const:2,listcomp:1,module:1,name:5,return:1",
+  "n": 15,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_comprehensions.unpack": {
+  "b": "local:5",
+  "i": 0,
+  "k": "binop:1,listcomp:1,module:1,name:5,return:1,tuple:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_consts.loop_bytes": {
+  "b": "builtin:2,local:7",
+  "i": 2,
+  "k": "assign:3,binop:1,call:2,const:3,for:1,module:1,name:9,return:1",
+  "n": 20,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_consts.loop_num": {
+  "b": "builtin:1,local:6",
+  "i": 2,
+  "k": "assign:2,binop:2,call:1,const:3,for:1,module:1,name:7,return:1",
+  "n": 17,
+  "p": 1,
+  "t": "int:4"
+ },
+ "corpus_consts.loop_str": {
+  "b": "builtin:2,local:7",
+  "i": 2,
+  "k": "assign:3,binop:1,call:2,const:3,for:1,module:1,name:9,return:1",
+  "n": 20,
+  "p": 1,
+  "t": "str:1"
+ },
+ "corpus_decorators._crft_inner_0": {
+  "b": "cell:1,local:2",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,module:1,name:3,return:1,starred:2",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_decorators._crft_inner_1": {
+  "b": "builtin:1,cell:1,local:2",
+  "i": 0,
+  "k": "binop:2,call:2,const:2,module:1,name:4,return:1,starred:2",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_decorators.box_ops": {
+  "b": "global:3,local:7",
+  "i": 0,
+  "k": "assign:2,attr:7,call:5,const:3,module:1,name:10,return:1,tuple:1",
+  "n": 29,
+  "p": 0,
+  "t": "cls:Box:5"
+ },
+ "corpus_decorators.class_decorator_marker": {
+  "b": "local:2",
+  "i": 0,
+  "k": "assign:1,attr:1,const:1,module:1,name:2,return:1",
+  "n": 6,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_decorators.composed": {
+  "b": "local:1",
+  "i": 0,
+  "k": "binop:1,const:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_decorators.double": {
+  "b": "builtin:2,local:2",
+  "i": 0,
+  "k": "binop:1,call:1,const:2,expr_stmt:1,funcdef:1,module:1,name:4,params:1,return:2,starred:2",
+  "n": 15,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_decorators.marked_ops": {
+  "b": "global:2",
+  "i": 0,
+  "k": "attr:2,call:1,const:1,module:1,name:2,return:1,tuple:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_decorators.module_level": {
+  "b": "global:2",
+  "i": 0,
+  "k": "call:2,const:2,module:1,name:2,return:1,tuple:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_decorators.tag": {
+  "b": "builtin:3,local:2",
+  "i": 0,
+  "k": "binop:2,call:2,const:2,funcdef:1,module:1,name:5,params:1,return:2,starred:2",
+  "n": 17,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_decorators.twice": {
+  "b": "local:1",
+  "i": 0,
+  "k": "module:1,name:1,return:1",
+  "n": 2,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_exceptions.assertive": {
+  "b": "local:2",
+  "i": 0,
+  "k": "assert:1,binop:1,compare:1,const:3,module:1,name:2,return:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_exceptions.chained": {
+  "b": "builtin:4,local:3",
+  "i": 0,
+  "k": "binop:2,call:2,compare:1,const:5,handler:2,if:1,module:1,name:7,raise:1,return:3,try:1",
+  "n": 25,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_exceptions.custom_raise": {
+  "b": "builtin:2,local:2",
+  "i": 0,
+  "k": "call:2,compare:2,const:5,if:2,module:1,name:4,raise:2,return:1",
+  "n": 18,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_exceptions.divide": {
+  "b": "builtin:1,local:2",
+  "i": 0,
+  "k": "binop:1,const:1,handler:1,module:1,name:3,pass:1,return:2,try:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_extras.accumulate": {
+  "b": "local:5",
+  "i": 0,
+  "k": "assign:1,augassign:2,binop:1,const:10,dict:1,module:1,name:5,return:1,subscript:4",
+  "n": 25,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_extras.bump_counter": {
+  "b": "global:3,local:1",
+  "i": 0,
+  "k": "assign:1,binop:1,module:1,name:4,noop:1,return:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_extras.counter": {
+  "b": "global:1,local:4",
+  "i": 0,
+  "k": "assign:1,attr:3,call:3,const:2,expr_stmt:2,module:1,name:5,return:1",
+  "n": 17,
+  "p": 0,
+  "t": "cls:Counter:4"
+ },
+ "corpus_extras.imported": {
+  "b": "builtin:2,global:2",
+  "i": 0,
+  "k": "binop:2,call:3,const:2,module:1,name:4,return:1",
+  "n": 12,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_extras.local_import": {
+  "b": "builtin:1,local:2",
+  "i": 0,
+  "k": "binop:2,call:3,const:3,importfrom:2,module:1,name:3,return:1",
+  "n": 14,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_extras.ordered": {
+  "b": "builtin:1,global:1,local:3",
+  "i": 0,
+  "k": "assign:2,call:2,const:2,module:1,name:5,return:1,subscript:1",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_extras.read_counter": {
+  "b": "global:1",
+  "i": 0,
+  "k": "module:1,name:1,return:1",
+  "n": 2,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_extras.reset_counter": {
+  "b": "global:2",
+  "i": 0,
+  "k": "assign:1,const:1,module:1,name:2,noop:1,return:1",
+  "n": 6,
+  "p": 0,
+  "t": "int:2"
+ },
+ "corpus_finally._crft_inner_0": {
+  "b": "global:2",
+  "i": 0,
+  "k": "call:2,const:3,expr_stmt:2,module:1,name:2,return:1,try:1",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_finally._mark": {
+  "b": "global:1,local:2",
+  "i": 0,
+  "k": "attr:1,call:1,expr_stmt:1,module:1,name:3,return:1",
+  "n": 7,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_finally.else_runs": {
+  "b": "builtin:1,global:5",
+  "i": 0,
+  "k": "attr:2,call:5,const:4,expr_stmt:4,handler:1,module:1,name:6,return:1,try:1",
+  "n": 24,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_finally.else_skipped": {
+  "b": "builtin:2,global:5",
+  "i": 0,
+  "k": "attr:2,call:6,const:5,expr_stmt:4,handler:1,module:1,name:7,raise:1,return:1,try:1",
+  "n": 28,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_finally.nested": {
+  "b": "builtin:2,global:6",
+  "i": 0,
+  "k": "attr:2,call:7,const:6,expr_stmt:5,handler:1,module:1,name:8,raise:1,return:1,try:2",
+  "n": 33,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_finally.simple": {
+  "b": "global:4",
+  "i": 0,
+  "k": "attr:2,call:4,const:3,expr_stmt:3,module:1,name:4,return:1,try:1",
+  "n": 18,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_finally.value_after": {
+  "b": "builtin:1,local:9",
+  "i": 5,
+  "k": "assign:3,binop:3,call:1,compare:1,const:5,continue:1,for:1,if:1,module:1,name:10,return:1,try:1",
+  "n": 28,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_finally.with_break": {
+  "b": "builtin:3,global:4,local:4",
+  "i": 3,
+  "k": "attr:2,binop:2,break:1,call:7,compare:1,const:5,expr_stmt:3,for:1,if:1,module:1,name:11,return:1,try:1",
+  "n": 36,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_finally.with_continue": {
+  "b": "builtin:3,global:4,local:4",
+  "i": 3,
+  "k": "attr:2,binop:2,call:7,compare:1,const:5,continue:1,expr_stmt:3,for:1,if:1,module:1,name:11,return:1,try:1",
+  "n": 36,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_finally.with_exception": {
+  "b": "builtin:2,global:5",
+  "i": 0,
+  "k": "attr:2,call:6,const:5,expr_stmt:4,handler:1,module:1,name:7,raise:1,return:1,try:2",
+  "n": 29,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_finally.with_return": {
+  "b": "global:4,local:1",
+  "i": 0,
+  "k": "attr:2,call:5,const:4,expr_stmt:3,funcdef:1,module:1,name:5,params:1,return:2,try:1,tuple:1",
+  "n": 25,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.builtins": {
+  "b": "builtin:28,local:15",
+  "i": 0,
+  "k": "boolop:1,call:27,const:11,list:1,module:1,name:43,return:1",
+  "n": 84,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.comprehensions": {
+  "b": "builtin:5,comp:18,local:17",
+  "i": 0,
+  "k": "assign:6,attr:1,binop:4,call:6,compare:2,const:7,dictcomp:1,genexp:1,listcomp:3,module:1,name:40,return:1,setcomp:1,tuple:2",
+  "n": 75,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.dict_methods": {
+  "b": "builtin:4,comp:2,local:21",
+  "i": 0,
+  "k": "assign:6,attr:7,call:11,const:7,dict:1,expr_stmt:2,listcomp:1,module:1,name:27,return:1,subscript:1,tuple:1",
+  "n": 65,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.exception_flow": {
+  "b": "builtin:4,local:11",
+  "i": 0,
+  "k": "assign:1,augassign:2,binop:2,call:3,compare:1,const:6,for:1,handler:1,if:1,module:1,name:15,raise:1,return:2,try:1,tuple:2",
+  "n": 39,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_forms.fstrings": {
+  "b": "local:9",
+  "i": 0,
+  "k": "binop:1,const:6,formattedvalue:7,joinedstr:6,list:1,module:1,name:9,return:1,tuple:1",
+  "n": 32,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.list_methods": {
+  "b": "builtin:2,local:22",
+  "i": 0,
+  "k": "assign:5,attr:11,call:13,const:9,expr_stmt:7,list:1,module:1,name:24,return:1,tuple:1",
+  "n": 72,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.loops": {
+  "b": "local:12",
+  "i": 2,
+  "k": "assign:2,augassign:2,break:1,compare:3,const:6,continue:1,for:1,if:2,module:1,name:12,return:1,tuple:1,while:1",
+  "n": 33,
+  "p": 1,
+  "t": "int:4"
+ },
+ "corpus_forms.set_methods": {
+  "b": "builtin:7,local:14",
+  "i": 0,
+  "k": "assign:2,attr:1,binop:4,call:8,const:3,list:2,module:1,name:21,return:1",
+  "n": 42,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.slicing": {
+  "b": "local:9",
+  "i": 0,
+  "k": "const:11,list:1,module:1,name:9,return:1,slice:9,subscript:9",
+  "n": 40,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.string_methods": {
+  "b": "local:14",
+  "i": 0,
+  "k": "attr:15,call:15,const:9,list:1,module:1,name:14,return:1",
+  "n": 55,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.try_finally": {
+  "b": "local:4",
+  "i": 1,
+  "k": "assign:1,augassign:2,const:3,module:1,name:4,return:1,try:1",
+  "n": 12,
+  "p": 1,
+  "t": "int:4"
+ },
+ "corpus_forms.unpacking": {
+  "b": "local:19",
+  "i": 0,
+  "k": "assign:4,const:6,module:1,name:19,return:1,starred:1,tuple:8",
+  "n": 39,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.use_with": {
+  "b": "builtin:6,local:8",
+  "i": 0,
+  "k": "assign:3,attr:7,augassign:3,call:2,classdef:1,const:6,funcdef:3,module:1,name:14,params:3,return:3,tuple:1,with:1",
+  "n": 47,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_forms.with_class": {
+  "b": "global:1,local:8",
+  "i": 0,
+  "k": "assign:1,attr:4,call:3,expr_stmt:1,for:1,module:1,name:9,return:1,tuple:1",
+  "n": 21,
+  "p": 0,
+  "t": "cls:Counter:5"
+ },
+ "corpus_genexp.captured": {
+  "b": "builtin:1,comp:2,local:2",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,expr_stmt:1,genexp:1,module:1,name:5,return:1",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp.filtered": {
+  "b": "builtin:1,comp:3,local:1",
+  "i": 0,
+  "k": "call:1,compare:1,const:1,genexp:1,module:1,name:5,return:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp.lazy": {
+  "b": "builtin:2,comp:3,local:4",
+  "i": 0,
+  "k": "binop:1,call:2,const:2,expr_stmt:1,genexp:1,listcomp:1,module:1,name:9,return:1,tuple:1",
+  "n": 19,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp.nested": {
+  "b": "builtin:1,comp:4,local:1",
+  "i": 0,
+  "k": "call:1,genexp:1,module:1,name:6,return:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp.passthrough": {
+  "b": "builtin:2,comp:2,local:2",
+  "i": 0,
+  "k": "assign:1,call:2,const:1,genexp:1,module:1,name:6,return:1",
+  "n": 12,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp.shadowed": {
+  "b": "builtin:3,comp:2,local:4",
+  "i": 0,
+  "k": "assign:2,call:3,const:2,genexp:1,module:1,name:9,return:1,tuple:1",
+  "n": 19,
+  "p": 1,
+  "t": "str:1"
+ },
+ "corpus_genexp.total": {
+  "b": "builtin:1,comp:2,local:1",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,genexp:1,module:1,name:4,return:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp_capture.filtered": {
+  "b": "comp:3,local:2",
+  "i": 0,
+  "k": "compare:1,listcomp:1,module:1,name:5,return:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp_capture.late_binding": {
+  "b": "builtin:1,comp:2,local:6",
+  "i": 0,
+  "k": "assign:3,binop:1,call:1,const:2,genexp:1,module:1,name:9,return:1",
+  "n": 18,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp_capture.nested_rows": {
+  "b": "builtin:1,comp:4,local:2",
+  "i": 0,
+  "k": "binop:1,call:1,genexp:1,module:1,name:7,return:1",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp_capture.no_capture": {
+  "b": "builtin:1,comp:2,local:1",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,genexp:1,module:1,name:4,return:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp_capture.scaled": {
+  "b": "builtin:1,comp:2,local:2",
+  "i": 0,
+  "k": "binop:1,call:1,genexp:1,module:1,name:5,return:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_genexp_capture.uses_global": {
+  "b": "builtin:1,comp:2,global:1,local:1",
+  "i": 0,
+  "k": "binop:1,call:1,genexp:1,module:1,name:5,return:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_inherit.child_label": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "attr:1,call:2,module:1,name:2,return:1",
+  "n": 6,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_inherit.child_total": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "attr:1,call:2,module:1,name:2,return:1",
+  "n": 6,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_inherit.is_exception": {
+  "b": "builtin:2,global:1",
+  "i": 0,
+  "k": "call:1,module:1,name:3,return:1",
+  "n": 5,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_inherit.raise_app": {
+  "b": "global:2,local:2",
+  "i": 0,
+  "k": "attr:1,call:2,handler:1,module:1,name:4,raise:1,return:1,try:1",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda._crft_lambda_0": {
+  "b": "local:1",
+  "i": 0,
+  "k": "binop:1,const:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda._crft_lambda_1": {
+  "b": "local:1",
+  "i": 0,
+  "k": "const:1,module:1,name:1,return:1,subscript:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda._crft_lambda_2": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda._crft_lambda_3": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda._crft_lambda_4": {
+  "b": "cell:1,local:1",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda._crft_lambda_5": {
+  "b": "builtin:1,local:1",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,lambda:1,module:1,name:2,params:1,return:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda._crft_lambda_6": {
+  "b": "local:1",
+  "i": 0,
+  "k": "binop:1,const:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda.by_second": {
+  "b": "builtin:2,local:1",
+  "i": 0,
+  "k": "call:1,const:1,lambda:1,module:1,name:3,params:1,return:1,subscript:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda.captures": {
+  "b": "builtin:3,local:2",
+  "i": 0,
+  "k": "binop:1,call:2,const:1,expr_stmt:1,lambda:1,module:1,name:5,params:1,return:1",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda.doubled": {
+  "b": "builtin:3,local:1",
+  "i": 0,
+  "k": "binop:1,call:2,const:1,lambda:1,module:1,name:4,params:1,return:1",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda.immediate": {
+  "b": "builtin:2,local:3",
+  "i": 0,
+  "k": "assign:1,binop:2,call:2,const:4,lambda:1,module:1,name:5,params:1,return:1",
+  "n": 17,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda.nested_lambda": {
+  "b": "builtin:4,local:1",
+  "i": 0,
+  "k": "binop:1,call:3,const:1,lambda:2,module:1,name:5,params:2,return:1",
+  "n": 15,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_lambda.with_global": {
+  "b": "builtin:1,global:1",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,lambda:1,module:1,name:2,params:1,return:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_leaks.call_fn_refs": {
+  "b": "builtin:1,global:1,local:8",
+  "i": 0,
+  "k": "assign:2,binop:1,call:2,const:2,expr_stmt:1,for:1,module:1,name:10,return:1",
+  "n": 20,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_leaks.call_refs": {
+  "b": "builtin:1,local:7",
+  "i": 0,
+  "k": "assign:2,attr:1,binop:1,call:2,const:5,expr_stmt:1,for:1,list:1,module:1,name:8,return:1",
+  "n": 23,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_leaks.comp_refs": {
+  "b": "builtin:2,comp:3,local:6",
+  "i": 0,
+  "k": "assign:2,call:2,listcomp:2,module:1,name:11,return:1",
+  "n": 18,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_leaks.loop_refs": {
+  "b": "builtin:1,local:8",
+  "i": 2,
+  "k": "assign:3,binop:1,call:1,const:2,for:1,module:1,name:9,return:1",
+  "n": 18,
+  "p": 1,
+  "t": "int:4"
+ },
+ "corpus_leaks.take_two": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,const:3,expr_stmt:1,if:1,module:1,name:2,return:2",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_leaks.try_refs": {
+  "b": "builtin:3,local:9",
+  "i": 3,
+  "k": "assign:3,binop:2,call:2,compare:1,const:5,for:1,handler:1,if:1,module:1,name:12,raise:1,return:1,try:1",
+  "n": 31,
+  "p": 1,
+  "t": "int:4"
+ },
+ "corpus_leaks.with_break": {
+  "b": "builtin:1,global:1,local:10",
+  "i": 0,
+  "k": "assign:3,binop:1,break:1,call:2,const:1,for:1,module:1,name:12,return:1,with:1",
+  "n": 23,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_leaks.with_continue": {
+  "b": "builtin:1,global:1,local:11",
+  "i": 1,
+  "k": "assign:3,binop:2,call:2,compare:1,const:3,continue:1,for:1,if:1,module:1,name:13,return:1,with:1",
+  "n": 29,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_local_class.capturing_class_falls_back": {
+  "b": "builtin:1,local:3",
+  "i": 0,
+  "k": "assign:1,attr:1,binop:1,call:2,classdef:1,const:3,expr_stmt:1,funcdef:1,module:1,name:4,params:1,return:2",
+  "n": 18,
+  "p": 1,
+  "t": "int:2"
+ },
+ "corpus_local_class.class_from_module_globals": {
+  "b": "builtin:1,global:1,local:1",
+  "i": 0,
+  "k": "attr:1,binop:1,call:2,classdef:1,const:1,funcdef:1,module:1,name:3,params:1,return:2",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_local_class.local_class_only": {
+  "b": "builtin:2,local:1",
+  "i": 0,
+  "k": "assign:1,attr:3,call:2,classdef:1,const:1,funcdef:2,module:1,name:3,params:2,return:2",
+  "n": 17,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match._crft_inner_0": {
+  "b": "builtin:1,local:1",
+  "i": 0,
+  "k": "binop:1,const:1,funcdef:1,module:1,name:2,params:1,return:2",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match._crft_inner_1": {
+  "b": "builtin:1,cell:1,local:2",
+  "i": 0,
+  "k": "binop:2,funcdef:1,module:1,name:4,params:1,return:2",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match._crft_inner_2": {
+  "b": "cell:1,local:1",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match._crft_inner_3": {
+  "b": "cell:2,local:1",
+  "i": 0,
+  "k": "binop:2,module:1,name:3,return:1",
+  "n": 6,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match._crft_inner_4": {
+  "b": "local:1",
+  "i": 0,
+  "k": "binop:1,const:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match._crft_mdef_0": {
+  "b": "builtin:1,local:2",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,funcdef:1,module:1,name:3,params:1,return:2",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match._crft_mdef_1": {
+  "b": "builtin:1,local:1",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match._identity": {
+  "b": "local:1",
+  "i": 0,
+  "k": "module:1,name:1,return:1",
+  "n": 2,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match._pair": {
+  "b": "",
+  "i": 0,
+  "k": "const:2,module:1,return:1,tuple:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.as_binding": {
+  "b": "builtin:4,local:1",
+  "i": 0,
+  "k": "binop:2,call:2,const:4,match:1,module:1,name:5,return:2",
+  "n": 16,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_attr_error": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "const:3,match:1,module:1,name:2,return:2",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_cross_calls": {
+  "b": "builtin:1,global:1,local:9",
+  "i": 0,
+  "k": "assign:3,attr:2,binop:2,call:3,const:2,for:1,module:1,name:11,return:1",
+  "n": 25,
+  "p": 1,
+  "t": "cls:CrossOwner:3"
+ },
+ "corpus_match.class_del": {
+  "b": "builtin:2,global:3",
+  "i": 0,
+  "k": "attr:1,call:2,const:2,list:1,module:1,name:5,return:1",
+  "n": 12,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_del_method": {
+  "b": "builtin:1,global:2",
+  "i": 0,
+  "k": "attr:1,call:3,const:1,list:1,module:1,name:3,return:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_dict_items_loop": {
+  "b": "builtin:2,local:17",
+  "i": 0,
+  "k": "assign:3,attr:3,binop:3,break:1,call:5,compare:1,const:3,expr_stmt:1,for:2,if:1,list:2,module:1,name:19,return:1,tuple:2",
+  "n": 47,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_match.class_dict_items_mapping": {
+  "b": "builtin:2,global:1,local:7",
+  "i": 0,
+  "k": "assign:1,attr:2,binop:1,call:5,expr_stmt:1,for:1,list:1,module:1,name:10,return:1,tuple:1",
+  "n": 24,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_dict_items_mutation": {
+  "b": "builtin:2,local:6",
+  "i": 0,
+  "k": "assign:2,attr:1,call:2,const:7,dict:1,for:1,handler:1,module:1,name:8,return:2,subscript:1,try:1,tuple:1",
+  "n": 28,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_dunder_fallback": {
+  "b": "builtin:1,global:1",
+  "i": 0,
+  "k": "call:2,const:1,list:1,module:1,name:2,return:1",
+  "n": 7,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_dup_method": {
+  "b": "global:2",
+  "i": 0,
+  "k": "attr:2,call:4,list:1,module:1,name:2,return:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_enumerate_loop": {
+  "b": "builtin:2,local:9",
+  "i": 0,
+  "k": "assign:1,attr:1,binop:2,call:3,const:1,expr_stmt:1,for:1,list:1,module:1,name:11,return:1,tuple:1",
+  "n": 24,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_expr": {
+  "b": "builtin:1,global:1",
+  "i": 0,
+  "k": "attr:1,call:1,module:1,name:2,return:1",
+  "n": 5,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_extra": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "const:5,match:1,module:1,name:2,return:2",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_matmul": {
+  "b": "global:4,local:5",
+  "i": 0,
+  "k": "assign:2,attr:2,augassign:1,binop:1,call:4,const:4,list:1,module:1,name:9,return:1",
+  "n": 25,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_mdef_nested": {
+  "b": "global:1",
+  "i": 0,
+  "k": "call:1,const:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_metaclass": {
+  "b": "global:2",
+  "i": 0,
+  "k": "attr:2,call:1,list:1,module:1,name:2,return:1",
+  "n": 7,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_method_attr": {
+  "b": "builtin:1,global:3",
+  "i": 0,
+  "k": "attr:4,call:3,list:1,module:1,name:4,return:1",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_pattern": {
+  "b": "builtin:5,global:4,local:2",
+  "i": 0,
+  "k": "attr:1,binop:2,call:2,compare:1,const:10,match:1,module:1,name:11,return:5",
+  "n": 33,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_property_chain": {
+  "b": "builtin:3,global:1,local:4",
+  "i": 0,
+  "k": "assign:2,attr:3,call:3,const:1,list:1,module:1,name:8,return:1",
+  "n": 19,
+  "p": 0,
+  "t": "cls:PropChain:4"
+ },
+ "corpus_match.class_property_chain_extra": {
+  "b": "builtin:3,global:1,local:4",
+  "i": 0,
+  "k": "assign:2,attr:3,call:3,const:1,list:1,module:1,name:8,return:1",
+  "n": 19,
+  "p": 0,
+  "t": "cls:PropChain2:4"
+ },
+ "corpus_match.class_self_attr": {
+  "b": "global:1",
+  "i": 0,
+  "k": "attr:1,module:1,name:1,return:1",
+  "n": 3,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_slice_index_fast": {
+  "b": "local:7",
+  "i": 0,
+  "k": "const:10,list:1,module:1,name:7,return:1,slice:5,subscript:7",
+  "n": 31,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_sorted_fast": {
+  "b": "builtin:2,local:5",
+  "i": 0,
+  "k": "assign:1,attr:1,call:3,const:1,expr_stmt:1,list:1,module:1,name:7,return:1",
+  "n": 16,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_stmt_assign": {
+  "b": "global:2",
+  "i": 0,
+  "k": "attr:1,call:2,const:1,list:1,module:1,name:2,return:1,subscript:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_str0_methods": {
+  "b": "local:9",
+  "i": 0,
+  "k": "assign:1,attr:7,call:7,const:1,expr_stmt:1,for:1,if:1,list:2,module:1,name:9,return:1",
+  "n": 31,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_str_case_methods": {
+  "b": "local:4",
+  "i": 0,
+  "k": "attr:4,call:4,list:1,module:1,name:4,return:1",
+  "n": 14,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_str_list_methods": {
+  "b": "builtin:1,local:8",
+  "i": 0,
+  "k": "attr:7,call:8,const:6,expr_stmt:2,list:1,module:1,name:9,return:1",
+  "n": 34,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_str_split": {
+  "b": "local:11",
+  "i": 0,
+  "k": "assign:3,attr:5,call:5,const:2,list:1,module:1,name:11,return:1",
+  "n": 28,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.class_unpack": {
+  "b": "global:3",
+  "i": 0,
+  "k": "attr:3,call:2,list:1,module:1,name:3,return:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.classify": {
+  "b": "builtin:2,local:1",
+  "i": 0,
+  "k": "binop:1,call:1,const:7,match:1,module:1,name:3,return:4",
+  "n": 17,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.const_attrs": {
+  "b": "builtin:5,global:4",
+  "i": 0,
+  "k": "attr:4,call:5,list:1,module:1,name:9,return:1",
+  "n": 20,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.deep_capture": {
+  "b": "builtin:2,local:3",
+  "i": 0,
+  "k": "binop:2,call:2,const:2,funcdef:2,module:1,name:5,params:2,return:3",
+  "n": 18,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.deep_nested": {
+  "b": "builtin:1,local:3",
+  "i": 0,
+  "k": "binop:2,call:2,const:3,funcdef:2,module:1,name:4,params:2,return:3",
+  "n": 18,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.guard_case": {
+  "b": "builtin:1,local:1",
+  "i": 0,
+  "k": "compare:1,const:5,match:1,module:1,name:2,return:3",
+  "n": 12,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.mapping_pattern": {
+  "b": "builtin:4,local:1",
+  "i": 0,
+  "k": "binop:2,call:2,const:8,match:1,module:1,name:5,return:4",
+  "n": 22,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.mapping_rest": {
+  "b": "builtin:7,local:1",
+  "i": 0,
+  "k": "attr:1,call:4,const:2,list:2,match:1,module:1,name:8,return:2",
+  "n": 20,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.match_builtin_seq_class": {
+  "b": "builtin:5,local:1",
+  "i": 0,
+  "k": "const:5,list:1,match:1,module:1,name:6,return:3",
+  "n": 16,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.match_class_value": {
+  "b": "builtin:3,local:1",
+  "i": 0,
+  "k": "const:6,match:1,module:1,name:4,return:3",
+  "n": 14,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.nested_match": {
+  "b": "local:2",
+  "i": 0,
+  "k": "const:4,match:2,module:1,name:2,return:3",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.star_rest": {
+  "b": "builtin:1,local:1",
+  "i": 0,
+  "k": "const:1,match:1,module:1,name:2,return:2",
+  "n": 6,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.star_split": {
+  "b": "builtin:6,local:1",
+  "i": 0,
+  "k": "binop:4,call:3,const:5,match:1,module:1,name:7,return:4",
+  "n": 24,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_match.with_block": {
+  "b": "builtin:1,local:4",
+  "i": 0,
+  "k": "assign:1,binop:1,compare:1,const:5,if:1,match:1,module:1,name:5,return:3",
+  "n": 18,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_membership.branch_on_membership": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "compare:1,const:2,if:1,module:1,name:2,return:2",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_membership.chained": {
+  "b": "global:1,local:2",
+  "i": 0,
+  "k": "boolop:1,compare:2,const:3,expr_stmt:1,module:1,name:3,return:1",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_membership.has_category": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_membership.has_number": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_membership.has_substring": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_membership.lacks_category": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_metadata.defaults_only": {
+  "b": "local:1",
+  "i": 0,
+  "k": "const:1,expr_stmt:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_metadata.documented": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,const:1,expr_stmt:1,module:1,name:2,return:1",
+  "n": 6,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_metadata.undocumented": {
+  "b": "local:1",
+  "i": 0,
+  "k": "module:1,name:1,return:1",
+  "n": 2,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_methods.attribute_reads": {
+  "b": "builtin:1,global:1,local:9",
+  "i": 0,
+  "k": "assign:3,attr:2,binop:2,call:3,const:2,for:1,module:1,name:11,return:1",
+  "n": 25,
+  "p": 1,
+  "t": "cls:Machine:3"
+ },
+ "corpus_methods.cross_calls": {
+  "b": "builtin:1,global:1,local:9",
+  "i": 0,
+  "k": "assign:3,attr:2,binop:2,call:3,const:2,for:1,module:1,name:11,return:1",
+  "n": 25,
+  "p": 1,
+  "t": "cls:Machine:3"
+ },
+ "corpus_methods.self_calls": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "attr:1,call:2,const:1,module:1,name:2,return:1",
+  "n": 7,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_methods.shadow_calls": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "attr:1,call:2,const:1,module:1,name:2,return:1",
+  "n": 7,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_modern.delete_targets": {
+  "b": "builtin:3,global:1,local:6",
+  "i": 0,
+  "k": "assign:1,attr:3,call:4,const:3,delete:2,module:1,name:10,return:1,subscript:1,tuple:1",
+  "n": 26,
+  "p": 0,
+  "t": "cls:Box:6"
+ },
+ "corpus_modern.hasattr_truth": {
+  "b": "builtin:2,global:1,local:3",
+  "i": 0,
+  "k": "assign:1,call:3,const:2,module:1,name:6,return:1,tuple:1",
+  "n": 14,
+  "p": 0,
+  "t": "cls:Box:3"
+ },
+ "corpus_modern.multi_base": {
+  "b": "global:1,local:4",
+  "i": 0,
+  "k": "assign:1,attr:3,call:4,module:1,name:5,return:1,tuple:1",
+  "n": 15,
+  "p": 0,
+  "t": "cls:Both:4"
+ },
+ "corpus_modern.walrus": {
+  "b": "builtin:1,local:8",
+  "i": 0,
+  "k": "assign:3,binop:1,call:1,compare:1,const:3,module:1,name:9,namedexpr:1,return:1,slice:1,subscript:1,while:1",
+  "n": 23,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_modern.walrus_in_if": {
+  "b": "builtin:1,local:3",
+  "i": 0,
+  "k": "binop:1,call:1,compare:1,const:2,if:1,module:1,name:4,namedexpr:1,return:2",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_decorators._crft_inner_0": {
+  "b": "cell:1,local:1",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,module:1,name:2,return:1",
+  "n": 6,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_decorators._crft_inner_1": {
+  "b": "builtin:1,cell:1,local:1",
+  "i": 0,
+  "k": "binop:2,call:2,const:2,module:1,name:3,return:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_decorators.cache_stats": {
+  "b": "global:3,local:4",
+  "i": 0,
+  "k": "assign:2,attr:4,call:3,compare:1,const:1,expr_stmt:1,module:1,name:7,return:1",
+  "n": 20,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_decorators.calls": {
+  "b": "global:3",
+  "i": 0,
+  "k": "call:3,const:3,module:1,name:3,return:1,tuple:1",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_decorators.doubled": {
+  "b": "builtin:1,local:2",
+  "i": 0,
+  "k": "binop:1,call:1,const:1,funcdef:1,module:1,name:3,params:1,return:2",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_decorators.fib": {
+  "b": "global:2,local:4",
+  "i": 0,
+  "k": "binop:3,call:2,compare:1,const:3,if:1,module:1,name:6,return:2",
+  "n": 18,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_decorators.plus_one": {
+  "b": "local:1",
+  "i": 0,
+  "k": "binop:1,const:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_decorators.stacked": {
+  "b": "local:1",
+  "i": 0,
+  "k": "binop:1,const:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_decorators.tagged": {
+  "b": "builtin:2,local:2",
+  "i": 0,
+  "k": "binop:2,call:2,const:2,funcdef:1,module:1,name:4,params:1,return:2",
+  "n": 14,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_forms._crft_mdef_0": {
+  "b": "",
+  "i": 0,
+  "k": "const:1,module:1,return:1",
+  "n": 2,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_forms._crft_mdef_1": {
+  "b": "",
+  "i": 0,
+  "k": "const:1,module:1,return:1",
+  "n": 2,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_forms.builtin_from_star": {
+  "b": "builtin:1,global:1",
+  "i": 0,
+  "k": "binop:1,call:2,const:3,module:1,name:2,return:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_forms.root_and_floor": {
+  "b": "global:2,local:1",
+  "i": 0,
+  "k": "binop:1,call:2,const:1,module:1,name:3,return:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_forms.use_impl": {
+  "b": "global:1",
+  "i": 0,
+  "k": "attr:1,call:2,module:1,name:1,return:1",
+  "n": 5,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_level.basename_of": {
+  "b": "global:1,local:1",
+  "i": 0,
+  "k": "call:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_level.drop_temp": {
+  "b": "global:1",
+  "i": 0,
+  "k": "assign:1,const:2,delete:1,module:1,name:1,noop:1,return:1",
+  "n": 7,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_level.limit_value": {
+  "b": "global:1",
+  "i": 0,
+  "k": "module:1,name:1,return:1",
+  "n": 2,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_level.raise_and_catch": {
+  "b": "global:2,local:2",
+  "i": 0,
+  "k": "attr:1,call:1,handler:1,module:1,name:4,raise:1,return:1,try:1",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_module_level.registry_size": {
+  "b": "builtin:1,global:1",
+  "i": 0,
+  "k": "call:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.add": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.bitand": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.bitor": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.bitxor": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.chained_contains": {
+  "b": "local:4",
+  "i": 0,
+  "k": "boolop:1,compare:2,module:1,name:4,return:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.chained_mixed": {
+  "b": "local:4",
+  "i": 0,
+  "k": "boolop:1,compare:2,module:1,name:4,return:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.chained_range": {
+  "b": "local:3",
+  "i": 0,
+  "k": "compare:1,module:1,name:3,return:1",
+  "n": 5,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.cond_and": {
+  "b": "local:2",
+  "i": 0,
+  "k": "boolop:1,const:2,if:1,module:1,name:2,return:2",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.cond_not": {
+  "b": "local:1",
+  "i": 0,
+  "k": "const:2,if:1,module:1,name:1,return:2,unaryop:1",
+  "n": 7,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.cond_or": {
+  "b": "local:2",
+  "i": 0,
+  "k": "boolop:1,const:2,if:1,module:1,name:2,return:2",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.contains": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.eq": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.floordiv": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.ge": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.gt": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.identity": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.invert": {
+  "b": "local:1",
+  "i": 0,
+  "k": "module:1,name:1,return:1,unaryop:1",
+  "n": 3,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.le": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.logical_and": {
+  "b": "local:2",
+  "i": 0,
+  "k": "boolop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.logical_not": {
+  "b": "local:1",
+  "i": 0,
+  "k": "module:1,name:1,return:1,unaryop:1",
+  "n": 3,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.logical_or": {
+  "b": "local:2",
+  "i": 0,
+  "k": "boolop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.lshift": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.lt": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.mod": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.mul": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.ne": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.negate": {
+  "b": "local:1",
+  "i": 0,
+  "k": "module:1,name:1,return:1,unaryop:1",
+  "n": 3,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.not_contains": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.not_identity": {
+  "b": "local:2",
+  "i": 0,
+  "k": "compare:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.positive": {
+  "b": "local:1",
+  "i": 0,
+  "k": "module:1,name:1,return:1,unaryop:1",
+  "n": 3,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.power": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.rshift": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.sub": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.ternary": {
+  "b": "local:3",
+  "i": 0,
+  "k": "ifexp:1,module:1,name:3,return:1",
+  "n": 5,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.truediv": {
+  "b": "local:2",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_operators.walrus_in_condition": {
+  "b": "builtin:1,local:8",
+  "i": 0,
+  "k": "assign:3,binop:1,call:1,compare:1,const:3,module:1,name:9,namedexpr:1,return:1,slice:1,subscript:1,while:1",
+  "n": 23,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_real._crft_lambda_0": {
+  "b": "local:2",
+  "i": 0,
+  "k": "const:2,module:1,name:2,return:1,subscript:2,tuple:1,unaryop:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_real.build_records": {
+  "b": "builtin:2,local:13",
+  "i": 0,
+  "k": "assign:2,attr:1,call:3,const:7,dict:1,expr_stmt:2,for:1,list:2,module:1,name:15,return:1,slice:2,subscript:2,tuple:1",
+  "n": 40,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_real.dict_items": {
+  "b": "local:12",
+  "i": 0,
+  "k": "assign:3,attr:2,binop:1,call:2,const:2,expr_stmt:2,for:1,list:1,module:1,name:12,return:1,tuple:2",
+  "n": 29,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_real.matrix_ops": {
+  "b": "builtin:4,local:33",
+  "i": 12,
+  "k": "assign:8,attr:2,binop:3,call:6,compare:1,const:3,expr_stmt:3,for:4,if:1,list:2,module:1,name:37,return:1,subscript:2,tuple:1",
+  "n": 74,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_real.tokenize": {
+  "b": "local:16",
+  "i": 0,
+  "k": "assign:4,attr:3,binop:1,call:3,const:3,expr_stmt:3,for:1,if:3,list:1,module:1,name:16,return:1",
+  "n": 39,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_real.wordfreq": {
+  "b": "builtin:3,local:13",
+  "i": 0,
+  "k": "assign:4,attr:4,binop:1,call:5,const:5,dict:1,expr_stmt:1,for:1,lambda:1,module:1,name:16,params:1,return:1,slice:1,subscript:4,tuple:1,unaryop:1",
+  "n": 48,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_reraise.catch_outer": {
+  "b": "builtin:2,global:1,local:2",
+  "i": 0,
+  "k": "binop:1,call:2,const:1,handler:1,module:1,name:5,return:2,try:1",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_reraise.nested_class_use": {
+  "b": "global:1",
+  "i": 0,
+  "k": "attr:2,call:3,module:1,name:1,return:1",
+  "n": 7,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_reraise.nested_reraise": {
+  "b": "builtin:4,local:2",
+  "i": 0,
+  "k": "attr:1,binop:1,call:2,const:2,handler:2,module:1,name:6,raise:2,return:1,subscript:1,try:2",
+  "n": 20,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_reraise.reraise": {
+  "b": "builtin:2,local:1",
+  "i": 0,
+  "k": "call:1,compare:1,const:3,handler:1,if:1,module:1,name:3,raise:2,return:1,try:1",
+  "n": 14,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_robust.plain": {
+  "b": "local:1",
+  "i": 0,
+  "k": "binop:1,const:1,module:1,name:1,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_robust.use_broken_body": {
+  "b": "global:1",
+  "i": 0,
+  "k": "attr:1,call:2,module:1,name:1,return:1",
+  "n": 5,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.assert_ok": {
+  "b": "builtin:4,local:3",
+  "i": 0,
+  "k": "assert:2,call:3,compare:1,const:2,module:1,name:7,return:1",
+  "n": 16,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.aug_int_loop": {
+  "b": "local:12",
+  "i": 4,
+  "k": "assign:2,augassign:6,compare:1,const:8,expr_stmt:1,module:1,name:12,return:1,while:1",
+  "n": 32,
+  "p": 1,
+  "t": "int:4"
+ },
+ "corpus_statements.aug_overflow": {
+  "b": "local:7",
+  "i": 3,
+  "k": "assign:2,augassign:2,compare:1,const:5,expr_stmt:1,module:1,name:7,return:1,while:1",
+  "n": 20,
+  "p": 1,
+  "t": "int:3"
+ },
+ "corpus_statements.bit_ops_loop": {
+  "b": "local:19",
+  "i": 11,
+  "k": "assign:8,binop:8,compare:1,const:9,expr_stmt:1,module:1,name:19,return:1,while:1",
+  "n": 48,
+  "p": 1,
+  "t": "int:5"
+ },
+ "corpus_statements.chain_read": {
+  "b": "global:2,local:4",
+  "i": 0,
+  "k": "assign:1,attr:3,binop:1,call:3,const:2,expr_stmt:1,module:1,name:6,return:1",
+  "n": 18,
+  "p": 0,
+  "t": "cls:ChainBox:3"
+ },
+ "corpus_statements.chained_calls": {
+  "b": "comp:2,local:9",
+  "i": 0,
+  "k": "assign:3,attr:7,call:7,const:5,listcomp:1,module:1,name:11,return:1,tuple:1",
+  "n": 36,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.class_features": {
+  "b": "builtin:3,global:10,local:5",
+  "i": 0,
+  "k": "assign:1,attr:4,call:14,compare:3,const:11,list:1,module:1,name:18,return:1",
+  "n": 53,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.dict_of_lists": {
+  "b": "builtin:3,local:13",
+  "i": 0,
+  "k": "assign:1,attr:3,call:6,dict:1,expr_stmt:1,for:1,genexp:1,list:1,module:1,name:16,return:1,subscript:1,tuple:3",
+  "n": 36,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.div_by_zero_guard": {
+  "b": "local:12",
+  "i": 7,
+  "k": "assign:5,binop:4,compare:1,const:6,expr_stmt:1,module:1,name:12,return:1,while:1",
+  "n": 31,
+  "p": 1,
+  "t": "int:5"
+ },
+ "corpus_statements.div_mod_mix": {
+  "b": "local:13",
+  "i": 8,
+  "k": "assign:5,binop:6,compare:1,const:7,expr_stmt:1,module:1,name:13,return:1,while:1",
+  "n": 35,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_statements.finally_overrides": {
+  "b": "local:1",
+  "i": 0,
+  "k": "attr:1,call:1,const:2,expr_stmt:1,module:1,name:1,return:1,try:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.fold_arith": {
+  "b": "local:13",
+  "i": 4,
+  "k": "assign:9,binop:3,const:10,expr_stmt:1,module:1,name:13,return:1",
+  "n": 37,
+  "p": 1,
+  "t": "int:12"
+ },
+ "corpus_statements.for_else": {
+  "b": "local:9",
+  "i": 0,
+  "k": "assign:2,augassign:2,break:1,compare:1,const:4,for:1,if:1,module:1,name:9,return:1",
+  "n": 22,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_statements.global_write": {
+  "b": "global:2,local:1",
+  "i": 0,
+  "k": "augassign:1,module:1,name:3,noop:1,return:1",
+  "n": 6,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.int_while_bound": {
+  "b": "builtin:1,local:15",
+  "i": 8,
+  "k": "assign:6,binop:3,call:1,compare:1,const:5,expr_stmt:1,if:1,module:1,name:16,return:1,while:1",
+  "n": 36,
+  "p": 1,
+  "t": "int:11"
+ },
+ "corpus_statements.len_subclass": {
+  "b": "builtin:1,local:5",
+  "i": 2,
+  "k": "assign:2,binop:1,call:1,const:2,expr_stmt:1,module:1,name:6,return:1",
+  "n": 14,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_statements.len_sum": {
+  "b": "builtin:5,local:17",
+  "i": 6,
+  "k": "assign:6,binop:5,call:5,const:2,expr_stmt:1,module:1,name:22,return:1",
+  "n": 42,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_statements.list_elem_mixed": {
+  "b": "local:11",
+  "i": 5,
+  "k": "assign:5,binop:2,compare:1,const:8,expr_stmt:1,list:1,module:1,name:11,return:1,subscript:1,while:1",
+  "n": 32,
+  "p": 1,
+  "t": "int:5"
+ },
+ "corpus_statements.list_elem_sum": {
+  "b": "local:19",
+  "i": 10,
+  "k": "assign:7,attr:1,binop:4,call:1,compare:2,const:7,expr_stmt:2,list:1,module:1,name:19,return:1,subscript:1,while:2",
+  "n": 48,
+  "p": 1,
+  "t": "int:10"
+ },
+ "corpus_statements.list_slice_loop": {
+  "b": "builtin:3,local:13",
+  "i": 3,
+  "k": "assign:5,binop:4,call:3,compare:1,const:17,expr_stmt:1,list:1,module:1,name:16,return:1,slice:3,subscript:3,while:1",
+  "n": 56,
+  "p": 1,
+  "t": "int:4"
+ },
+ "corpus_statements.list_store_loop": {
+  "b": "local:12",
+  "i": 5,
+  "k": "assign:5,binop:3,compare:1,const:16,expr_stmt:1,list:1,module:1,name:12,return:1,subscript:4,while:1",
+  "n": 45,
+  "p": 1,
+  "t": "int:6"
+ },
+ "corpus_statements.multiple_with": {
+  "b": "builtin:8,local:12",
+  "i": 0,
+  "k": "assign:3,attr:10,binop:4,call:5,classdef:1,const:6,expr_stmt:3,funcdef:3,list:1,module:1,name:20,params:3,return:3,with:1",
+  "n": 63,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.nested_mutation": {
+  "b": "builtin:3,comp:1,local:9",
+  "i": 2,
+  "k": "assign:2,binop:3,call:3,const:6,for:2,list:1,listcomp:1,module:1,name:13,return:1,subscript:2",
+  "n": 34,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.nested_try": {
+  "b": "builtin:4,local:11",
+  "i": 0,
+  "k": "assign:1,attr:6,binop:1,boolop:1,call:8,compare:1,const:9,expr_stmt:6,handler:2,if:1,list:1,module:1,name:15,raise:2,return:1,subscript:1,try:2",
+  "n": 58,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.param_aug_down": {
+  "b": "local:6",
+  "i": 3,
+  "k": "assign:1,augassign:2,compare:1,const:4,expr_stmt:1,module:1,name:6,return:1,while:1",
+  "n": 17,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_statements.param_int_loop": {
+  "b": "local:8",
+  "i": 4,
+  "k": "assign:2,augassign:2,compare:1,const:4,expr_stmt:1,module:1,name:8,return:1,while:1",
+  "n": 20,
+  "p": 1,
+  "t": "int:7"
+ },
+ "corpus_statements.percent_format_loop": {
+  "b": "builtin:1,local:13",
+  "i": 7,
+  "k": "assign:5,binop:4,call:1,compare:1,const:6,expr_stmt:1,module:1,name:14,return:1,tuple:1,while:1",
+  "n": 35,
+  "p": 1,
+  "t": "int:6"
+ },
+ "corpus_statements.shift_overflow": {
+  "b": "local:9",
+  "i": 5,
+  "k": "assign:4,binop:2,compare:1,const:5,expr_stmt:1,module:1,name:9,return:1,while:1",
+  "n": 24,
+  "p": 1,
+  "t": "int:4"
+ },
+ "corpus_statements.str_append_build": {
+  "b": "local:12",
+  "i": 3,
+  "k": "assign:4,augassign:2,binop:2,compare:1,const:6,expr_stmt:1,module:1,name:12,return:1,while:1",
+  "n": 30,
+  "p": 1,
+  "t": "int:4,str:6"
+ },
+ "corpus_statements.temp_reuse_mix": {
+  "b": "builtin:1,local:30",
+  "i": 20,
+  "k": "assign:9,binop:11,call:1,compare:2,const:11,expr_stmt:1,for:1,if:1,module:1,name:31,return:1,tuple:1,while:1",
+  "n": 71,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_statements.truthiness": {
+  "b": "local:7",
+  "i": 0,
+  "k": "assign:1,attr:2,call:2,const:2,expr_stmt:2,for:1,if:1,list:1,module:1,name:7,return:1",
+  "n": 20,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_statements.try_in_loop": {
+  "b": "builtin:2,local:11",
+  "i": 1,
+  "k": "assign:2,augassign:3,call:1,compare:1,const:6,continue:1,for:1,handler:1,if:1,module:1,name:13,raise:1,return:1,try:1,tuple:1",
+  "n": 34,
+  "p": 1,
+  "t": "int:3"
+ },
+ "corpus_statements.tuple_slice_loop": {
+  "b": "builtin:2,local:18",
+  "i": 6,
+  "k": "assign:7,binop:4,call:2,compare:1,const:8,expr_stmt:1,module:1,name:20,return:1,slice:2,subscript:3,while:1",
+  "n": 50,
+  "p": 1,
+  "t": "int:4"
+ },
+ "corpus_statements.value_level_int": {
+  "b": "builtin:1,local:18",
+  "i": 12,
+  "k": "assign:6,binop:6,call:1,compare:1,const:6,expr_stmt:1,ifexp:1,module:1,name:19,return:1,unaryop:2,while:1",
+  "n": 45,
+  "p": 1,
+  "t": "int:9"
+ },
+ "corpus_statements.while_else": {
+  "b": "builtin:1,local:13",
+  "i": 4,
+  "k": "assign:3,augassign:3,break:1,call:1,compare:2,const:6,if:1,module:1,name:14,return:1,subscript:2,while:1",
+  "n": 35,
+  "p": 1,
+  "t": "int:5"
+ },
+ "corpus_try.nested": {
+  "b": "builtin:2,local:1",
+  "i": 0,
+  "k": "binop:1,const:3,handler:2,module:1,name:3,return:3,try:2",
+  "n": 14,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_try.safe_div": {
+  "b": "builtin:1,local:2",
+  "i": 0,
+  "k": "binop:1,const:1,handler:1,module:1,name:3,return:2,try:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_try.safe_div2": {
+  "b": "builtin:2,local:2",
+  "i": 0,
+  "k": "binop:1,const:2,handler:2,module:1,name:4,return:3,try:1",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unpack.head_rest": {
+  "b": "local:5",
+  "i": 0,
+  "k": "assign:1,module:1,name:5,return:1,starred:1,tuple:2",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unpack.nested_unpack": {
+  "b": "local:7",
+  "i": 0,
+  "k": "assign:1,binop:2,module:1,name:7,return:1,tuple:2",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unpack.no_suffix": {
+  "b": "local:5",
+  "i": 0,
+  "k": "assign:1,module:1,name:5,return:1,starred:1,tuple:2",
+  "n": 10,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unpack.split_middle": {
+  "b": "local:7",
+  "i": 0,
+  "k": "assign:1,module:1,name:7,return:1,starred:1,tuple:2",
+  "n": 12,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unpack.starred_only": {
+  "b": "local:3",
+  "i": 0,
+  "k": "assign:1,module:1,name:3,return:1,starred:1,tuple:1",
+  "n": 7,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unpack.swap": {
+  "b": "local:9",
+  "i": 0,
+  "k": "assign:2,module:1,name:9,return:1,tuple:4",
+  "n": 16,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unsupported._crft_inner_0": {
+  "b": "cell:1,local:1",
+  "i": 0,
+  "k": "binop:1,module:1,name:2,return:1",
+  "n": 4,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unsupported.closure": {
+  "b": "builtin:1,local:3",
+  "i": 0,
+  "k": "assign:1,binop:1,const:1,funcdef:1,module:1,name:4,params:1,return:2",
+  "n": 11,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unsupported.gen": {
+  "b": "builtin:1,local:3",
+  "i": 0,
+  "k": "call:1,expr_stmt:1,for:1,module:1,name:4,yield:1",
+  "n": 8,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_unsupported.uses_global": {
+  "b": "global:2",
+  "i": 0,
+  "k": "augassign:1,const:1,module:1,name:2,noop:1,return:1",
+  "n": 6,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.break_inside_with": {
+  "b": "builtin:2,global:1,local:9",
+  "i": 5,
+  "k": "assign:2,binop:2,break:1,call:3,compare:1,const:4,for:1,if:1,module:1,name:12,return:1,with:1",
+  "n": 29,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_with.continue_inside_with": {
+  "b": "builtin:2,global:1,local:9",
+  "i": 5,
+  "k": "assign:2,binop:2,call:3,compare:1,const:4,continue:1,for:1,if:1,module:1,name:12,return:1,with:1",
+  "n": 29,
+  "p": 1,
+  "t": ""
+ },
+ "corpus_with.loop_else_break": {
+  "b": "builtin:1,local:6",
+  "i": 0,
+  "k": "assign:1,attr:2,break:1,call:3,const:2,expr_stmt:2,for:1,list:1,module:1,name:7,return:1",
+  "n": 21,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.loop_else_no_break": {
+  "b": "builtin:1,local:6",
+  "i": 0,
+  "k": "assign:1,attr:2,call:3,const:2,expr_stmt:2,for:1,list:1,module:1,name:7,return:1",
+  "n": 20,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.nested_exit_order": {
+  "b": "global:4,local:4",
+  "i": 0,
+  "k": "attr:2,binop:2,call:4,const:4,expr_stmt:1,module:1,name:8,return:1,with:1",
+  "n": 23,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.propagate_exc": {
+  "b": "builtin:2,global:3,local:1",
+  "i": 0,
+  "k": "attr:2,call:4,const:5,expr_stmt:1,handler:1,module:1,name:6,raise:1,return:2,try:1,with:1",
+  "n": 24,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.pure_nested": {
+  "b": "global:2,local:4",
+  "i": 0,
+  "k": "binop:1,call:2,const:2,module:1,name:6,return:1,with:1",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.pure_with": {
+  "b": "global:1,local:3",
+  "i": 0,
+  "k": "binop:1,call:1,const:3,if:1,module:1,name:4,return:2,with:1",
+  "n": 13,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.pure_with_propagate": {
+  "b": "builtin:2,global:1,local:1",
+  "i": 0,
+  "k": "call:2,const:4,handler:1,module:1,name:4,raise:1,return:2,try:1,with:1",
+  "n": 16,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.pure_with_suppress": {
+  "b": "builtin:1,global:1,local:1",
+  "i": 0,
+  "k": "call:2,const:4,module:1,name:3,raise:1,return:1,with:1",
+  "n": 12,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.return_inside": {
+  "b": "global:1,local:2",
+  "i": 0,
+  "k": "binop:1,call:1,const:2,module:1,name:3,return:1,with:1",
+  "n": 9,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.simple": {
+  "b": "global:3,local:2",
+  "i": 0,
+  "k": "attr:2,binop:1,call:3,const:3,expr_stmt:1,module:1,name:5,return:1,with:1",
+  "n": 17,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.suppress_exc": {
+  "b": "builtin:1,global:4,local:1",
+  "i": 0,
+  "k": "attr:3,call:5,const:6,expr_stmt:2,module:1,name:6,raise:1,return:1,with:1",
+  "n": 25,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.try_in_with": {
+  "b": "builtin:2,global:3,local:1",
+  "i": 0,
+  "k": "attr:2,call:4,const:4,expr_stmt:1,handler:1,module:1,name:6,raise:1,return:1,try:1,with:1",
+  "n": 22,
+  "p": 0,
+  "t": ""
+ },
+ "corpus_with.while_else_break": {
+  "b": "local:10",
+  "i": 4,
+  "k": "assign:3,attr:2,binop:1,break:1,call:2,compare:2,const:5,expr_stmt:2,if:1,list:1,module:1,name:10,return:1,while:1",
+  "n": 32,
+  "p": 1,
+  "t": "int:6"
+ },
+ "corpus_with.while_else_no_break": {
+  "b": "local:9",
+  "i": 3,
+  "k": "assign:3,attr:2,binop:1,call:2,compare:1,const:4,expr_stmt:2,list:1,module:1,name:9,return:1,while:1",
+  "n": 27,
+  "p": 1,
+  "t": "int:5"
+ },
+ "corpus_with.with_in_try": {
+  "b": "builtin:2,global:3,local:1",
+  "i": 0,
+  "k": "attr:2,call:4,const:4,expr_stmt:1,handler:1,module:1,name:6,raise:1,return:1,try:1,with:1",
+  "n": 22,
+  "p": 0,
+  "t": ""
+ }
+}
